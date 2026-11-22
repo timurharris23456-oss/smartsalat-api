@@ -9,9 +9,13 @@ import SwiftUI
 import Combine
 import UIKit
 
+/// The three primary tabs. Top-level so the onboarding tour can drive them.
+enum AppTab { case tracker, qibla, streaks }
+
 struct ContentView: View {
     @EnvironmentObject private var store: PrayerStore
     @EnvironmentObject private var auth: AuthManager
+    @EnvironmentObject private var onboarding: OnboardingCoordinator
     @StateObject private var locationManager = LocationManager()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -20,10 +24,8 @@ struct ContentView: View {
     @State private var showHistory = false
     @State private var appeared = false
     @State private var showCelebration = false
-    @State private var selectedTab: Tab = .tracker
+    @State private var selectedTab: AppTab = .tracker
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
-
-    private enum Tab { case tracker, qibla, streaks }
 
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -40,12 +42,19 @@ struct ContentView: View {
             }
             .transition(.opacity)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            bottomBar.disabled(onboarding.isActive)   // tabs are driven by the tour
+        }
         .task {
             store.start()
-            locationManager.requestLocation()
-            if await NotificationScheduler.shared.requestPermission() {
-                store.scheduleNotifications()
+            if OnboardingCoordinator.hasCompleted {
+                locationManager.requestLocation()
+                if await NotificationScheduler.shared.requestPermission() {
+                    store.scheduleNotifications()
+                }
+            } else if !onboarding.isActive {
+                // First run: let onboarding explain and request permissions.
+                onboarding.start()
             }
         }
         .onReceive(locationManager.$coordinate) { coordinate in
@@ -67,6 +76,7 @@ struct ContentView: View {
                     }
             }
             .environmentObject(auth)
+            .environmentObject(onboarding)
             .preferredColorScheme(resolvedColorScheme)
         }
         .sheet(isPresented: $showHistory) {
@@ -118,6 +128,30 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(resolvedColorScheme)
+        // Close any open sheet when onboarding takes over the screen.
+        .onChange(of: onboarding.phase) { _, phase in
+            if phase != .inactive {
+                showSettings = false
+                showHistory = false
+            }
+        }
+        // Transparent guided tour: spotlights live elements on the real tabs.
+        .overlayPreferenceValue(TourAnchorKey.self) { anchors in
+            GeometryReader { geo in
+                if onboarding.phase == .tour {
+                    TourOverlay(onboarding: onboarding, anchors: anchors,
+                                proxy: geo, selectedTab: $selectedTab)
+                }
+            }
+        }
+        // Full-screen onboarding pages (welcome / profile / permissions / finish).
+        .overlay {
+            if onboarding.isActive && onboarding.phase != .tour {
+                OnboardingPages(onboarding: onboarding, auth: auth,
+                                locationManager: locationManager, store: store,
+                                selectedTab: $selectedTab)
+            }
+        }
     }
 
     /// Light/dark resolved from the appearance setting; Dynamic follows the sun.
@@ -137,23 +171,45 @@ struct ContentView: View {
     // MARK: - Tracker screen
 
     private var trackerScreen: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                header
-                AyahOfTheDayView(
-                    ayah: AyahLibrary.ayah(on: now),
-                    userName: auth.username,
-                    now: now
-                )
-                streakHero
-                prayerList
-                locationFootnote
-                    .padding(.top, 4)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 24) {
+                    header.id("top")
+                    AyahOfTheDayView(
+                        ayah: AyahLibrary.ayah(on: now),
+                        userName: auth.username,
+                        now: now
+                    )
+                    .tourAnchor(.ayah)
+                    streakHero
+                    prayerList.id("prayers")
+                    locationFootnote
+                        .padding(.top, 4)
+                }
+                .animation(.easeInOut(duration: 0.4), value: AyahLibrary.ayah(on: now))
+                .padding(.horizontal)
+                .padding(.bottom, 16)
+                .onAppear { appeared = true }
             }
-            .animation(.easeInOut(duration: 0.4), value: AyahLibrary.ayah(on: now))
-            .padding(.horizontal)
-            .padding(.bottom, 16)
-            .onAppear { appeared = true }
+            .onAppear { scrollForTourStep(proxy) }
+            .onChange(of: onboarding.tourIndex) { _, _ in scrollForTourStep(proxy) }
+            .onChange(of: onboarding.phase) { _, _ in scrollForTourStep(proxy) }
+        }
+    }
+
+    /// During the tour, bring the current Salat Tracker spotlight into view.
+    private func scrollForTourStep(_ proxy: ScrollViewProxy) {
+        guard onboarding.phase == .tour,
+              let step = onboarding.currentStep,
+              step.tab == .tracker,
+              let target = step.scrollTo else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            withAnimation(.easeInOut) {
+                switch target {
+                case .top: proxy.scrollTo("top", anchor: .top)
+                case .prayers: proxy.scrollTo("prayers", anchor: .center)
+                }
+            }
         }
     }
 
@@ -195,7 +251,7 @@ struct ContentView: View {
         }
     }
 
-    private func tabButton<Icon: View>(_ tab: Tab, label: String, @ViewBuilder icon: () -> Icon) -> some View {
+    private func tabButton<Icon: View>(_ tab: AppTab, label: String, @ViewBuilder icon: () -> Icon) -> some View {
         Button {
             withAnimation(Theme.motion) { selectedTab = tab }
         } label: {
@@ -230,6 +286,7 @@ struct ContentView: View {
             HStack(spacing: 10) {
                 circleButton("calendar") { showHistory = true }
                 circleButton("gearshape.fill") { showSettings = true }
+                    .tourAnchor(.settings)
             }
         }
         .padding(.top, 8)
@@ -290,6 +347,7 @@ struct ContentView: View {
             }
             .animation(.spring(response: 0.55, dampingFraction: 0.7), value: progress)
             .animation(.spring(response: 0.55, dampingFraction: 0.7), value: store.streak)
+            .tourAnchor(.streak)
 
             VStack(spacing: 4) {
                 Text("\(store.streak) day streak")
@@ -330,6 +388,7 @@ struct ContentView: View {
                 .opacity(appeared ? 1 : 0)
                 .offset(y: appeared ? 0 : 18)
                 .animation(.spring(response: 0.5, dampingFraction: 0.82).delay(Double(index) * 0.07), value: appeared)
+                .tourAnchor(.prayer, active: index == 0)
             }
         }
     }

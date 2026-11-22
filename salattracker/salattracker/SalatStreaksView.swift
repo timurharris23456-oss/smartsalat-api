@@ -184,6 +184,7 @@ struct SalatStreaksView: View {
             }
             Spacer()
             addFriendButton
+                .tourAnchor(.addFriend)
         }
         .padding(.top, 8)
         .padding(.bottom, 4)

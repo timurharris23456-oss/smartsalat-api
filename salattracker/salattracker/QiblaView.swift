@@ -47,6 +47,7 @@ struct QiblaView: View {
             header
             Spacer(minLength: 8)
             compass
+                .tourAnchor(.qibla)
             Spacer(minLength: 8)
             readout
             Spacer()

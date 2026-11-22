@@ -5,6 +5,7 @@ import PhotosUI
 
 struct SettingsView: View {
     @EnvironmentObject private var auth: AuthManager
+    @EnvironmentObject private var onboarding: OnboardingCoordinator
     @AppStorage("calcMethod") private var calcMethod = "northAmerica"
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
 
@@ -171,6 +172,25 @@ struct SettingsView: View {
                 Text("Account")
             } footer: {
                 Text("Deleting your account permanently removes your prayer history, streaks, and friends. This can't be undone.")
+            }
+
+            Section {
+                Button {
+                    onboarding.start()
+                } label: {
+                    HStack {
+                        Label("Replay Tutorial", systemImage: "sparkles")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.subtle)
+                    }
+                }
+                .tint(Theme.text)
+            } header: {
+                Text("Help")
+            } footer: {
+                Text("Replay the welcome walkthrough and guided tour of the app.")
             }
 
             Section {

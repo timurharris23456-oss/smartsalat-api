@@ -40,6 +40,7 @@ struct salattrackerApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var store: PrayerStore
     @StateObject private var auth: AuthManager
+    @StateObject private var onboarding = OnboardingCoordinator()
 
     init() {
         let store = PrayerStore()
@@ -52,6 +53,7 @@ struct salattrackerApp: App {
             RootView()
                 .environmentObject(store)
                 .environmentObject(auth)
+                .environmentObject(onboarding)
         }
     }
 }

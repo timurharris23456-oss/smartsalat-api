@@ -118,11 +118,30 @@ final class AuthManager: ObservableObject {
     // MARK: - Push notifications
 
     /// Ask for notification permission and register for remote (push) delivery.
+    /// During first-run onboarding this stays quiet — the onboarding flow asks
+    /// for notifications itself (via `enableNotifications`) so it can explain
+    /// why before the system prompt appears.
     func registerForPushNotifications() async {
+        guard OnboardingCoordinator.hasCompleted else { return }
         let granted = await NotificationScheduler.shared.requestPermission()
         if granted {
             UIApplication.shared.registerForRemoteNotifications()
         }
+    }
+
+    /// Request notification permission now (used by the onboarding primer),
+    /// register for push if granted, and send the device token. Returns whether
+    /// permission was granted.
+    @discardableResult
+    func enableNotifications() async -> Bool {
+        let granted = await NotificationScheduler.shared.requestPermission()
+        if granted {
+            UIApplication.shared.registerForRemoteNotifications()
+            if let deviceToken = PushRegistrar.shared.token {
+                await sendDeviceToken(deviceToken)
+            }
+        }
+        return granted
     }
 
     private func sendDeviceToken(_ deviceToken: String) async {
