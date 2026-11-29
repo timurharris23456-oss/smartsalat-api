@@ -6,7 +6,9 @@ import PhotosUI
 struct SettingsView: View {
     @EnvironmentObject private var auth: AuthManager
     @EnvironmentObject private var onboarding: OnboardingCoordinator
+    @EnvironmentObject private var store: PrayerStore
     @AppStorage("calcMethod") private var calcMethod = "northAmerica"
+    @AppStorage("asrMadhab") private var asrMadhab = "standard"
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
 
     @State private var selectedCity = City.loadSelected()
@@ -122,6 +124,19 @@ struct SettingsView: View {
             }
 
             Section {
+                Picker("Asr Time", selection: $asrMadhab) {
+                    Text("Standard (Shafi'i, Maliki, Hanbali)").tag("standard")
+                    Text("Hanafi").tag("hanafi")
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("Asr Time")
+            } footer: {
+                Text("Hanafi Asr is later than the standard time.")
+            }
+
+            Section {
                 let hasPhoto = auth.avatarData != nil
                 HStack(spacing: 16) {
                     AvatarView(initials: avatarInitials, imageData: auth.avatarData, size: 60)
@@ -211,6 +226,11 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        .onChange(of: asrMadhab) { _, _ in
+            // Apply the new Asr immediately: recomputes today's times, the NEXT
+            // badge/countdown, and cancels + reschedules prayer notifications.
+            store.reloadPreferences()
+        }
         .onChange(of: avatarItem) { _, item in
             Task {
                 if let item, let raw = try? await item.loadTransferable(type: Data.self),

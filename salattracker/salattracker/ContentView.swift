@@ -77,6 +77,7 @@ struct ContentView: View {
             }
             .environmentObject(auth)
             .environmentObject(onboarding)
+            .environmentObject(store)
             .preferredColorScheme(resolvedColorScheme)
         }
         .sheet(isPresented: $showHistory) {

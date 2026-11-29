@@ -85,7 +85,11 @@ private struct ProfilePage: View {
     private var hasPhoto: Bool { auth.avatarData != nil }
 
     var body: some View {
-        VStack(spacing: 20) {
+        // Read main-actor state here, not inside the nonisolated PhotosPicker
+        // label closure below, to avoid an actor-isolation warning.
+        let avatarData = auth.avatarData
+        let avatarInitials = initials
+        return VStack(spacing: 20) {
             Spacer()
             VStack(spacing: 10) {
                 Text("Add a Profile Photo")
@@ -101,7 +105,7 @@ private struct ProfilePage: View {
 
             PhotosPicker(selection: $item, matching: .images) {
                 ZStack(alignment: .bottomTrailing) {
-                    AvatarView(initials: initials, imageData: auth.avatarData, size: 132)
+                    AvatarView(initials: avatarInitials, imageData: avatarData, size: 132)
                         .overlay(Circle().strokeBorder(Theme.primary.opacity(0.25), lineWidth: 1))
                     Image(systemName: "camera.fill")
                         .font(.subheadline.weight(.semibold))

@@ -36,8 +36,11 @@ final class PrayerTimeService {
         case "tehran":            params = CalculationMethod.tehran.params
         default:                  params = CalculationMethod.northAmerica.params // ISNA
         }
-        // Standard Asr (Shafi/Maliki/Hanbali) — the most universal default.
-        params.madhab = .shafi
+        // Asr time. Hanafi uses a later Asr (shadow = 2× object length); the
+        // standard method (shadow = 1×) covers Shafi'i, Maliki and Hanbali and
+        // is the default. Read from the same UserDefaults store as calcMethod.
+        let asrMadhab = UserDefaults.standard.string(forKey: "asrMadhab") ?? "standard"
+        params.madhab = (asrMadhab == "hanafi") ? .hanafi : .shafi
         return params
     }
 
