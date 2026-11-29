@@ -53,7 +53,8 @@ struct SalatStreaksView: View {
                                   onReport: { reportTarget = entry.name },
                                   onRemove: { removeTarget = entry.name },
                                   onNudge: { prayer in nudge(entry.name, prayer) },
-                                  onOpen: { profileEntry = entry })
+                                  // Streak-only friends can't be opened (no calendar).
+                                  onOpen: entry.isStreakOnly ? nil : { profileEntry = entry })
                     }
                 }
             }
@@ -268,7 +269,7 @@ private struct StreakRow: View {
     }
 
     @ViewBuilder private var nudgeControl: some View {
-        if !entry.isYou, !entry.missedToday.isEmpty {
+        if !entry.isYou, !entry.isStreakOnly, !entry.missedToday.isEmpty {
             if let prayer = entry.nudgeablePrayer {
                 Button {
                     onNudge?(prayer)
@@ -315,16 +316,26 @@ private struct StreakRow: View {
                             .accessibilityLabel("Completed all 5 prayers today")
                     }
                 }
-                HStack(spacing: 6) {
-                    ForEach(Prayer.allCases) { prayer in
-                        Circle()
-                            .fill(entry.completedToday.contains(prayer) ? Theme.accent : Theme.subtle.opacity(0.25))
-                            .frame(width: 8, height: 8)
+                if entry.isStreakOnly {
+                    HStack(spacing: 5) {
+                        Image(systemName: "lock.fill")
+                            .font(.caption2)
+                        Text("Streak only")
+                            .font(.caption2)
                     }
-                    Text("\(entry.completedCount)/5 today")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.subtle)
-                        .padding(.leading, 2)
+                    .foregroundStyle(Theme.subtle)
+                } else {
+                    HStack(spacing: 6) {
+                        ForEach(Prayer.allCases) { prayer in
+                            Circle()
+                                .fill(entry.completedToday.contains(prayer) ? Theme.accent : Theme.subtle.opacity(0.25))
+                                .frame(width: 8, height: 8)
+                        }
+                        Text("\(entry.completedCount)/5 today")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.subtle)
+                            .padding(.leading, 2)
+                    }
                 }
             }
 

@@ -14,6 +14,12 @@ final class AuthManager: ObservableObject {
     @Published private(set) var username: String?
     @Published private(set) var friendCode: String?
     @Published private(set) var avatarData: Data?
+    /// The user's own friend-privacy mode as the server has it: "full",
+    /// "streak_only", or nil if never chosen (prompt them to pick).
+    @Published private(set) var friendPrivacy: String?
+    /// True once /me has returned, so callers can tell "not loaded yet" from
+    /// "loaded and unset".
+    @Published private(set) var profileLoaded = false
     @Published var errorMessage: String?
     @Published var isWorking = false
 
@@ -52,6 +58,20 @@ final class AuthManager: ObservableObject {
         if let me = try? await api.me(token: token) {
             friendCode = me.friendCode
             avatarData = me.avatar.flatMap { Data(base64Encoded: $0) }
+            friendPrivacy = me.friendPrivacy
+            profileLoaded = true
+        }
+    }
+
+    /// Set the user's friend-privacy mode and persist it on the backend. Only
+    /// updates the local value on success, so the chooser stays up if it fails.
+    func setFriendPrivacy(_ privacy: FriendPrivacy) async {
+        guard let token else { return }
+        do {
+            try await api.setFriendPrivacy(privacy.rawValue, token: token)
+            friendPrivacy = privacy.rawValue
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -68,7 +88,8 @@ final class AuthManager: ObservableObject {
             streak: f.streak,
             completedToday: Set(f.completedToday.compactMap(Prayer.init(rawValue:))),
             avatar: f.avatar.flatMap { Data(base64Encoded: $0) },
-            nudgedToday: Set((f.nudgedToday ?? []).compactMap(Prayer.init(rawValue:)))
+            nudgedToday: Set((f.nudgedToday ?? []).compactMap(Prayer.init(rawValue:))),
+            privacy: FriendPrivacy.from(f.privacy)
         )
     }
 

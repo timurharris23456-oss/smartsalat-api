@@ -30,6 +30,8 @@ struct OnboardingPages: View {
                     WelcomePage(onboarding: onboarding)
                 case .profile:
                     ProfilePage(onboarding: onboarding, auth: auth)
+                case .privacy:
+                    PrivacyPage(onboarding: onboarding, auth: auth)
                 case .permissions:
                     PermissionsPage(onboarding: onboarding, auth: auth,
                                     locationManager: locationManager, store: store)
@@ -122,10 +124,10 @@ private struct ProfilePage: View {
             Spacer()
 
             OnboardingButton(title: hasPhoto ? "Continue" : "Skip for now") {
-                onboarding.goToPermissions()
+                onboarding.goToPrivacy()
             }
             if hasPhoto {
-                Button("Skip for now") { onboarding.goToPermissions() }
+                Button("Skip for now") { onboarding.goToPrivacy() }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.subtle)
             }
@@ -138,6 +140,27 @@ private struct ProfilePage: View {
                     await auth.setAvatar(jpeg)
                 }
             }
+        }
+    }
+}
+
+// MARK: Friend privacy
+
+private struct PrivacyPage: View {
+    @ObservedObject var onboarding: OnboardingCoordinator
+    @ObservedObject var auth: AuthManager
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                Spacer(minLength: 16)
+                FriendPrivacyChoiceView { choice in
+                    Task { await auth.setFriendPrivacy(choice) }
+                    onboarding.goToPermissions()
+                }
+                Spacer(minLength: 16)
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 }

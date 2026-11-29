@@ -153,6 +153,20 @@ struct ContentView: View {
                                 selectedTab: $selectedTab)
             }
         }
+        // One-time friend-privacy choice for existing users (who onboarded
+        // before this setting existed). Shows until they pick; default is Full.
+        .overlay {
+            if needsPrivacyChoice {
+                FriendPrivacyPrompt(auth: auth)
+            }
+        }
+    }
+
+    /// Existing users who've finished onboarding but never chose a friend-privacy
+    /// mode are prompted once (new users pick it during onboarding instead).
+    private var needsPrivacyChoice: Bool {
+        auth.profileLoaded && auth.friendPrivacy == nil
+            && OnboardingCoordinator.hasCompleted && !onboarding.isActive
     }
 
     /// Light/dark resolved from the appearance setting; Dynamic follows the sun.

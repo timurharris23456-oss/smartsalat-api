@@ -36,6 +36,7 @@ final class OnboardingCoordinator: ObservableObject {
         case inactive
         case welcome
         case profile
+        case privacy
         case permissions
         case tour
         case finish
@@ -99,6 +100,7 @@ final class OnboardingCoordinator: ObservableObject {
     }
 
     func goToProfile() { withAnimation(.easeInOut) { phase = .profile } }
+    func goToPrivacy() { withAnimation(.easeInOut) { phase = .privacy } }
     func goToPermissions() { withAnimation(.easeInOut) { phase = .permissions } }
     func goToNotifications() { withAnimation(.easeInOut) { permissionStep = 1 } }
 

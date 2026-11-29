@@ -29,6 +29,8 @@ struct APIClient {
         let username: String
         let friendCode: String
         let avatar: String?
+        /// "full" / "streak_only", or nil if the user has never chosen.
+        let friendPrivacy: String?
     }
 
     struct RemoteFriend: Codable {
@@ -37,6 +39,9 @@ struct APIClient {
         let completedToday: [String]
         let avatar: String?
         let nudgedToday: [String]?
+        /// The friend's privacy mode; "streak_only" means the server has already
+        /// withheld their prayer data.
+        let privacy: String?
     }
 
     /// A day's record as the server represents it.
@@ -110,6 +115,11 @@ struct APIClient {
     func me(token: String) async throws -> MeResponse {
         let data = try await send("/me", method: "GET", body: nil, token: token)
         return try JSONDecoder().decode(MeResponse.self, from: data)
+    }
+
+    /// Set the user's friend-privacy mode ("full" or "streak_only").
+    func setFriendPrivacy(_ mode: String, token: String) async throws {
+        _ = try await send("/privacy", method: "PUT", body: ["mode": mode], token: token)
     }
 
     func fetchFriends(token: String) async throws -> [RemoteFriend] {

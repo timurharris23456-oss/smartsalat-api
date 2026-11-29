@@ -18,6 +18,11 @@ struct StreakEntry: Identifiable {
     var isYou: Bool = false
     var avatar: Data? = nil
     var nudgedToday: Set<Prayer> = []
+    var privacy: FriendPrivacy = .full
+
+    /// A friend who only shares their streak — hide their prayer data, calendar
+    /// and Nudge button. Never applies to your own row.
+    var isStreakOnly: Bool { privacy == .streakOnly && !isYou }
 
     var completedCount: Int { completedToday.count }
     var isComplete: Bool { completedToday.count == Prayer.allCases.count }

@@ -25,6 +25,14 @@ struct SettingsView: View {
         return String(letters).uppercased()
     }
 
+    /// Current friend-privacy mode; changing it saves to the backend.
+    private var friendPrivacyBinding: Binding<FriendPrivacy> {
+        Binding(
+            get: { FriendPrivacy.from(auth.friendPrivacy) },
+            set: { newValue in Task { await auth.setFriendPrivacy(newValue) } }
+        )
+    }
+
     private let methods: [(key: String, label: String)] = [
         ("northAmerica", "ISNA (North America)"),
         ("muslimWorldLeague", "Muslim World League"),
@@ -162,6 +170,20 @@ struct SettingsView: View {
                 .padding(.vertical, 4)
             } header: {
                 Text("Profile Photo")
+            }
+
+            Section {
+                Picker("Friend Privacy", selection: friendPrivacyBinding) {
+                    ForEach(FriendPrivacy.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("Friend Privacy")
+            } footer: {
+                Text(FriendPrivacy.from(auth.friendPrivacy).caption)
             }
 
             Section {
