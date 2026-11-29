@@ -33,6 +33,13 @@ PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
 PRAYER_NAMES = {p: p.capitalize() for p in PRAYERS}
 MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
 
+# Usernames: 3–20 chars, lowercase letters, numbers, underscore, period.
+# Enforced for new sign-ups and renames; pre-existing names that don't match
+# keep working (login never re-validates the format).
+USERNAME_RE = re.compile(r"^[a-z0-9_.]{3,20}$")
+USERNAME_RULE = "3–20 characters: lowercase letters, numbers, underscore or period."
+RENAME_COOLDOWN_DAYS = 30
+
 client = MongoClient(os.environ["MONGODB_URI"])
 db = client[os.environ.get("MONGODB_DB", "smartsalat")]
 users = db["users"]
@@ -40,6 +47,9 @@ sessions = db["sessions"]
 records_col = db["prayer_records"]
 reports_col = db["reports"]
 nudges_col = db["nudges"]
+# After a rename, the old username is reserved here for a cooldown period so
+# nobody else can grab it. A TTL index frees it when the reservation ends.
+reservations = db["username_reservations"]
 
 # Friend codes must be unique among users that have one.
 users.create_index(
@@ -51,6 +61,8 @@ users.create_index(
 sessions.create_index("createdAt", expireAfterSeconds=SESSION_TTL_DAYS * 24 * 60 * 60)
 # Nudges are only needed for same-day de-duplication; expire them after 2 days.
 nudges_col.create_index("createdAt", expireAfterSeconds=2 * 24 * 60 * 60)
+# Username reservations free themselves when their expiry passes.
+reservations.create_index("expiresAt", expireAfterSeconds=0)
 
 
 # -------------------------------------------------------- Push notifications
@@ -162,6 +174,10 @@ class PrivacyBody(BaseModel):
     mode: str
 
 
+class UsernameBody(BaseModel):
+    newUsername: str
+
+
 # Friend-privacy modes. "full" = friends see today's prayers, profile calendar,
 # and can nudge (the original behavior). "streak_only" = friends see only the
 # streak number. Absence of the field is treated as "full".
@@ -229,6 +245,16 @@ def local_today(tz_offset_minutes: int):
     return (datetime.now(timezone.utc) + timedelta(minutes=tz_offset_minutes)).date()
 
 
+def username_conflict(name: str) -> str | None:
+    """None if the name is free to claim; otherwise a user-facing reason. A name
+    is unavailable if a user has it, or it's an unexpired reservation."""
+    if users.find_one({"_id": name}):
+        return "That username is taken"
+    if reservations.find_one({"_id": name, "expiresAt": {"$gt": datetime.now(timezone.utc)}}):
+        return "This username isn't available"
+    return None
+
+
 def streak_from_records(day_records: dict, today) -> int:
     """Consecutive days ending on `today` (the user's local date) with >=1 fard."""
     counting = {d for d, r in day_records.items() if len(r.get("fard", [])) >= 1}
@@ -246,7 +272,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "10-privacy"}
+    return {"ok": True, "version": "11-username"}
 
 
 # ------------------------------------------------------------- Public pages
@@ -404,12 +430,12 @@ def privacy():
 def register(creds: Credentials, request: Request):
     rate_limit(request, "register", max_hits=5, window_secs=300)
     username = creds.username.strip().lower()
-    if len(username) < 3:
-        raise HTTPException(status_code=400, detail="Username must be at least 3 characters")
+    if not USERNAME_RE.match(username):
+        raise HTTPException(status_code=400, detail=USERNAME_RULE)
     if len(creds.password) < 6:
         raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
-    if users.find_one({"_id": username}):
-        raise HTTPException(status_code=409, detail="That username is taken")
+    if conflict := username_conflict(username):
+        raise HTTPException(status_code=409, detail=conflict)
     friend_code = new_friend_code()
     users.insert_one({
         "_id": username,
@@ -472,6 +498,119 @@ def set_privacy(body: PrivacyBody, username: str = Depends(current_user)):
         raise HTTPException(status_code=400, detail="Invalid privacy mode")
     users.update_one({"_id": username}, {"$set": {"friendPrivacy": mode}})
     return {"friendPrivacy": mode}
+
+
+@app.get("/username-available")
+def username_available(username: str, caller: str = Depends(current_user)):
+    """Live availability check for the rename UI."""
+    name = username.strip().lower()
+    if name == caller:
+        return {"available": False, "reason": "This is already your username"}
+    if not USERNAME_RE.match(name):
+        return {"available": False, "reason": USERNAME_RULE}
+    if conflict := username_conflict(name):
+        return {"available": False, "reason": conflict}
+    return {"available": True, "reason": None}
+
+
+@app.put("/username")
+def change_username(body: UsernameBody, username: str = Depends(current_user)):
+    """Rename the account. Validates the new name, enforces a 30-day cooldown,
+    renames every reference atomically, reserves the old name, and returns a
+    fresh auth token (the old one is invalidated)."""
+    new = body.newUsername.strip().lower()
+    if new == username:
+        raise HTTPException(status_code=400, detail="That's already your username")
+    if not USERNAME_RE.match(new):
+        raise HTTPException(status_code=400, detail=USERNAME_RULE)
+
+    user = users.find_one({"_id": username})
+    if not user:
+        raise HTTPException(status_code=404, detail="No such user")
+
+    # Once every 30 days.
+    changed_at = user.get("usernameChangedAt")
+    if changed_at is not None:
+        if changed_at.tzinfo is None:
+            changed_at = changed_at.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        unlock = changed_at + timedelta(days=RENAME_COOLDOWN_DAYS)
+        if now < unlock:
+            days = (unlock - now).days + 1
+            raise HTTPException(status_code=429,
+                                detail=f"You can change your username again in {days} day(s).")
+
+    if conflict := username_conflict(new):
+        raise HTTPException(status_code=409, detail=conflict)
+
+    now = datetime.now(timezone.utc)
+    new_token = secrets.token_urlsafe(24)
+
+    # Atomic rename: create the new identity, repoint every reference, reserve
+    # the old name, delete the old identity. All-or-nothing via a transaction.
+    with client.start_session() as s:
+        with s.start_transaction():
+            fresh = users.find_one({"_id": username}, session=s)
+            if not fresh:
+                raise HTTPException(status_code=404, detail="No such user")
+            if users.find_one({"_id": new}, session=s):
+                raise HTTPException(status_code=409, detail="That username is taken")
+
+            new_doc = dict(fresh)
+            new_doc["_id"] = new
+            new_doc["usernameChangedAt"] = now
+            # Delete the old doc first so the unique friendCode index doesn't clash.
+            users.delete_one({"_id": username}, session=s)
+            users.insert_one(new_doc, session=s)
+
+            # Rename the user inside every other user's arrays.
+            users.update_many({"friends": username}, {"$set": {"friends.$[e]": new}},
+                              array_filters=[{"e": username}], session=s)
+            users.update_many({"incomingRequests": username},
+                              {"$set": {"incomingRequests.$[e]": new}},
+                              array_filters=[{"e": username}], session=s)
+
+            # Prayer records: _id and userId both embed the username — recreate.
+            recs = list(records_col.find({"userId": username}, session=s))
+            if recs:
+                records_col.delete_many({"userId": username}, session=s)
+                for r in recs:
+                    r["_id"] = f"{new}:{r['date']}"
+                    r["userId"] = new
+                records_col.insert_many(recs, session=s)
+
+            # Nudges: the user may be nudger or target; _id embeds both.
+            nd = list(nudges_col.find({"$or": [{"nudger": username}, {"target": username}]},
+                                      session=s))
+            if nd:
+                nudges_col.delete_many({"$or": [{"nudger": username}, {"target": username}]},
+                                       session=s)
+                for n in nd:
+                    if n.get("nudger") == username:
+                        n["nudger"] = new
+                    if n.get("target") == username:
+                        n["target"] = new
+                    n["_id"] = f"{n['nudger']}:{n['target']}:{n['prayer']}:{n['date']}"
+                nudges_col.insert_many(nd, session=s)
+
+            # Reports (plain fields).
+            reports_col.update_many({"reporter": username}, {"$set": {"reporter": new}}, session=s)
+            reports_col.update_many({"reported": username}, {"$set": {"reported": new}}, session=s)
+
+            # Invalidate old sessions; issue a fresh token for the new name.
+            sessions.delete_many({"username": username}, session=s)
+            sessions.insert_one({"_id": new_token, "username": new, "createdAt": now}, session=s)
+
+            # Reserve the old username for the cooldown period.
+            reservations.replace_one(
+                {"_id": username},
+                {"_id": username,
+                 "expiresAt": now + timedelta(days=RENAME_COOLDOWN_DAYS),
+                 "reservedFor": new},
+                upsert=True, session=s,
+            )
+
+    return {"token": new_token, "username": new, "friendCode": new_doc.get("friendCode", "")}
 
 
 @app.put("/avatar")
