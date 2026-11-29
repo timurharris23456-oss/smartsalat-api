@@ -158,6 +158,21 @@ class NudgeBody(BaseModel):
     prayer: str
 
 
+class PrivacyBody(BaseModel):
+    mode: str
+
+
+# Friend-privacy modes. "full" = friends see today's prayers, profile calendar,
+# and can nudge (the original behavior). "streak_only" = friends see only the
+# streak number. Absence of the field is treated as "full".
+FRIEND_PRIVACY_MODES = {"full", "streak_only"}
+
+
+def friend_privacy(user_doc: dict) -> str:
+    """The user's friend-privacy mode, defaulting to 'full' when unset."""
+    return user_doc.get("friendPrivacy") or "full"
+
+
 # Reject oversized avatars (base64 chars). ~256px JPEG is well under this.
 MAX_AVATAR_CHARS = 400_000
 
@@ -231,7 +246,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "9-calendar"}
+    return {"ok": True, "version": "10-privacy"}
 
 
 # ------------------------------------------------------------- Public pages
@@ -444,7 +459,19 @@ def me(username: str = Depends(current_user)):
         "username": username,
         "friendCode": user.get("friendCode", ""),
         "avatar": user.get("avatar"),
+        # null when the user has never chosen — the app prompts them to pick.
+        "friendPrivacy": user.get("friendPrivacy"),
     }
+
+
+@app.put("/privacy")
+def set_privacy(body: PrivacyBody, username: str = Depends(current_user)):
+    """Set the user's friend-privacy mode ('full' or 'streak_only')."""
+    mode = body.mode.strip().lower()
+    if mode not in FRIEND_PRIVACY_MODES:
+        raise HTTPException(status_code=400, detail="Invalid privacy mode")
+    users.update_one({"_id": username}, {"$set": {"friendPrivacy": mode}})
+    return {"friendPrivacy": mode}
 
 
 @app.put("/avatar")
@@ -615,6 +642,10 @@ def nudge(body: NudgeBody, username: str = Depends(current_user)):
     if not target_doc:
         raise HTTPException(status_code=404, detail="No such user")
 
+    # A friend who only shares their streak can't be nudged.
+    if friend_privacy(target_doc) == "streak_only":
+        raise HTTPException(status_code=403, detail="This friend isn't accepting nudges")
+
     # "Today" and "missed" are evaluated in the friend's own timezone.
     today = local_today(target_doc.get("tzOffset", 0)).isoformat()
     record = records_col.find_one({"_id": f"{target}:{today}"}) or {}
@@ -663,14 +694,25 @@ def list_friends(username: str = Depends(current_user)):
 
     friends = []
     for name in friend_names:
+        fdoc = friend_docs.get(name, {})
+        privacy = friend_privacy(fdoc)
         day_records = by_user.get(name, {})
-        today = local_today(friend_docs.get(name, {}).get("tzOffset", 0))
+        today = local_today(fdoc.get("tzOffset", 0))
+        # A "streak_only" friend exposes just the streak number — never today's
+        # prayers or which prayers you've nudged them for.
+        if privacy == "streak_only":
+            completed_today: list = []
+            nudged_today: list = []
+        else:
+            completed_today = day_records.get(today.isoformat(), {}).get("fard", [])
+            nudged_today = nudged.get(name, {}).get(today.isoformat(), [])
         friends.append({
             "username": name,
             "streak": streak_from_records(day_records, today),
-            "completedToday": day_records.get(today.isoformat(), {}).get("fard", []),
-            "avatar": friend_docs.get(name, {}).get("avatar"),
-            "nudgedToday": nudged.get(name, {}).get(today.isoformat(), []),
+            "completedToday": completed_today,
+            "avatar": fdoc.get("avatar"),
+            "nudgedToday": nudged_today,
+            "privacy": privacy,
         })
     friends.sort(key=lambda f: f["streak"], reverse=True)
     return {"friends": friends}
@@ -688,6 +730,10 @@ def friend_calendar(username: str, month: str, viewer: str = Depends(current_use
         me = users.find_one({"_id": viewer}) or {}
         if target not in me.get("friends", []):
             raise HTTPException(status_code=403, detail="You can only view your friends")
+        # A "streak_only" friend doesn't expose their daily prayer calendar.
+        target_doc = users.find_one({"_id": target}) or {}
+        if friend_privacy(target_doc) == "streak_only":
+            raise HTTPException(status_code=403, detail="This friend only shares their streak")
 
     days: dict[str, int] = {}
     total = 0
