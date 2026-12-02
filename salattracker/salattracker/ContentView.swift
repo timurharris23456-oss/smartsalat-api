@@ -160,6 +160,13 @@ struct ContentView: View {
                 FriendPrivacyPrompt(auth: auth)
             }
         }
+        // One-time forced rename for a user whose existing name breaks the
+        // current username rule. Shown on top so it's resolved first.
+        .overlay {
+            if needsUsernameFix {
+                ForcedUsernameView(auth: auth)
+            }
+        }
     }
 
     /// Existing users who've finished onboarding but never chose a friend-privacy
@@ -167,6 +174,13 @@ struct ContentView: View {
     private var needsPrivacyChoice: Bool {
         auth.profileLoaded && auth.friendPrivacy == nil
             && OnboardingCoordinator.hasCompleted && !onboarding.isActive
+    }
+
+    /// A signed-in user whose current username no longer satisfies the rule is
+    /// prompted once to pick a conforming one.
+    private var needsUsernameFix: Bool {
+        guard let name = auth.username, !name.isEmpty else { return false }
+        return !Username.isValid(name) && !onboarding.isActive
     }
 
     /// Light/dark resolved from the appearance setting; Dynamic follows the sun.
