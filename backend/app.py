@@ -33,11 +33,12 @@ PRAYERS = ["fajr", "dhuhr", "asr", "maghrib", "isha"]
 PRAYER_NAMES = {p: p.capitalize() for p in PRAYERS}
 MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
 
-# Usernames: 3–20 chars, lowercase letters, numbers, underscore, period.
+# Usernames: 3–12 chars, lowercase letters, numbers, underscore, period.
 # Enforced for new sign-ups and renames; pre-existing names that don't match
-# keep working (login never re-validates the format).
-USERNAME_RE = re.compile(r"^[a-z0-9_.]{3,20}$")
-USERNAME_RULE = "3–20 characters: lowercase letters, numbers, underscore or period."
+# keep working (login never re-validates the format) but are prompted to pick a
+# conforming name on next app open.
+USERNAME_RE = re.compile(r"^[a-z0-9_.]{3,12}$")
+USERNAME_RULE = "3–12 characters: lowercase letters, numbers, underscore or period."
 RENAME_COOLDOWN_DAYS = 30
 
 client = MongoClient(os.environ["MONGODB_URI"])
@@ -272,7 +273,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "11-username"}
+    return {"ok": True, "version": "12-username-len"}
 
 
 # ------------------------------------------------------------- Public pages
@@ -528,17 +529,23 @@ def change_username(body: UsernameBody, username: str = Depends(current_user)):
     if not user:
         raise HTTPException(status_code=404, detail="No such user")
 
-    # Once every 30 days.
-    changed_at = user.get("usernameChangedAt")
-    if changed_at is not None:
-        if changed_at.tzinfo is None:
-            changed_at = changed_at.replace(tzinfo=timezone.utc)
-        now = datetime.now(timezone.utc)
-        unlock = changed_at + timedelta(days=RENAME_COOLDOWN_DAYS)
-        if now < unlock:
-            days = (unlock - now).days + 1
-            raise HTTPException(status_code=429,
-                                detail=f"You can change your username again in {days} day(s).")
+    # A "forced" rename is one away from a name that no longer satisfies the rule
+    # (e.g. the allowed length shrank). It bypasses the 30-day cooldown and does
+    # not start one — the user shouldn't be penalised for a required change.
+    forced = USERNAME_RE.match(username) is None
+
+    # Normal renames are limited to once every 30 days.
+    if not forced:
+        changed_at = user.get("usernameChangedAt")
+        if changed_at is not None:
+            if changed_at.tzinfo is None:
+                changed_at = changed_at.replace(tzinfo=timezone.utc)
+            now = datetime.now(timezone.utc)
+            unlock = changed_at + timedelta(days=RENAME_COOLDOWN_DAYS)
+            if now < unlock:
+                days = (unlock - now).days + 1
+                raise HTTPException(status_code=429,
+                                    detail=f"You can change your username again in {days} day(s).")
 
     if conflict := username_conflict(new):
         raise HTTPException(status_code=409, detail=conflict)
@@ -558,7 +565,10 @@ def change_username(body: UsernameBody, username: str = Depends(current_user)):
 
             new_doc = dict(fresh)
             new_doc["_id"] = new
-            new_doc["usernameChangedAt"] = now
+            # A normal rename starts the cooldown; a forced one leaves the
+            # existing value untouched so it doesn't start (or reset) one.
+            if not forced:
+                new_doc["usernameChangedAt"] = now
             # Delete the old doc first so the unique friendCode index doesn't clash.
             users.delete_one({"_id": username}, session=s)
             users.insert_one(new_doc, session=s)
@@ -601,14 +611,16 @@ def change_username(body: UsernameBody, username: str = Depends(current_user)):
             sessions.delete_many({"username": username}, session=s)
             sessions.insert_one({"_id": new_token, "username": new, "createdAt": now}, session=s)
 
-            # Reserve the old username for the cooldown period.
-            reservations.replace_one(
-                {"_id": username},
-                {"_id": username,
-                 "expiresAt": now + timedelta(days=RENAME_COOLDOWN_DAYS),
-                 "reservedFor": new},
-                upsert=True, session=s,
-            )
+            # Reserve the old username for the cooldown period. A forced rename
+            # skips this: the old name is itself invalid, so no one can claim it.
+            if not forced:
+                reservations.replace_one(
+                    {"_id": username},
+                    {"_id": username,
+                     "expiresAt": now + timedelta(days=RENAME_COOLDOWN_DAYS),
+                     "reservedFor": new},
+                    upsert=True, session=s,
+                )
 
     return {"token": new_token, "username": new, "friendCode": new_doc.get("friendCode", "")}
 
