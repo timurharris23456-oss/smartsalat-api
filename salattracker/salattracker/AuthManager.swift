@@ -63,6 +63,27 @@ final class AuthManager: ObservableObject {
         }
     }
 
+    /// Check whether a candidate username is free (for the change-username UI).
+    func checkUsernameAvailable(_ name: String) async -> APIClient.UsernameAvailability? {
+        guard let token else { return nil }
+        return try? await api.usernameAvailable(name, token: token)
+    }
+
+    /// Rename the account, adopt the fresh token/username, and re-sync. Throws on
+    /// failure (taken, invalid, or the 30-day limit) so the caller can show it.
+    func changeUsername(to newName: String) async throws {
+        guard let token else { return }
+        let resp = try await api.changeUsername(newName, token: token)
+        self.token = resp.token
+        self.username = resp.username
+        UserDefaults.standard.set(resp.token, forKey: Keys.token)
+        UserDefaults.standard.set(resp.username, forKey: Keys.username)
+        if let fc = resp.friendCode { friendCode = fc }
+        // Repoint the prayer store at the renamed account (new cache key + resync).
+        store.startSession(username: resp.username, token: resp.token)
+        await refreshMe()
+    }
+
     /// Set the user's friend-privacy mode and persist it on the backend. Only
     /// updates the local value on success, so the chooser stays up if it fails.
     func setFriendPrivacy(_ privacy: FriendPrivacy) async {

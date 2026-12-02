@@ -18,6 +18,7 @@ struct SettingsView: View {
     @State private var searchFailed = false
     @State private var showPrivacy = false
     @State private var showDeleteConfirm = false
+    @State private var showChangeUsername = false
     @State private var avatarItem: PhotosPickerItem?
 
     private var avatarInitials: String {
@@ -187,9 +188,19 @@ struct SettingsView: View {
             }
 
             Section {
-                if let username = auth.username {
-                    LabeledContent("Signed in as", value: username)
+                HStack {
+                    Text(auth.username ?? "—")
+                        .foregroundStyle(Theme.text)
+                    Spacer()
+                    Button("Change") { showChangeUsername = true }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.primary)
                 }
+            } header: {
+                Text("Username")
+            }
+
+            Section {
                 Button(role: .destructive) {
                     auth.signOut()
                 } label: {
@@ -271,6 +282,9 @@ struct SettingsView: View {
         .sheet(isPresented: $showDeleteConfirm) {
             DeleteAccountSheet(auth: auth)
         }
+        .sheet(isPresented: $showChangeUsername) {
+            ChangeUsernameSheet(auth: auth)
+        }
     }
 
     private func runSearch() {
@@ -319,6 +333,137 @@ struct SettingsView: View {
             longitude: coordinate.longitude,
             timeZoneID: item.timeZone?.identifier ?? TimeZone.current.identifier
         )
+    }
+}
+
+/// Change-username flow: enter a new name (same rule as sign-up), with a live
+/// availability check and a confirm step, then adopt the fresh token on success.
+private struct ChangeUsernameSheet: View {
+    @ObservedObject var auth: AuthManager
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var text = ""
+    @State private var status: Status = .idle
+    @State private var checkTask: Task<Void, Never>?
+    @State private var showConfirm = false
+    @State private var isChanging = false
+    @State private var errorMessage: String?
+
+    enum Status: Equatable {
+        case idle, checking, available, unavailable(String)
+    }
+
+    private var normalized: String { Username.normalized(text) }
+    private var canSubmit: Bool { status == .available && !isChanging }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent("Current", value: auth.username ?? "—")
+                }
+
+                Section {
+                    TextField("New username", text: $text)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.done)
+                    statusRow
+                } header: {
+                    Text("New Username")
+                } footer: {
+                    Text(Username.rule)
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage).font(.footnote).foregroundStyle(.red)
+                    }
+                }
+
+                Section {
+                    Button {
+                        showConfirm = true
+                    } label: {
+                        HStack {
+                            if isChanging { ProgressView() }
+                            Text("Change Username")
+                        }
+                    }
+                    .disabled(!canSubmit)
+                }
+            }
+            .navigationTitle("Change Username")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+            .onChange(of: text) { _, _ in scheduleCheck() }
+            .confirmationDialog("Change your username to \(normalized)?",
+                                isPresented: $showConfirm, titleVisibility: .visible) {
+                Button("Change Username") { performChange() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Your friends will see your new name.")
+            }
+        }
+    }
+
+    @ViewBuilder private var statusRow: some View {
+        switch status {
+        case .idle:
+            EmptyView()
+        case .checking:
+            Label("Checking…", systemImage: "ellipsis")
+                .font(.footnote).foregroundStyle(Theme.subtle)
+        case .available:
+            Label("Available", systemImage: "checkmark.circle.fill")
+                .font(.footnote).foregroundStyle(Theme.accent)
+        case .unavailable(let reason):
+            Label(reason, systemImage: "xmark.circle.fill")
+                .font(.footnote).foregroundStyle(.red)
+        }
+    }
+
+    /// Debounced availability check: validate the format locally, then ask the
+    /// server. Ignores stale results if the text changed meanwhile.
+    private func scheduleCheck() {
+        errorMessage = nil
+        checkTask?.cancel()
+        let name = normalized
+        if name.isEmpty { status = .idle; return }
+        if name == (auth.username ?? "") {
+            status = .unavailable("This is already your username"); return
+        }
+        if !Username.isValid(name) { status = .unavailable(Username.rule); return }
+        status = .checking
+        checkTask = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            if Task.isCancelled { return }
+            let result = await auth.checkUsernameAvailable(name)
+            if Task.isCancelled || normalized != name { return }
+            if let result {
+                status = result.available ? .available : .unavailable(result.reason ?? "Not available")
+            } else {
+                status = .unavailable("Couldn't check — try again")
+            }
+        }
+    }
+
+    private func performChange() {
+        isChanging = true
+        errorMessage = nil
+        Task {
+            do {
+                try await auth.changeUsername(to: normalized)
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isChanging = false
+        }
     }
 }
 

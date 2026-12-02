@@ -14,7 +14,14 @@ struct LoginView: View {
     @State private var avatarItem: PhotosPickerItem?
     @State private var avatarData: Data?
 
-    private var canSubmit: Bool { username.count >= 3 && password.count >= 6 }
+    private var canSubmit: Bool {
+        guard password.count >= 6 else { return false }
+        // New accounts must follow the username rule; logging in doesn't
+        // re-validate, so pre-existing names still work.
+        return isRegistering
+            ? Username.isValid(username)
+            : !username.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     private var avatarInitials: String {
         let letters = username.split(separator: " ").prefix(2).compactMap(\.first)
@@ -45,6 +52,13 @@ struct LoginView: View {
                 VStack(spacing: 12) {
                     field(icon: "person.fill", placeholder: "Username", text: $username)
                     field(icon: "lock.fill", placeholder: "Password", text: $password, secure: true)
+                }
+
+                if isRegistering {
+                    Text(Username.rule)
+                        .font(.caption)
+                        .foregroundStyle(Theme.subtle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 if let error = auth.errorMessage {

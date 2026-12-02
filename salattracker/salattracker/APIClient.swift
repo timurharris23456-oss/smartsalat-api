@@ -122,6 +122,31 @@ struct APIClient {
         _ = try await send("/privacy", method: "PUT", body: ["mode": mode], token: token)
     }
 
+    struct UsernameAvailability: Codable {
+        let available: Bool
+        let reason: String?
+    }
+
+    struct UsernameChangeResponse: Codable {
+        let token: String
+        let username: String
+        let friendCode: String?
+    }
+
+    /// Live availability check for a candidate username.
+    func usernameAvailable(_ username: String, token: String) async throws -> UsernameAvailability {
+        let data = try await send("/username-available", method: "GET", body: nil, token: token,
+                                  query: [URLQueryItem(name: "username", value: username)])
+        return try JSONDecoder().decode(UsernameAvailability.self, from: data)
+    }
+
+    /// Rename the account. Returns a fresh token (the old one is invalidated).
+    func changeUsername(_ newUsername: String, token: String) async throws -> UsernameChangeResponse {
+        let data = try await send("/username", method: "PUT",
+                                  body: ["newUsername": newUsername], token: token)
+        return try JSONDecoder().decode(UsernameChangeResponse.self, from: data)
+    }
+
     func fetchFriends(token: String) async throws -> [RemoteFriend] {
         let data = try await send("/friends", method: "GET", body: nil, token: token)
         struct Wrapper: Codable { let friends: [RemoteFriend] }
