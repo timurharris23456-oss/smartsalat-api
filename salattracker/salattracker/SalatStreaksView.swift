@@ -307,6 +307,8 @@ private struct StreakRow: View {
                     Text(entry.name)
                         .font(.headline)
                         .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                     if entry.isComplete {
                         Image("all5_badge")
                             .resizable()
@@ -331,10 +333,6 @@ private struct StreakRow: View {
                                 .fill(entry.completedToday.contains(prayer) ? Theme.accent : Theme.subtle.opacity(0.25))
                                 .frame(width: 8, height: 8)
                         }
-                        Text("\(entry.completedCount)/5 today")
-                            .font(.caption2)
-                            .foregroundStyle(Theme.subtle)
-                            .padding(.leading, 2)
                     }
                 }
             }
