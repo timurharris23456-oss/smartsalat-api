@@ -12,5 +12,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>ElMessiri-Bold.ttf</string>
+	</array>
 </dict>
 </plist>

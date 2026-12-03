@@ -298,10 +298,21 @@ struct ContentView: View {
 
     // MARK: - Header
 
+    /// The "SmartSalat" title in El Messiri Bold, at the same size and Dynamic
+    /// Type scaling as the system large title. Falls back to the system bold
+    /// large title if the custom font fails to load.
+    private var titleFont: Font {
+        let size: CGFloat = 34   // UIFont large-title size at the default content size
+        if UIFont(name: "ElMessiri-Bold", size: size) != nil {
+            return .custom("ElMessiri-Bold", size: size, relativeTo: .largeTitle)
+        }
+        return .largeTitle.bold()
+    }
+
     private var header: some View {
         HStack(alignment: .center) {
             Text("SmartSalat")
-                .font(.largeTitle.bold())
+                .font(titleFont)
                 .foregroundStyle(Theme.text)
             Spacer()
             HStack(spacing: 10) {
