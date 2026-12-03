@@ -300,17 +300,9 @@ struct ContentView: View {
 
     private var header: some View {
         HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(hijriDate)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.primary)
-                Text("SmartSalat")
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(Theme.text)
-                Text(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.subtle)
-            }
+            Text("SmartSalat")
+                .font(.largeTitle.bold())
+                .foregroundStyle(Theme.text)
             Spacer()
             HStack(spacing: 10) {
                 circleButton("calendar") { showHistory = true }
