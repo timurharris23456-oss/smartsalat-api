@@ -90,7 +90,7 @@ struct SettingsView: View {
 
                 if searchFailed {
                     Text("No matches found — try adding the state or country.")
-                        .font(.footnote)
+                        .font(Theme.font(.footnote))
                         .foregroundStyle(.secondary)
                 }
 
@@ -152,14 +152,14 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         PhotosPicker(selection: $avatarItem, matching: .images) {
                             Text(hasPhoto ? "Change Photo" : "Add Photo")
-                                .font(.subheadline.weight(.semibold))
+                                .font(Theme.font(.subheadline, .semibold))
                                 .foregroundStyle(Theme.primary)
                         }
                         if hasPhoto {
                             Button(role: .destructive) {
                                 Task { await auth.removeAvatar() }
                             } label: {
-                                Text("Remove Photo").font(.subheadline)
+                                Text("Remove Photo").font(Theme.font(.subheadline))
                             }
                         }
                     }
@@ -193,7 +193,7 @@ struct SettingsView: View {
                         .foregroundStyle(Theme.text)
                     Spacer()
                     Button("Change") { showChangeUsername = true }
-                        .font(.subheadline.weight(.semibold))
+                        .font(Theme.font(.subheadline, .semibold))
                         .foregroundStyle(Theme.primary)
                 }
             } header: {
@@ -230,7 +230,7 @@ struct SettingsView: View {
                         Label("Replay Tutorial", systemImage: "sparkles")
                         Spacer()
                         Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
+                            .font(Theme.font(.caption, .semibold))
                             .foregroundStyle(Theme.subtle)
                     }
                 }
@@ -249,7 +249,7 @@ struct SettingsView: View {
                         Label("Privacy Policy", systemImage: "hand.raised.fill")
                         Spacer()
                         Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
+                            .font(Theme.font(.caption, .semibold))
                             .foregroundStyle(Theme.subtle)
                     }
                 }
@@ -377,7 +377,7 @@ private struct ChangeUsernameSheet: View {
 
                 if let errorMessage {
                     Section {
-                        Text(errorMessage).font(.footnote).foregroundStyle(.red)
+                        Text(errorMessage).font(Theme.font(.footnote)).foregroundStyle(.red)
                     }
                 }
 
@@ -417,13 +417,13 @@ private struct ChangeUsernameSheet: View {
             EmptyView()
         case .checking:
             Label("Checking…", systemImage: "ellipsis")
-                .font(.footnote).foregroundStyle(Theme.subtle)
+                .font(Theme.font(.footnote)).foregroundStyle(Theme.subtle)
         case .available:
             Label("Available", systemImage: "checkmark.circle.fill")
-                .font(.footnote).foregroundStyle(Theme.accent)
+                .font(Theme.font(.footnote)).foregroundStyle(Theme.accent)
         case .unavailable(let reason):
             Label(reason, systemImage: "xmark.circle.fill")
-                .font(.footnote).foregroundStyle(.red)
+                .font(Theme.font(.footnote)).foregroundStyle(.red)
         }
     }
 
@@ -486,10 +486,10 @@ private struct DeleteAccountSheet: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("This can't be undone", systemImage: "exclamationmark.triangle.fill")
-                            .font(.subheadline.weight(.semibold))
+                            .font(Theme.font(.subheadline, .semibold))
                             .foregroundStyle(.red)
                         Text("Deleting your account permanently removes your prayer history, streaks, and friends from our servers.")
-                            .font(.subheadline)
+                            .font(Theme.font(.subheadline))
                             .foregroundStyle(Theme.text.opacity(0.85))
                     }
                     .padding(.vertical, 4)
@@ -507,7 +507,7 @@ private struct DeleteAccountSheet: View {
                 if let error = auth.errorMessage {
                     Section {
                         Text(error)
-                            .font(.footnote)
+                            .font(Theme.font(.footnote))
                             .foregroundStyle(.red)
                     }
                 }

@@ -19,6 +19,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
+				OFL.txt,
 			);
 			target = E79F07B92FF87BD1004437BB /* salattracker */;
 		};

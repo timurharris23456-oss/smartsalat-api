@@ -67,7 +67,7 @@ struct ProfileCalendarView: View {
         HStack(spacing: 12) {
             AvatarView(initials: initials, imageData: entry.avatar, size: 52)
             Text(displayName)
-                .font(.title3.weight(.bold))
+                .font(Theme.font(.title3, .bold))
                 .foregroundStyle(Theme.text)
             Spacer()
         }
@@ -76,12 +76,12 @@ struct ProfileCalendarView: View {
     private var totalCard: some View {
         VStack(spacing: 4) {
             Text("Total prayers completed")
-                .font(.caption.weight(.bold))
+                .font(Theme.font(.caption, .bold))
                 .textCase(.uppercase)
                 .tracking(0.5)
                 .foregroundStyle(Theme.subtle)
             Text("\(total)")
-                .font(.system(size: 40, weight: .heavy, design: .rounded))
+                .font(Theme.monoNumber(size: 40, .heavy, rounded: true))
                 .foregroundStyle(Theme.primary)
                 .contentTransition(.numericText())
         }
@@ -97,7 +97,7 @@ struct ProfileCalendarView: View {
             }
             Spacer()
             Text(monthLabel.string(from: monthAnchor))
-                .font(.headline)
+                .font(Theme.font(.headline))
                 .foregroundStyle(Theme.text)
             Spacer()
             Button { shiftMonth(1) } label: {
@@ -115,7 +115,7 @@ struct ProfileCalendarView: View {
             HStack(spacing: 6) {
                 ForEach(weekdaySymbols.indices, id: \.self) { i in
                     Text(weekdaySymbols[i])
-                        .font(.caption2.weight(.semibold))
+                        .font(Theme.font(.caption2, .semibold))
                         .foregroundStyle(Theme.subtle)
                         .frame(maxWidth: .infinity)
                 }
@@ -131,7 +131,7 @@ struct ProfileCalendarView: View {
             }
             if failed {
                 Text("Couldn't load this month.")
-                    .font(.footnote)
+                    .font(Theme.font(.footnote))
                     .foregroundStyle(Theme.subtle)
                     .padding(.top, 6)
             }
@@ -149,7 +149,7 @@ struct ProfileCalendarView: View {
             .frame(height: 42)
             .overlay(
                 Text(count > 0 ? "\(count)" : "\(day)")
-                    .font(count > 0 ? .subheadline.weight(.bold) : .caption2)
+                    .font(count > 0 ? Theme.monoNumber(.subheadline, .bold) : Theme.monoNumber(.caption2))
                     .foregroundStyle(count > 0 ? .white : Theme.subtle)
             )
     }

@@ -51,7 +51,7 @@ struct AvatarView: View {
                     .scaledToFill()
             } else {
                 Text(initials)
-                    .font(.system(size: size * 0.4, weight: .bold))
+                    .font(Theme.font(size: size * 0.4, .bold))
                     .foregroundStyle(filled ? .white : Theme.primary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(filled ? AnyShapeStyle(Theme.primary) : AnyShapeStyle(Theme.primary.opacity(0.15)))

@@ -39,11 +39,11 @@ struct ForcedUsernameView: View {
                                 .font(.system(size: 40)).foregroundStyle(Theme.primary)
                         }
                         Text("Pick a New Username")
-                            .font(.largeTitle.bold())
+                            .font(Theme.font(.largeTitle, .bold))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(Theme.text)
                         Text("Usernames are now \(Username.rule). Your current name “\(auth.username ?? "")” no longer fits — please choose a new one.")
-                            .font(.body)
+                            .font(Theme.font(.body))
                             .multilineTextAlignment(.center)
                             .foregroundStyle(Theme.subtle)
                             .padding(.horizontal, 8)
@@ -63,13 +63,13 @@ struct ForcedUsernameView: View {
                     }
 
                     if let errorMessage {
-                        Text(errorMessage).font(.footnote).foregroundStyle(.red)
+                        Text(errorMessage).font(Theme.font(.footnote)).foregroundStyle(.red)
                     }
 
                     Button(action: performChange) {
                         HStack(spacing: 8) {
                             if isChanging { ProgressView().tint(.white) }
-                            Text("Save Username").font(.headline)
+                            Text("Save Username").font(Theme.font(.headline))
                         }
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
@@ -94,11 +94,11 @@ struct ForcedUsernameView: View {
         case .idle:
             EmptyView()
         case .checking:
-            Label("Checking…", systemImage: "ellipsis").font(.footnote).foregroundStyle(Theme.subtle)
+            Label("Checking…", systemImage: "ellipsis").font(Theme.font(.footnote)).foregroundStyle(Theme.subtle)
         case .available:
-            Label("Available", systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(Theme.accent)
+            Label("Available", systemImage: "checkmark.circle.fill").font(Theme.font(.footnote)).foregroundStyle(Theme.accent)
         case .unavailable(let reason):
-            Label(reason, systemImage: "xmark.circle.fill").font(.footnote).foregroundStyle(.red)
+            Label(reason, systemImage: "xmark.circle.fill").font(Theme.font(.footnote)).foregroundStyle(.red)
         }
     }
 

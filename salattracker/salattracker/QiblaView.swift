@@ -85,10 +85,10 @@ struct QiblaView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("Face the Kaaba in Mecca")
-                .font(.caption.weight(.semibold))
+                .font(Theme.font(.caption, .semibold))
                 .foregroundStyle(Theme.primary)
             Text("Qibla Finder")
-                .font(.largeTitle.bold())
+                .font(Theme.font(.largeTitle, .bold))
                 .foregroundStyle(Theme.text)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -121,10 +121,10 @@ struct QiblaView: View {
                 .shadow(color: Theme.shadow.opacity(0.2), radius: 8, y: 4)
             VStack(spacing: 2) {
                 Text("\(Int(qiblaBearing.rounded()))°")
-                    .font(.title3.bold().monospacedDigit())
+                    .font(Theme.monoNumber(.title3, .bold))
                     .foregroundStyle(Theme.text)
                 Text(cardinal(qiblaBearing))
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.font(.caption, .semibold))
                     .foregroundStyle(Theme.subtle)
             }
         }
@@ -147,15 +147,15 @@ struct QiblaView: View {
         VStack(spacing: 10) {
             if isAligned {
                 Label("Facing the Qibla", systemImage: "checkmark.circle.fill")
-                    .font(.headline)
+                    .font(Theme.font(.headline))
                     .foregroundStyle(Theme.accent)
             } else if heading != nil {
                 Text("Turn \(turnHint)")
-                    .font(.headline)
+                    .font(Theme.font(.headline))
                     .foregroundStyle(Theme.text)
             } else {
                 Label("Compass unavailable on this device", systemImage: "exclamationmark.triangle")
-                    .font(.subheadline)
+                    .font(Theme.font(.subheadline))
                     .foregroundStyle(Theme.subtle)
                     .multilineTextAlignment(.center)
             }
@@ -167,7 +167,7 @@ struct QiblaView: View {
             .padding(.top, 4)
 
             Text(store.selectedCity.map { "From \($0.id)" } ?? "From your location")
-                .font(.caption)
+                .font(Theme.font(.caption))
                 .foregroundStyle(Theme.subtle)
         }
         .padding(.bottom, 8)
@@ -176,10 +176,10 @@ struct QiblaView: View {
     private func stat(title: String, value: String) -> some View {
         VStack(spacing: 3) {
             Text(value)
-                .font(.callout.weight(.bold))
+                .font(Theme.font(.callout, .bold))
                 .foregroundStyle(Theme.text)
             Text(title)
-                .font(.caption2)
+                .font(Theme.font(.caption2))
                 .foregroundStyle(Theme.subtle)
         }
         .frame(maxWidth: .infinity)
@@ -234,7 +234,7 @@ private struct CompassDial: View {
 
             ForEach(Array(["N", "E", "S", "W"].enumerated()), id: \.offset) { idx, label in
                 Text(label)
-                    .font(.headline.bold())
+                    .font(Theme.font(.headline, .bold))
                     .foregroundStyle(label == "N" ? Theme.primary : Theme.subtle)
                     .rotationEffect(.degrees(-Double(idx) * 90)) // keep glyph upright
                     .offset(y: -110)

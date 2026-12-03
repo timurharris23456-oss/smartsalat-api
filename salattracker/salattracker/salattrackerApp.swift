@@ -46,6 +46,8 @@ struct salattrackerApp: App {
         let store = PrayerStore()
         _store = StateObject(wrappedValue: store)
         _auth = StateObject(wrappedValue: AuthManager(store: store))
+        // El Messiri for UIKit-drawn navigation-bar titles (sheet titles).
+        MainActor.assumeIsolated { Theme.configureNavigationBarFonts() }
     }
 
     var body: some Scene {
@@ -54,6 +56,8 @@ struct salattrackerApp: App {
                 .environmentObject(store)
                 .environmentObject(auth)
                 .environmentObject(onboarding)
+                // App-wide default: any text without an explicit font uses El Messiri.
+                .font(Theme.font(.body))
         }
     }
 }

@@ -287,7 +287,7 @@ struct ContentView: View {
             VStack(spacing: 3) {
                 icon()
                 Text(label)
-                    .font(.caption2.weight(.semibold))
+                    .font(Theme.font(.caption2, .semibold))
             }
             .foregroundStyle(selectedTab == tab ? Theme.primary : Theme.subtle)
             .frame(maxWidth: .infinity)
@@ -298,21 +298,10 @@ struct ContentView: View {
 
     // MARK: - Header
 
-    /// The "SmartSalat" title in El Messiri Bold, at the same size and Dynamic
-    /// Type scaling as the system large title. Falls back to the system bold
-    /// large title if the custom font fails to load.
-    private var titleFont: Font {
-        let size: CGFloat = 34   // UIFont large-title size at the default content size
-        if UIFont(name: "ElMessiri-Bold", size: size) != nil {
-            return .custom("ElMessiri-Bold", size: size, relativeTo: .largeTitle)
-        }
-        return .largeTitle.bold()
-    }
-
     private var header: some View {
         HStack(alignment: .center) {
             Text("SmartSalat")
-                .font(titleFont)
+                .font(Theme.titleFont)
                 .foregroundStyle(Theme.text)
             Spacer()
             HStack(spacing: 10) {
@@ -371,7 +360,7 @@ struct ContentView: View {
                 Text("🔥")
                     .font(.system(size: 72))
                 Text("\(store.streak)")
-                    .font(.system(size: 27, weight: .heavy, design: .rounded))
+                    .font(Theme.monoNumber(size: 27, .heavy, rounded: true))
                     .foregroundStyle(.white)
                     .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
                     .contentTransition(.numericText())
@@ -383,11 +372,11 @@ struct ContentView: View {
 
             VStack(spacing: 4) {
                 Text("\(store.streak) day streak")
-                    .font(.title3.bold())
+                    .font(Theme.font(.title3, .bold))
                     .foregroundStyle(Theme.text)
                     .contentTransition(.numericText())
                 Text(message)
-                    .font(.subheadline)
+                    .font(Theme.font(.subheadline))
                     .foregroundStyle(Theme.subtle)
                     .contentTransition(.numericText())
             }
@@ -436,7 +425,7 @@ struct ContentView: View {
                     Button("Open Settings") {
                         openURL(URL(string: UIApplication.openSettingsURLString)!)
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(Theme.font(.footnote, .semibold))
                     .foregroundStyle(Theme.primary)
                 }
             } else if !store.hasPreciseLocation {
@@ -445,7 +434,7 @@ struct ContentView: View {
                 Label("Times for your location", systemImage: "location.fill")
             }
         }
-        .font(.caption)
+        .font(Theme.font(.caption))
         .foregroundStyle(Theme.subtle)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)

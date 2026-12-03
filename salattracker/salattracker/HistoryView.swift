@@ -15,7 +15,7 @@ struct HistoryView: View {
         ScrollView {
             VStack(spacing: 14) {
                 Text("Tap a prayer to mark or unmark it. Editing past days updates your streak.")
-                    .font(.footnote)
+                    .font(Theme.font(.footnote))
                     .foregroundStyle(Theme.subtle)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -47,22 +47,22 @@ private struct DayHistoryRow: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(relativeLabel)
-                        .font(.headline)
+                        .font(Theme.font(.headline))
                         .foregroundStyle(Theme.text)
                     Text(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                        .font(.caption)
+                        .font(Theme.font(.caption))
                         .foregroundStyle(Theme.subtle)
                 }
                 Spacer()
                 if record.isComplete {
                     Label("Complete", systemImage: "checkmark.seal.fill")
-                        .font(.caption.weight(.semibold))
+                        .font(Theme.font(.caption, .semibold))
                         .foregroundStyle(Theme.accent)
                         .labelStyle(.iconOnly)
                         .imageScale(.large)
                 } else {
                     Text("\(record.fard.count)/5")
-                        .font(.subheadline.weight(.bold))
+                        .font(Theme.monoNumber(.subheadline, .bold))
                         .monospacedDigit()
                         .foregroundStyle(Theme.subtle)
                 }
@@ -91,7 +91,7 @@ private struct DayHistoryRow: View {
                     .foregroundStyle(on ? Theme.accent : Theme.subtle.opacity(0.45))
                     .contentTransition(.symbolEffect(.replace))
                 Text(title)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(Theme.font(size: 10, .medium))
                     .foregroundStyle(on ? Theme.text : Theme.subtle)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

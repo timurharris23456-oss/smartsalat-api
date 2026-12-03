@@ -56,10 +56,10 @@ struct FriendPrivacyChoiceView: View {
                             .foregroundStyle(Theme.primary)
                     }
                     Text("Friend Privacy")
-                        .font(.largeTitle.bold())
+                        .font(Theme.font(.largeTitle, .bold))
                         .foregroundStyle(Theme.text)
                     Text("Choose what your friends can see on SalatStreaks.")
-                        .font(.body)
+                        .font(Theme.font(.body))
                         .multilineTextAlignment(.center)
                         .foregroundStyle(Theme.subtle)
                         .padding(.horizontal, 12)
@@ -75,7 +75,7 @@ struct FriendPrivacyChoiceView: View {
                 if let selection { onContinue(selection) }
             } label: {
                 Text("Continue")
-                    .font(.headline)
+                    .font(Theme.font(.headline))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding()
@@ -98,10 +98,10 @@ struct FriendPrivacyChoiceView: View {
                     .foregroundStyle(isSelected ? Theme.primary : Theme.subtle)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(option.label)
-                        .font(.headline)
+                        .font(Theme.font(.headline))
                         .foregroundStyle(Theme.text)
                     Text(option.caption)
-                        .font(.subheadline)
+                        .font(Theme.font(.subheadline))
                         .foregroundStyle(Theme.subtle)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -58,11 +58,11 @@ private struct WelcomePage: View {
             Text("🕌").font(.system(size: 96))
             VStack(spacing: 12) {
                 Text("Welcome to SmartSalat")
-                    .font(.largeTitle.bold())
+                    .font(Theme.font(.largeTitle, .bold))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Theme.text)
                 Text("Build a daily prayer habit, find the Qibla, and keep a streak going with your friends.")
-                    .font(.body)
+                    .font(Theme.font(.body))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Theme.subtle)
                     .padding(.horizontal, 12)
@@ -95,11 +95,11 @@ private struct ProfilePage: View {
             Spacer()
             VStack(spacing: 10) {
                 Text("Add a Profile Photo")
-                    .font(.largeTitle.bold())
+                    .font(Theme.font(.largeTitle, .bold))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Theme.text)
                 Text("Your friends will see it next to your name on the SalatStreaks leaderboard.")
-                    .font(.body)
+                    .font(Theme.font(.body))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Theme.subtle)
                     .padding(.horizontal, 12)
@@ -128,7 +128,7 @@ private struct ProfilePage: View {
             }
             if hasPhoto {
                 Button("Skip for now") { onboarding.goToPrivacy() }
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.font(.subheadline, .semibold))
                     .foregroundStyle(Theme.subtle)
             }
         }
@@ -251,10 +251,10 @@ private struct PermissionPrimer: View {
                     .foregroundStyle(Theme.primary)
             }
             Text(title)
-                .font(.largeTitle.bold())
+                .font(Theme.font(.largeTitle, .bold))
                 .foregroundStyle(Theme.text)
             Text(message)
-                .font(.body)
+                .font(Theme.font(.body))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(Theme.subtle)
                 .padding(.horizontal, 8)
@@ -263,7 +263,7 @@ private struct PermissionPrimer: View {
 
             OnboardingButton(title: primaryTitle, working: working, action: onPrimary)
             Button("Not now", action: onSkip)
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.font(.subheadline, .semibold))
                 .foregroundStyle(Theme.subtle)
                 .disabled(working)
         }
@@ -287,10 +287,10 @@ private struct FinishPage: View {
             }
             VStack(spacing: 12) {
                 Text("You're all set")
-                    .font(.largeTitle.bold())
+                    .font(Theme.font(.largeTitle, .bold))
                     .foregroundStyle(Theme.text)
                 Text("Mark your prayers each day to grow your streak. May Allah accept your worship.")
-                    .font(.body)
+                    .font(Theme.font(.body))
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Theme.subtle)
                     .padding(.horizontal, 12)
@@ -315,7 +315,7 @@ private struct OnboardingButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if working { ProgressView().tint(.white) }
-                Text(title).font(.headline)
+                Text(title).font(Theme.font(.headline))
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
@@ -437,15 +437,15 @@ private struct TourTipCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Step \(index + 1) of \(total)")
-                .font(.caption.weight(.bold))
+                .font(Theme.font(.caption, .bold))
                 .textCase(.uppercase)
                 .tracking(0.8)
                 .foregroundStyle(Theme.primary)
             Text(step.title)
-                .font(.title3.bold())
+                .font(Theme.font(.title3, .bold))
                 .foregroundStyle(Theme.text)
             Text(step.message)
-                .font(.subheadline)
+                .font(Theme.font(.subheadline))
                 .foregroundStyle(Theme.subtle)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -459,7 +459,7 @@ private struct TourTipCard: View {
                 Spacer()
                 Button(action: onNext) {
                     Text(isLast ? "Finish" : "Next")
-                        .font(.headline)
+                        .font(Theme.font(.headline))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 24)
                         .frame(height: 44)
@@ -467,7 +467,7 @@ private struct TourTipCard: View {
                 }
                 .buttonStyle(PressableStyle())
             }
-            .font(.subheadline.weight(.semibold))
+            .font(Theme.font(.subheadline, .semibold))
             .padding(.top, 4)
         }
         .padding(18)

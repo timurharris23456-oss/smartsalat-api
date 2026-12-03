@@ -57,10 +57,10 @@ struct StreakCelebrationView: View {
 
                 VStack(spacing: 6) {
                     Text("Streak Updated!")
-                        .font(.system(size: 32, weight: .heavy, design: .rounded))
+                        .font(Theme.monoNumber(size: 32, .heavy, rounded: true))
                         .foregroundStyle(Theme.text)
                     Text("\(streak) day streak")
-                        .font(.title3.weight(.semibold))
+                        .font(Theme.font(.title3, .semibold))
                         .foregroundStyle(Theme.primary)
                 }
                 .opacity(flameIn ? 1 : 0)

@@ -19,20 +19,20 @@ struct PrivacyPolicyView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Privacy Policy")
-                            .font(.largeTitle.bold())
+                            .font(Theme.font(.largeTitle, .bold))
                             .foregroundStyle(Theme.text)
                         Text("Effective \(PrivacyPolicy.effectiveDate)")
-                            .font(.footnote)
+                            .font(Theme.font(.footnote))
                             .foregroundStyle(Theme.subtle)
                     }
 
                     ForEach(Array(PrivacyPolicy.sections.enumerated()), id: \.offset) { _, section in
                         VStack(alignment: .leading, spacing: 7) {
                             Text(section.title)
-                                .font(.headline)
+                                .font(Theme.font(.headline))
                                 .foregroundStyle(Theme.text)
                             Text(section.body)
-                                .font(.subheadline)
+                                .font(Theme.font(.subheadline))
                                 .foregroundStyle(Theme.text.opacity(0.85))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -61,11 +61,11 @@ struct PrivacyPolicyView: View {
     private func acceptBar(_ onAccept: @escaping () -> Void) -> some View {
         VStack(spacing: 10) {
             Text("By continuing, you agree to this Privacy Policy.")
-                .font(.caption)
+                .font(Theme.font(.caption))
                 .foregroundStyle(Theme.subtle)
             Button(action: onAccept) {
                 Text("I Agree & Continue")
-                    .font(.headline)
+                    .font(Theme.font(.headline))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding()

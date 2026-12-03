@@ -38,10 +38,10 @@ struct LoginView: View {
                 VStack(spacing: 10) {
                     Text("🕌").font(.system(size: 60))
                     Text("SmartSalat")
-                        .font(.largeTitle.bold())
+                        .font(Theme.font(.largeTitle, .bold))
                         .foregroundStyle(Theme.text)
                     Text(isRegistering ? "Create your account" : "Welcome back")
-                        .font(.subheadline)
+                        .font(Theme.font(.subheadline))
                         .foregroundStyle(Theme.subtle)
                 }
 
@@ -56,14 +56,14 @@ struct LoginView: View {
 
                 if isRegistering {
                     Text(Username.rule)
-                        .font(.caption)
+                        .font(Theme.font(.caption))
                         .foregroundStyle(Theme.subtle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 if let error = auth.errorMessage {
                     Text(error)
-                        .font(.footnote)
+                        .font(Theme.font(.footnote))
                         .foregroundStyle(.red)
                         .multilineTextAlignment(.center)
                 }
@@ -72,7 +72,7 @@ struct LoginView: View {
                     HStack(spacing: 8) {
                         if auth.isWorking { ProgressView().tint(.white) }
                         Text(isRegistering ? "Sign Up" : "Log In")
-                            .font(.headline)
+                            .font(Theme.font(.headline))
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
@@ -88,7 +88,7 @@ struct LoginView: View {
                 } label: {
                     Text(isRegistering ? "Already have an account? Log in"
                                        : "New here? Create an account")
-                        .font(.subheadline)
+                        .font(Theme.font(.subheadline))
                         .foregroundStyle(Theme.primary)
                 }
 
@@ -114,7 +114,7 @@ struct LoginView: View {
                 }
             }
             Text("Add a profile photo (optional)")
-                .font(.caption)
+                .font(Theme.font(.caption))
                 .foregroundStyle(Theme.subtle)
         }
         .onChange(of: avatarItem) { _, item in

@@ -147,7 +147,7 @@ struct SalatStreaksView: View {
         VStack(spacing: 10) {
             ProgressView()
             Text("Loading your friends…")
-                .font(.subheadline)
+                .font(Theme.font(.subheadline))
                 .foregroundStyle(Theme.subtle)
         }
         .frame(maxWidth: .infinity)
@@ -157,13 +157,13 @@ struct SalatStreaksView: View {
     private var failedView: some View {
         VStack(spacing: 10) {
             Text("Couldn't load your friends.")
-                .font(.subheadline.weight(.medium))
+                .font(Theme.font(.subheadline, .medium))
                 .foregroundStyle(Theme.subtle)
             Button {
                 Task { await load() }
             } label: {
                 Text("Try Again")
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.font(.subheadline, .semibold))
                     .foregroundStyle(Theme.primary)
             }
         }
@@ -177,10 +177,10 @@ struct SalatStreaksView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Streak with your friends")
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.font(.caption, .semibold))
                     .foregroundStyle(Theme.primary)
                 Text("SalatStreaks")
-                    .font(.largeTitle.bold())
+                    .font(Theme.titleFont)
                     .foregroundStyle(Theme.text)
             }
             Spacer()
@@ -204,7 +204,7 @@ struct SalatStreaksView: View {
                 .overlay(alignment: .bottomLeading) {
                     if !requests.isEmpty {
                         Text("\(requests.count)")
-                            .font(.caption2.weight(.bold))
+                            .font(Theme.font(.caption2, .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5)
                             .frame(minWidth: 20, minHeight: 20)
@@ -225,7 +225,7 @@ struct SalatStreaksView: View {
                     .padding(.trailing, 22)
             }
             Text("No friends are currently added, add friends here")
-                .font(.subheadline.weight(.medium))
+                .font(Theme.font(.subheadline, .medium))
                 .foregroundStyle(Theme.subtle)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
@@ -275,7 +275,7 @@ private struct StreakRow: View {
                     onNudge?(prayer)
                 } label: {
                     Text("Nudge")
-                        .font(.caption.weight(.bold))
+                        .font(Theme.font(.caption, .bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 12)
                         .frame(height: 30)
@@ -284,7 +284,7 @@ private struct StreakRow: View {
                 .buttonStyle(.plain)
             } else {
                 Text("Nudged")
-                    .font(.caption.weight(.semibold))
+                    .font(Theme.font(.caption, .semibold))
                     .foregroundStyle(Theme.subtle)
                     .padding(.horizontal, 10)
                     .frame(height: 30)
@@ -296,7 +296,7 @@ private struct StreakRow: View {
     private var rowContent: some View {
         HStack(spacing: 12) {
             Text("\(rank)")
-                .font(.subheadline.weight(.bold).monospacedDigit())
+                .font(Theme.monoNumber(.subheadline, .bold))
                 .foregroundStyle(Theme.subtle)
                 .frame(width: 18)
 
@@ -305,7 +305,7 @@ private struct StreakRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 5) {
                     Text(entry.name)
-                        .font(.headline)
+                        .font(Theme.font(.headline))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -323,7 +323,7 @@ private struct StreakRow: View {
                         Image(systemName: "lock.fill")
                             .font(.caption2)
                         Text("Streak only")
-                            .font(.caption2)
+                            .font(Theme.font(.caption2))
                     }
                     .foregroundStyle(Theme.subtle)
                 } else {
@@ -344,7 +344,7 @@ private struct StreakRow: View {
             HStack(spacing: 3) {
                 Text("🔥")
                 Text("\(entry.streak)")
-                    .font(.title3.weight(.heavy).monospacedDigit())
+                    .font(Theme.monoNumber(.title3, .heavy))
                     .foregroundStyle(Theme.text)
             }
         }
@@ -419,7 +419,7 @@ private struct AddFriendSheet: View {
     private var requestsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("FRIEND REQUESTS")
-                .font(.caption.weight(.bold))
+                .font(Theme.font(.caption, .bold))
                 .tracking(1)
                 .foregroundStyle(Theme.subtle)
 
@@ -427,7 +427,7 @@ private struct AddFriendSheet: View {
                 HStack(spacing: 12) {
                     AvatarView(initials: initials(requester))
                     Text(requester)
-                        .font(.headline)
+                        .font(Theme.font(.headline))
                         .foregroundStyle(Theme.text)
                     Spacer()
                     Button {
@@ -443,7 +443,7 @@ private struct AddFriendSheet: View {
                         respond(requester, accept: true)
                     } label: {
                         Text("Accept")
-                            .font(.subheadline.weight(.bold))
+                            .font(Theme.font(.subheadline, .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 16)
                             .frame(height: 36)
@@ -461,15 +461,15 @@ private struct AddFriendSheet: View {
     private var yourCodeSection: some View {
         VStack(spacing: 8) {
             Text("YOUR FRIEND CODE")
-                .font(.caption.weight(.bold))
+                .font(Theme.font(.caption, .bold))
                 .tracking(1)
                 .foregroundStyle(Theme.subtle)
             Text(auth.friendCode ?? "––––––")
-                .font(.system(size: 44, weight: .heavy, design: .rounded))
+                .font(Theme.monoNumber(size: 44, .heavy, rounded: true))
                 .monospacedDigit()
                 .foregroundStyle(Theme.primary)
             Text("Share this code so friends can add you")
-                .font(.footnote)
+                .font(Theme.font(.footnote))
                 .foregroundStyle(Theme.subtle)
         }
         .frame(maxWidth: .infinity)
@@ -482,7 +482,7 @@ private struct AddFriendSheet: View {
     private var addByCodeSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Add a friend by their code")
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.font(.subheadline, .semibold))
                 .foregroundStyle(Theme.text)
 
             HStack {
@@ -498,16 +498,16 @@ private struct AddFriendSheet: View {
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             if let errorMessage {
-                Text(errorMessage).font(.footnote).foregroundStyle(.red)
+                Text(errorMessage).font(Theme.font(.footnote)).foregroundStyle(.red)
             }
             if let infoMessage {
-                Text(infoMessage).font(.footnote).foregroundStyle(Theme.accent)
+                Text(infoMessage).font(Theme.font(.footnote)).foregroundStyle(Theme.accent)
             }
 
             Button(action: sendRequest) {
                 HStack(spacing: 8) {
                     if isWorking { ProgressView().tint(.white) }
-                    Text("Send Request").font(.headline)
+                    Text("Send Request").font(Theme.font(.headline))
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
@@ -524,7 +524,7 @@ private struct AddFriendSheet: View {
     private var yourFriendsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("YOUR FRIENDS")
-                .font(.caption.weight(.bold))
+                .font(Theme.font(.caption, .bold))
                 .tracking(1)
                 .foregroundStyle(Theme.subtle)
 
@@ -532,7 +532,7 @@ private struct AddFriendSheet: View {
                 HStack(spacing: 12) {
                     AvatarView(initials: initials(friend.name), imageData: friend.avatar)
                     Text(friend.name)
-                        .font(.headline)
+                        .font(Theme.font(.headline))
                         .foregroundStyle(Theme.text)
                     Spacer()
                     Button(role: .destructive) {

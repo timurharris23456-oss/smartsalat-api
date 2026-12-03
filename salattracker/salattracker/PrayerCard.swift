@@ -35,26 +35,26 @@ struct PrayerCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
                         Text(prayer.name)
-                            .font(.headline)
+                            .font(Theme.font(.headline))
                             .foregroundStyle(Theme.text)
                         Text(prayer.arabicName)
-                            .font(.subheadline)
+                            .font(Theme.font(.subheadline))
                             .foregroundStyle(Theme.subtle)
                         if isNext { nextBadge }
                     }
                     HStack(spacing: 6) {
                         Text(timeText)
-                            .font(.title3.weight(.semibold))
+                            .font(Theme.monoNumber(.title3, .semibold))
                             .monospacedDigit()
                             .foregroundStyle(hasArrived ? Theme.text : Theme.subtle)
                         if isNext, let countdown {
                             Text(countdown)
-                                .font(.caption.weight(.medium))
+                                .font(Theme.monoNumber(.caption, .medium))
                                 .foregroundStyle(Theme.primary)
                         }
                     }
                     Text("Fard · \(prayer.fardRakats) rakats")
-                        .font(.caption)
+                        .font(Theme.font(.caption))
                         .foregroundStyle(Theme.subtle)
                 }
 
@@ -81,10 +81,10 @@ struct PrayerCard: View {
 
             HStack(spacing: 8) {
                 Text("Sunnah")
-                    .font(.subheadline.weight(.medium))
+                    .font(Theme.font(.subheadline, .medium))
                     .foregroundStyle(Theme.text)
                 Text(prayer.sunnahDescription)
-                    .font(.caption)
+                    .font(Theme.font(.caption))
                     .foregroundStyle(Theme.subtle)
                 Spacer()
                 if hasArrived {
@@ -95,7 +95,7 @@ struct PrayerCard: View {
                                 .symbolEffect(.bounce, value: sunnahDone)
                             Text(sunnahDone ? "Prayed" : "Mark")
                         }
-                        .font(.subheadline.weight(.medium))
+                        .font(Theme.font(.subheadline, .medium))
                         .foregroundStyle(sunnahDone ? Theme.accent : Theme.subtle)
                     }
                     .buttonStyle(PressableStyle())
@@ -104,7 +104,7 @@ struct PrayerCard: View {
                         Image(systemName: "lock.fill")
                         Text("Locked")
                     }
-                    .font(.subheadline.weight(.medium))
+                    .font(Theme.font(.subheadline, .medium))
                     .foregroundStyle(Theme.subtle.opacity(0.5))
                 }
             }
@@ -114,10 +114,10 @@ struct PrayerCard: View {
 
                 HStack(spacing: 8) {
                     Text("Witr")
-                        .font(.subheadline.weight(.medium))
+                        .font(Theme.font(.subheadline, .medium))
                         .foregroundStyle(Theme.text)
                     Text("after Isha · 1–3 rakats")
-                        .font(.caption)
+                        .font(Theme.font(.caption))
                         .foregroundStyle(Theme.subtle)
                     Spacer()
                     if hasArrived {
@@ -128,7 +128,7 @@ struct PrayerCard: View {
                                     .symbolEffect(.bounce, value: witrDone)
                                 Text(witrDone ? "Prayed" : "Mark")
                             }
-                            .font(.subheadline.weight(.medium))
+                            .font(Theme.font(.subheadline, .medium))
                             .foregroundStyle(witrDone ? Theme.accent : Theme.subtle)
                         }
                         .buttonStyle(PressableStyle())
@@ -137,7 +137,7 @@ struct PrayerCard: View {
                             Image(systemName: "lock.fill")
                             Text("Locked")
                         }
-                        .font(.subheadline.weight(.medium))
+                        .font(Theme.font(.subheadline, .medium))
                         .foregroundStyle(Theme.subtle.opacity(0.5))
                     }
                 }
@@ -178,7 +178,7 @@ struct PrayerCard: View {
 
     private var nextBadge: some View {
         Text("NEXT")
-            .font(.caption2.weight(.bold))
+            .font(Theme.font(.caption2, .bold))
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
             .background(Theme.primary, in: Capsule())
