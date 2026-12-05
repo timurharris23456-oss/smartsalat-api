@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct SalatStreaksView: View {
     @ObservedObject var store: PrayerStore
@@ -373,6 +374,7 @@ private struct AddFriendSheet: View {
     @State private var infoMessage: String?
     @State private var errorMessage: String?
     @State private var isWorking = false
+    @State private var copied = false
 
     var body: some View {
         NavigationStack {
@@ -459,7 +461,7 @@ private struct AddFriendSheet: View {
     // MARK: - Your code
 
     private var yourCodeSection: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             Text("YOUR FRIEND CODE")
                 .font(Theme.font(.caption, .bold))
                 .tracking(1)
@@ -468,6 +470,13 @@ private struct AddFriendSheet: View {
                 .font(Theme.monoNumber(size: 44, .heavy, rounded: true))
                 .monospacedDigit()
                 .foregroundStyle(Theme.primary)
+
+            HStack(spacing: 10) {
+                copyButton
+                shareButton
+            }
+            .padding(.top, 2)
+
             Text("Share this code so friends can add you")
                 .font(Theme.font(.footnote))
                 .foregroundStyle(Theme.subtle)
@@ -475,6 +484,59 @@ private struct AddFriendSheet: View {
         .frame(maxWidth: .infinity)
         .padding(20)
         .softCard()
+    }
+
+    private var copyButton: some View {
+        Button(action: copyCode) {
+            Label(copied ? "Copied" : "Copy",
+                  systemImage: copied ? "checkmark" : "doc.on.doc")
+                .font(Theme.font(.subheadline, .semibold))
+                .foregroundStyle(copied ? Theme.accent : Theme.primary)
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+                .background((copied ? Theme.accent : Theme.primary).opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(auth.friendCode == nil)
+        .animation(Theme.quickMotion, value: copied)
+    }
+
+    private var shareButton: some View {
+        ShareLink(item: shareText) {
+            Label("Share", systemImage: "square.and.arrow.up")
+                .font(Theme.font(.subheadline, .semibold))
+                .foregroundStyle(Theme.primary)
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+                .background(Theme.primary.opacity(0.12), in: Capsule())
+        }
+        .disabled(auth.friendCode == nil)
+    }
+
+    private var shareText: String {
+        "Add me on SmartSalat so we can keep our prayer streaks going 🔥 My friend code: \(auth.friendCode ?? "") \(AppInfo.appStoreURL)"
+    }
+
+    private func copyCode() {
+        guard let code = auth.friendCode else { return }
+        UIPasteboard.general.string = code
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(Theme.quickMotion) { copied = true }
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            withAnimation(Theme.quickMotion) { copied = false }
+        }
+    }
+
+    private func pasteCode() {
+        errorMessage = nil
+        infoMessage = nil
+        let digits = (UIPasteboard.general.string ?? "").filter(\.isNumber)
+        if digits.count >= 6 {
+            code = String(digits.prefix(6))
+        } else {
+            errorMessage = "No code copied"
+        }
     }
 
     // MARK: - Add by code
@@ -485,7 +547,7 @@ private struct AddFriendSheet: View {
                 .font(Theme.font(.subheadline, .semibold))
                 .foregroundStyle(Theme.text)
 
-            HStack {
+            HStack(spacing: 10) {
                 Image(systemName: "number")
                     .foregroundStyle(Theme.subtle)
                 TextField("6-digit code", text: $code)
@@ -493,6 +555,12 @@ private struct AddFriendSheet: View {
                     .onChange(of: code) { _, new in
                         code = String(new.filter(\.isNumber).prefix(6))
                     }
+                Button(action: pasteCode) {
+                    Label("Paste", systemImage: "doc.on.clipboard")
+                        .font(Theme.font(.subheadline, .semibold))
+                        .foregroundStyle(Theme.primary)
+                }
+                .buttonStyle(PressableStyle())
             }
             .padding()
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
