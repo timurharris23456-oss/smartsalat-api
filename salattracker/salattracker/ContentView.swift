@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var appeared = false
     @State private var showCelebration = false
     @State private var selectedTab: AppTab = .tracker
+    @State private var shareItem: ShareableImage?
+    @State private var milestonePrompt: Int?
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
 
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
@@ -42,6 +44,13 @@ struct ContentView: View {
             }
             .transition(.opacity)
         }
+        .overlay(alignment: .bottom) {
+            if milestonePrompt != nil, selectedTab == .tracker, !onboarding.isActive {
+                milestoneBanner
+                    .padding(.bottom, 10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             bottomBar.disabled(onboarding.isActive)   // tabs are driven by the tour
         }
@@ -56,6 +65,7 @@ struct ContentView: View {
                 // First run: let onboarding explain and request permissions.
                 onboarding.start()
             }
+            checkMilestone(store.streak)
         }
         .onReceive(locationManager.$coordinate) { coordinate in
             if let coordinate {
@@ -167,6 +177,69 @@ struct ContentView: View {
                 ForcedUsernameView(auth: auth)
             }
         }
+        // Shareable streak card preview → iOS share sheet.
+        .sheet(item: $shareItem) { item in
+            StreakSharePreview(image: item.image)
+                .preferredColorScheme(resolvedColorScheme)
+        }
+        .onChange(of: store.streak) { _, newStreak in
+            checkMilestone(newStreak)
+        }
+    }
+
+    // MARK: - Streak sharing
+
+    /// Render my streak card and open the preview → share flow.
+    private func shareStreak() {
+        if let image = StreakShare.render(streak: store.streak) {
+            shareItem = ShareableImage(image: image)
+        }
+    }
+
+    /// Offer a one-time "share it?" prompt the first time a milestone is reached.
+    private func checkMilestone(_ streak: Int) {
+        guard milestonePrompt == nil, let milestone = StreakMilestone.unseen(for: streak) else { return }
+        withAnimation(Theme.motion) { milestonePrompt = milestone }
+    }
+
+    private func dismissMilestone(share: Bool) {
+        if let milestone = milestonePrompt { StreakMilestone.markSeen(milestone) }
+        withAnimation(Theme.motion) { milestonePrompt = nil }
+        if share { shareStreak() }
+    }
+
+    private var milestoneBanner: some View {
+        HStack(spacing: 12) {
+            Text("🎉").font(.system(size: 26))
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(milestonePrompt ?? 0)-day streak!")
+                    .font(Theme.font(.subheadline, .bold))
+                    .foregroundStyle(Theme.text)
+                Text("Share it?")
+                    .font(Theme.font(.caption))
+                    .foregroundStyle(Theme.subtle)
+            }
+            Spacer()
+            Button("Later") { dismissMilestone(share: false) }
+                .font(Theme.font(.subheadline, .semibold))
+                .foregroundStyle(Theme.subtle)
+            Button { dismissMilestone(share: true) } label: {
+                Text("Share")
+                    .font(Theme.font(.subheadline, .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(height: 36)
+                    .background(Theme.primary, in: Capsule())
+            }
+            .buttonStyle(PressableStyle())
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Theme.surface)
+                .shadow(color: Theme.shadow.opacity(0.2), radius: 16, y: 6)
+        )
+        .padding(.horizontal, 16)
     }
 
     /// Existing users who've finished onboarding but never chose a friend-privacy
@@ -380,9 +453,23 @@ struct ContentView: View {
                     .foregroundStyle(Theme.subtle)
                     .contentTransition(.numericText())
             }
+
+            shareButton
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
+    }
+
+    private var shareButton: some View {
+        Button(action: shareStreak) {
+            Label("Share", systemImage: "square.and.arrow.up")
+                .font(Theme.font(.subheadline, .semibold))
+                .foregroundStyle(Theme.primary)
+                .padding(.horizontal, 18)
+                .frame(height: 38)
+                .background(Theme.primary.opacity(0.12), in: Capsule())
+        }
+        .buttonStyle(PressableStyle())
     }
 
     // MARK: - Prayer list
