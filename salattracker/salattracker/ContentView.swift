@@ -477,6 +477,7 @@ struct ContentView: View {
     private var prayerList: some View {
         let record = store.record(for: now)
         let next = nextPrayer
+        let friday = IslamicDay.isFriday(now, in: store.displayTimeZone)
         return VStack(spacing: 16) {
             ForEach(Array(Prayer.allCases.enumerated()), id: \.element.id) { index, prayer in
                 PrayerCard(
@@ -490,6 +491,7 @@ struct ContentView: View {
                     onToggleFard: { store.toggleFard(prayer) },
                     onToggleSunnah: { store.toggleSunnah(prayer) },
                     timeZone: store.displayTimeZone,
+                    isFriday: friday,
                     witrDone: prayer == .isha ? record.witr : nil,
                     onToggleWitr: prayer == .isha ? { store.toggleWitr() } : nil
                 )

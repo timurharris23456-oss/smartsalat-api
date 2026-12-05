@@ -28,12 +28,17 @@ final class NotificationScheduler {
             guard let day = calendar.date(byAdding: .day, value: offset, to: now),
                   let prayers = service.prayers(on: day, at: coordinate, timeZone: timeZone) else { continue }
 
+            let isFriday = IslamicDay.isFriday(day, in: timeZone)
+
             for prayer in prayers.all where prayer.name != "Sunrise" {
                 guard prayer.time > now else { continue }
 
+                // On Fridays the midday prayer is shown as Jumu'ah / Dhuhr.
+                let label = (isFriday && prayer.name == "Dhuhr") ? "Jumu'ah / Dhuhr" : prayer.name
+
                 let content = UNMutableNotificationContent()
-                content.title = prayer.name
-                content.body = "\(prayer.name) has arrived! Complete it and Allah will reward you!"
+                content.title = label
+                content.body = "\(label) has arrived! Complete it and Allah will reward you!"
                 content.sound = .default
 
                 var comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: prayer.time)

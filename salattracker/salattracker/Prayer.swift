@@ -61,6 +61,44 @@ enum Prayer: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+// MARK: - Friday Jumu'ah (display only)
+//
+// On Fridays the midday prayer is Jumu'ah, prayed in place of Dhuhr. This is a
+// display-only distinction — records stay keyed by `.dhuhr`, so streaks,
+// history, friends' dots and the backend are unaffected.
+
+extension Prayer {
+    /// Card title: "Jumu'ah / Dhuhr" for Dhuhr on Fridays, else the usual name.
+    func displayName(friday: Bool) -> String {
+        (self == .dhuhr && friday) ? "Jumu'ah / Dhuhr" : name
+    }
+
+    /// Short label for tight spots (e.g. History toggles): "Jumu'ah" on Fridays.
+    func shortDisplayName(friday: Bool) -> String {
+        (self == .dhuhr && friday) ? "Jumu'ah" : name
+    }
+
+    func displayArabicName(friday: Bool) -> String {
+        (self == .dhuhr && friday) ? "الجمعة / الظهر" : arabicName
+    }
+
+    func fardDescription(friday: Bool) -> String {
+        (self == .dhuhr && friday)
+            ? "Fard · 2 rakats (Jumu'ah) or 4 (Dhuhr)"
+            : "Fard · \(fardRakats) rakats"
+    }
+}
+
+/// Date helpers for Islamic-day display rules.
+enum IslamicDay {
+    /// Whether `date` is a Friday in the given time zone (Gregorian weekday 6).
+    static func isFriday(_ date: Date, in timeZone: TimeZone) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar.component(.weekday, from: date) == 6
+    }
+}
+
 struct DayRecord: Codable {
     var fard: Set<Prayer> = []
     var sunnah: Set<Prayer> = []

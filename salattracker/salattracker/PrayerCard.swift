@@ -16,6 +16,8 @@ struct PrayerCard: View {
     let onToggleFard: () -> Void
     let onToggleSunnah: () -> Void
     var timeZone: TimeZone = .current
+    /// On Fridays the Dhuhr card shows Jumu'ah (display only).
+    var isFriday: Bool = false
     /// Witr state, shown only for Isha (nil hides the row).
     var witrDone: Bool? = nil
     var onToggleWitr: (() -> Void)? = nil
@@ -34,12 +36,19 @@ struct PrayerCard: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(prayer.name)
+                        // Both scale down only as needed so the full title, the
+                        // Arabic, and the NEXT badge stay on one line even on the
+                        // narrowest phone when Dhuhr is the next prayer on a Friday.
+                        Text(prayer.displayName(friday: isFriday))
                             .font(Theme.font(.headline))
                             .foregroundStyle(Theme.text)
-                        Text(prayer.arabicName)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                        Text(prayer.displayArabicName(friday: isFriday))
                             .font(Theme.font(.subheadline))
                             .foregroundStyle(Theme.subtle)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
                         if isNext { nextBadge }
                     }
                     HStack(spacing: 6) {
@@ -53,9 +62,11 @@ struct PrayerCard: View {
                                 .foregroundStyle(Theme.primary)
                         }
                     }
-                    Text("Fard · \(prayer.fardRakats) rakats")
+                    Text(prayer.fardDescription(friday: isFriday))
                         .font(Theme.font(.caption))
                         .foregroundStyle(Theme.subtle)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                 }
 
                 Spacer(minLength: 4)
@@ -183,6 +194,7 @@ struct PrayerCard: View {
             .padding(.vertical, 2)
             .background(Theme.primary, in: Capsule())
             .foregroundStyle(.white)
+            .fixedSize()   // never compress/wrap the badge
     }
 
     private var borderColor: Color {

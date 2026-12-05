@@ -71,7 +71,7 @@ private struct DayHistoryRow: View {
             HStack(spacing: 6) {
                 ForEach(Prayer.allCases) { prayer in
                     prayerToggle(
-                        title: prayer.name,
+                        title: prayer.shortDisplayName(friday: isFriday),
                         on: record.fard.contains(prayer),
                         action: { onToggleFard(prayer) }
                     )
@@ -102,6 +102,9 @@ private struct DayHistoryRow: View {
         .buttonStyle(.plain)
         .sensoryFeedback(.impact(weight: .light), trigger: on)
     }
+
+    /// Friday in the device's local calendar (History shows local dates).
+    private var isFriday: Bool { IslamicDay.isFriday(date, in: .current) }
 
     private var relativeLabel: String {
         let calendar = Calendar.current
