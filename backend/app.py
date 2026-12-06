@@ -468,7 +468,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "13-email-auth"}
+    return {"ok": True, "version": "14-email-login-only"}
 
 
 # ------------------------------------------------------------- Public pages
@@ -651,6 +651,11 @@ def login(creds: Credentials, request: Request):
     user = users.find_one({"_id": username})
     if not user or not bcrypt.checkpw(creds.password.encode(), user["passwordHash"]):
         raise HTTPException(status_code=401, detail="Wrong username or password")
+    # Once an email is verified, the legacy username endpoint is closed: the user
+    # has migrated and should sign in by email on the current app version.
+    if user.get("emailVerified"):
+        raise HTTPException(status_code=403,
+                            detail="Please update the app and sign in with your email.")
     # Backfill a friend code for accounts created before codes existed.
     friend_code = user.get("friendCode")
     if not friend_code:
@@ -761,13 +766,21 @@ def auth_login(body: AuthLoginBody, request: Request):
     rate_limit(request, "login", max_hits=10, window_secs=60)
     identifier = body.identifier.strip()
     if "@" in identifier:
+        # Email login requires a verified email on the account.
         user = users.find_one({"email": normalize_email(identifier)})
         if user and not user.get("emailVerified"):
             user = None
+        if not user or not bcrypt.checkpw(body.password.encode(), user["passwordHash"]):
+            raise HTTPException(status_code=401, detail="Wrong email or password")
     else:
+        # Username login is a one-time migration path: allowed only while the
+        # account has no verified email. Once it does, the username can no longer
+        # be used to sign in — they must use their email.
         user = users.find_one({"_id": identifier.lower()})
-    if not user or not bcrypt.checkpw(body.password.encode(), user["passwordHash"]):
-        raise HTTPException(status_code=401, detail="Wrong email or password")
+        if not user or not bcrypt.checkpw(body.password.encode(), user["passwordHash"]):
+            raise HTTPException(status_code=401, detail="Wrong username or password")
+        if user.get("emailVerified"):
+            raise HTTPException(status_code=403, detail="Please sign in with your email.")
     username = user["_id"]
     friend_code = user.get("friendCode")
     if not friend_code:
