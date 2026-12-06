@@ -179,6 +179,20 @@ struct APIClient {
         _ = try await send("/account", method: "DELETE", body: nil, token: token)
     }
 
+    // MARK: - App config (update gate)
+
+    struct AppConfig: Codable {
+        let minVersion: String
+        let latestVersion: String
+        let updateUrl: String
+    }
+
+    /// The client update gate. A public endpoint (no auth required).
+    func appConfig() async throws -> AppConfig {
+        let data = try await send("/app-config", method: "GET", body: nil)
+        return try JSONDecoder().decode(AppConfig.self, from: data)
+    }
+
     // MARK: - Records
 
     func fetchRecords(token: String) async throws -> [String: RemoteDay] {
