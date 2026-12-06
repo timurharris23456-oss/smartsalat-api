@@ -11,11 +11,11 @@ struct SalatStreaksView: View {
     @EnvironmentObject private var auth: AuthManager
 
     @State private var friends: [StreakEntry] = []
-    @State private var requests: [String] = []
+    @State private var requests: [FriendRequest] = []
     @State private var showAddFriend = false
     @State private var loadState: LoadState = .loading
-    @State private var reportTarget: String?
-    @State private var removeTarget: String?
+    @State private var reportTarget: StreakEntry?
+    @State private var removeTarget: StreakEntry?
     @State private var profileEntry: StreakEntry?
 
     private enum LoadState { case loading, loaded, failed }
@@ -51,9 +51,9 @@ struct SalatStreaksView: View {
                                   onOpen: { profileEntry = entry })
                     } else {
                         StreakRow(rank: index + 1, entry: entry,
-                                  onReport: { reportTarget = entry.name },
-                                  onRemove: { removeTarget = entry.name },
-                                  onNudge: { prayer in nudge(entry.name, prayer) },
+                                  onReport: { reportTarget = entry },
+                                  onRemove: { removeTarget = entry },
+                                  onNudge: { prayer in nudge(entry, prayer) },
                                   // Streak-only friends can't be opened (no calendar).
                                   onOpen: entry.isStreakOnly ? nil : { profileEntry = entry })
                     }
@@ -75,8 +75,8 @@ struct SalatStreaksView: View {
             isPresented: Binding(get: { reportTarget != nil },
                                  set: { if !$0 { reportTarget = nil } }),
             titleVisibility: .visible, presenting: reportTarget
-        ) { name in
-            Button("Report & Remove", role: .destructive) { report(name) }
+        ) { entry in
+            Button("Report & Remove", role: .destructive) { report(entry) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("We'll review this photo and remove this person from your friends. You can add them again later.")
@@ -86,36 +86,36 @@ struct SalatStreaksView: View {
             isPresented: Binding(get: { removeTarget != nil },
                                  set: { if !$0 { removeTarget = nil } }),
             titleVisibility: .visible, presenting: removeTarget
-        ) { name in
-            Button("Remove \(name)", role: .destructive) { remove(name) }
+        ) { entry in
+            Button("Remove \(entry.name)", role: .destructive) { remove(entry) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("You'll both be removed from each other's friends list.")
         }
     }
 
-    private func report(_ name: String) {
+    private func report(_ entry: StreakEntry) {
         Task {
-            try? await auth.reportFriend(name, reason: "Reported from leaderboard")
-            try? await auth.removeFriend(name)
+            try? await auth.reportFriend(entry.id, reason: "Reported from leaderboard")
+            try? await auth.removeFriend(entry.id)
             await load()
         }
     }
 
-    private func remove(_ name: String) {
+    private func remove(_ entry: StreakEntry) {
         Task {
-            try? await auth.removeFriend(name)
+            try? await auth.removeFriend(entry.id)
             await load()
         }
     }
 
-    private func nudge(_ name: String, _ prayer: Prayer) {
+    private func nudge(_ entry: StreakEntry, _ prayer: Prayer) {
         // Optimistically mark it nudged so the button updates right away.
-        if let i = friends.firstIndex(where: { $0.name == name }) {
+        if let i = friends.firstIndex(where: { $0.id == entry.id }) {
             friends[i].nudgedToday.insert(prayer)
         }
         Task {
-            try? await auth.nudge(username: name, prayer: prayer.rawValue)
+            try? await auth.nudge(username: entry.id, prayer: prayer.rawValue)
             await load()
         }
     }
@@ -367,9 +367,9 @@ private struct AddFriendSheet: View {
     @Environment(\.dismiss) private var dismiss
     let onChanged: () -> Void
 
-    @State private var requests: [String] = []
+    @State private var requests: [FriendRequest] = []
     @State private var friends: [StreakEntry] = []
-    @State private var friendToRemove: String?
+    @State private var friendToRemove: StreakEntry?
     @State private var code = ""
     @State private var infoMessage: String?
     @State private var errorMessage: String?
@@ -408,7 +408,7 @@ private struct AddFriendSheet: View {
                 titleVisibility: .visible,
                 presenting: friendToRemove
             ) { friend in
-                Button("Remove \(friend)", role: .destructive) { removeFriend(friend) }
+                Button("Remove \(friend.name)", role: .destructive) { removeFriend(friend.id) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text("You'll both be removed from each other's friends list. You can add them again later with their code.")
@@ -425,15 +425,15 @@ private struct AddFriendSheet: View {
                 .tracking(1)
                 .foregroundStyle(Theme.subtle)
 
-            ForEach(requests, id: \.self) { requester in
+            ForEach(requests) { requester in
                 HStack(spacing: 12) {
-                    AvatarView(initials: initials(requester))
-                    Text(requester)
+                    AvatarView(initials: requester.initials)
+                    Text(requester.name)
                         .font(Theme.font(.headline))
                         .foregroundStyle(Theme.text)
                     Spacer()
                     Button {
-                        respond(requester, accept: false)
+                        respond(requester.id, accept: false)
                     } label: {
                         Image(systemName: "xmark")
                             .font(.subheadline.weight(.bold))
@@ -442,7 +442,7 @@ private struct AddFriendSheet: View {
                             .background(Theme.subtle.opacity(0.12), in: Circle())
                     }
                     Button {
-                        respond(requester, accept: true)
+                        respond(requester.id, accept: true)
                     } label: {
                         Text("Accept")
                             .font(Theme.font(.subheadline, .bold))
@@ -604,7 +604,7 @@ private struct AddFriendSheet: View {
                         .foregroundStyle(Theme.text)
                     Spacer()
                     Button(role: .destructive) {
-                        friendToRemove = friend.id
+                        friendToRemove = friend
                     } label: {
                         Image(systemName: "person.badge.minus")
                             .font(.subheadline.weight(.bold))
@@ -663,7 +663,7 @@ private struct AddFriendSheet: View {
                 } else {
                     try await auth.declineFriend(username)
                 }
-                requests.removeAll { $0 == username }
+                requests.removeAll { $0.id == username }
                 onChanged()
             } catch {
                 errorMessage = error.localizedDescription

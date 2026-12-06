@@ -22,8 +22,8 @@ struct ProfileCalendarView: View {
 
     private let calendar = Calendar.current
 
-    private var targetUser: String { entry.isYou ? (auth.username ?? "") : entry.name }
-    private var displayName: String { entry.isYou ? (auth.username ?? "You") : entry.name }
+    private var targetUser: String { entry.isYou ? (auth.username ?? "") : entry.id }
+    private var displayName: String { entry.isYou ? (auth.displayName ?? "You") : entry.name }
 
     private var initials: String {
         let letters = displayName.split(separator: " ").prefix(2).compactMap(\.first)

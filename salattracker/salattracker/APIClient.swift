@@ -19,22 +19,48 @@ struct APIClient {
         return URL(string: "https://smartsalat-api.onrender.com")!
     }()
 
-    struct AuthResponse: Codable {
+    /// Response from logging in with email-or-username (/auth/login).
+    struct AuthLoginResponse: Codable {
+        let token: String
+        let username: String            // hidden internal id
+        let friendCode: String?
+        let email: String?
+        let emailVerified: Bool?
+        let displayName: String?
+        /// True for older accounts that haven't attached a verified email yet.
+        let needsEmailSetup: Bool?
+    }
+
+    /// Response from completing email sign-up (/signup/verify).
+    struct SignupVerifyResponse: Codable {
         let token: String
         let username: String
         let friendCode: String?
+        let email: String?
+        let needsDisplayName: Bool?
+    }
+
+    /// Response from verifying an attached email (/email/verify).
+    struct EmailVerifyResponse: Codable {
+        let email: String
+        let emailVerified: Bool
     }
 
     struct MeResponse: Codable {
-        let username: String
+        let username: String            // hidden internal id
         let friendCode: String
         let avatar: String?
         /// "full" / "streak_only", or nil if the user has never chosen.
         let friendPrivacy: String?
+        let email: String?
+        let emailVerified: Bool
+        /// What other users see; nil until the user has picked one.
+        let displayName: String?
     }
 
     struct RemoteFriend: Codable {
-        let username: String
+        let username: String            // stable id, used for actions
+        let displayName: String?        // what's shown (falls back to username)
         let streak: Int
         let completedToday: [String]
         let avatar: String?
@@ -77,15 +103,71 @@ struct APIClient {
     /// compute the user's local "today" for streaks and friend progress.
     private var tzOffsetMinutes: Int { TimeZone.current.secondsFromGMT() / 60 }
 
-    func register(username: String, password: String) async throws {
-        _ = try await send("/register", method: "POST",
-                           body: ["username": username, "password": password, "tzOffset": tzOffsetMinutes])
+    /// Start email sign-up: validates the email + password and sends a 6-digit
+    /// verification code to the address. The account isn't created until the
+    /// code is verified.
+    func signupStart(email: String, password: String) async throws {
+        _ = try await send("/signup/start", method: "POST",
+                           body: ["email": email, "password": password])
     }
 
-    func login(username: String, password: String) async throws -> AuthResponse {
-        let data = try await send("/login", method: "POST",
-                                  body: ["username": username, "password": password, "tzOffset": tzOffsetMinutes])
-        return try JSONDecoder().decode(AuthResponse.self, from: data)
+    /// Verify the sign-up code. Creates the account and returns a session token.
+    func signupVerify(email: String, code: String) async throws -> SignupVerifyResponse {
+        let data = try await send("/signup/verify", method: "POST",
+                                  body: ["email": email, "code": code])
+        return try JSONDecoder().decode(SignupVerifyResponse.self, from: data)
+    }
+
+    /// Resend a verification code. `purpose` is "signup" or "reset".
+    func resendCode(email: String, purpose: String) async throws {
+        _ = try await send("/verify/resend", method: "POST",
+                           body: ["email": email, "purpose": purpose])
+    }
+
+    /// Log in with an email address or a username, plus the password.
+    func authLogin(identifier: String, password: String) async throws -> AuthLoginResponse {
+        let data = try await send("/auth/login", method: "POST",
+                                  body: ["identifier": identifier, "password": password,
+                                         "tzOffset": tzOffsetMinutes])
+        return try JSONDecoder().decode(AuthLoginResponse.self, from: data)
+    }
+
+    /// Set the signed-in user's display name (what other users see).
+    func setDisplayName(_ name: String, token: String) async throws -> String {
+        let data = try await send("/display-name", method: "POST",
+                                  body: ["displayName": name], token: token)
+        struct R: Codable { let displayName: String }
+        return try JSONDecoder().decode(R.self, from: data).displayName
+    }
+
+    /// Request a password-reset code be emailed. Always succeeds (so it can't be
+    /// used to probe which emails exist).
+    func forgotPassword(email: String) async throws {
+        _ = try await send("/password/forgot", method: "POST", body: ["email": email])
+    }
+
+    /// Reset the password using the emailed code.
+    func resetPassword(email: String, code: String, newPassword: String) async throws {
+        _ = try await send("/password/reset", method: "POST",
+                           body: ["email": email, "code": code, "newPassword": newPassword])
+    }
+
+    /// Change the signed-in user's password (requires the current one).
+    func changePassword(currentPassword: String, newPassword: String, token: String) async throws {
+        _ = try await send("/password", method: "PUT",
+                           body: ["currentPassword": currentPassword, "newPassword": newPassword],
+                           token: token)
+    }
+
+    /// Attach + send a code to an email for an existing (username-only) account.
+    func startEmail(_ email: String, token: String) async throws {
+        _ = try await send("/email/start", method: "POST", body: ["email": email], token: token)
+    }
+
+    /// Verify the code for an attached email, marking it verified.
+    func verifyEmail(code: String, token: String) async throws -> EmailVerifyResponse {
+        let data = try await send("/email/verify", method: "POST", body: ["code": code], token: token)
+        return try JSONDecoder().decode(EmailVerifyResponse.self, from: data)
     }
 
     func logout(token: String) async {
@@ -122,31 +204,6 @@ struct APIClient {
         _ = try await send("/privacy", method: "PUT", body: ["mode": mode], token: token)
     }
 
-    struct UsernameAvailability: Codable {
-        let available: Bool
-        let reason: String?
-    }
-
-    struct UsernameChangeResponse: Codable {
-        let token: String
-        let username: String
-        let friendCode: String?
-    }
-
-    /// Live availability check for a candidate username.
-    func usernameAvailable(_ username: String, token: String) async throws -> UsernameAvailability {
-        let data = try await send("/username-available", method: "GET", body: nil, token: token,
-                                  query: [URLQueryItem(name: "username", value: username)])
-        return try JSONDecoder().decode(UsernameAvailability.self, from: data)
-    }
-
-    /// Rename the account. Returns a fresh token (the old one is invalidated).
-    func changeUsername(_ newUsername: String, token: String) async throws -> UsernameChangeResponse {
-        let data = try await send("/username", method: "PUT",
-                                  body: ["newUsername": newUsername], token: token)
-        return try JSONDecoder().decode(UsernameChangeResponse.self, from: data)
-    }
-
     func fetchFriends(token: String) async throws -> [RemoteFriend] {
         let data = try await send("/friends", method: "GET", body: nil, token: token)
         struct Wrapper: Codable { let friends: [RemoteFriend] }
@@ -157,10 +214,13 @@ struct APIClient {
         _ = try await send("/friends/add", method: "POST", body: ["code": code], token: token)
     }
 
-    func fetchRequests(token: String) async throws -> [String] {
+    /// People who've requested to be your friend. The server returns a list of
+    /// stable usernames plus a map of each to its display name.
+    func fetchRequests(token: String) async throws -> [FriendRequest] {
         let data = try await send("/friends/requests", method: "GET", body: nil, token: token)
-        struct Wrapper: Codable { let requests: [String] }
-        return try JSONDecoder().decode(Wrapper.self, from: data).requests
+        struct Wrapper: Codable { let requests: [String]; let names: [String: String]? }
+        let w = try JSONDecoder().decode(Wrapper.self, from: data)
+        return w.requests.map { FriendRequest(id: $0, name: w.names?[$0] ?? $0) }
     }
 
     func acceptFriend(username: String, token: String) async throws {

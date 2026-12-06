@@ -11,7 +11,12 @@ import UIKit
 
 @MainActor
 final class AuthManager: ObservableObject {
+    /// The account's hidden internal id. Never shown in the UI — `displayName`
+    /// is what the user and their friends see.
     @Published private(set) var username: String?
+    @Published private(set) var displayName: String?
+    @Published private(set) var email: String?
+    @Published private(set) var emailVerified = false
     @Published private(set) var friendCode: String?
     @Published private(set) var avatarData: Data?
     /// The user's own friend-privacy mode as the server has it: "full",
@@ -24,6 +29,18 @@ final class AuthManager: ObservableObject {
     @Published var isWorking = false
 
     var isSignedIn: Bool { token != nil }
+
+    /// An older (username-only) account that hasn't attached a verified email —
+    /// prompt them once to add + verify one (and pick a display name).
+    var needsEmailSetup: Bool {
+        isSignedIn && profileLoaded && (email == nil || !emailVerified)
+    }
+
+    /// Signed in with a verified email but no display name yet (e.g. sign-up was
+    /// interrupted before the name step) — prompt for just the name.
+    var needsDisplayName: Bool {
+        isSignedIn && profileLoaded && emailVerified && (displayName?.isEmpty ?? true)
+    }
 
     private var token: String?
     private let api = APIClient()
@@ -52,36 +69,18 @@ final class AuthManager: ObservableObject {
 
     // MARK: - Friends
 
-    /// Refresh the signed-in user's own friend code from the server.
+    /// Refresh the signed-in user's profile (friend code, avatar, email, name).
     func refreshMe() async {
         guard let token else { return }
         if let me = try? await api.me(token: token) {
             friendCode = me.friendCode
             avatarData = me.avatar.flatMap { Data(base64Encoded: $0) }
             friendPrivacy = me.friendPrivacy
+            email = me.email
+            emailVerified = me.emailVerified
+            displayName = me.displayName
             profileLoaded = true
         }
-    }
-
-    /// Check whether a candidate username is free (for the change-username UI).
-    func checkUsernameAvailable(_ name: String) async -> APIClient.UsernameAvailability? {
-        guard let token else { return nil }
-        return try? await api.usernameAvailable(name, token: token)
-    }
-
-    /// Rename the account, adopt the fresh token/username, and re-sync. Throws on
-    /// failure (taken, invalid, or the 30-day limit) so the caller can show it.
-    func changeUsername(to newName: String) async throws {
-        guard let token else { return }
-        let resp = try await api.changeUsername(newName, token: token)
-        self.token = resp.token
-        self.username = resp.username
-        UserDefaults.standard.set(resp.token, forKey: Keys.token)
-        UserDefaults.standard.set(resp.username, forKey: Keys.username)
-        if let fc = resp.friendCode { friendCode = fc }
-        // Repoint the prayer store at the renamed account (new cache key + resync).
-        store.startSession(username: resp.username, token: resp.token)
-        await refreshMe()
     }
 
     /// Set the user's friend-privacy mode and persist it on the backend. Only
@@ -105,7 +104,7 @@ final class AuthManager: ObservableObject {
     private static func entry(from f: APIClient.RemoteFriend) -> StreakEntry {
         StreakEntry(
             id: f.username,
-            name: f.username,
+            name: (f.displayName?.isEmpty == false ? f.displayName! : f.username),
             streak: f.streak,
             completedToday: Set(f.completedToday.compactMap(Prayer.init(rawValue:))),
             avatar: f.avatar.flatMap { Data(base64Encoded: $0) },
@@ -119,8 +118,8 @@ final class AuthManager: ObservableObject {
         try await api.addFriend(code: code, token: token)
     }
 
-    /// Usernames of people who have requested to be your friend.
-    func friendRequests() async throws -> [String] {
+    /// People who have requested to be your friend (id + display name).
+    func friendRequests() async throws -> [FriendRequest] {
         guard let token else { return [] }
         return try await api.fetchRequests(token: token)
     }
@@ -191,17 +190,80 @@ final class AuthManager: ObservableObject {
         try? await api.registerDeviceToken(deviceToken, token: token)
     }
 
-    func register(username: String, password: String, avatar: Data? = nil) async {
-        await perform {
-            try await api.register(username: username, password: password)
-            let auth = try await api.login(username: username, password: password)
-            finishSignIn(auth)
-            // Upload the chosen profile picture, if any, now that we're signed in.
-            if let avatar, let token {
-                try await api.setAvatar(jpeg: avatar, token: token)
-                avatarData = avatar
-            }
-        }
+    // MARK: - Email sign-up
+
+    /// Step 1 of sign-up: send a verification code to the email.
+    func signupStart(email: String, password: String) async throws {
+        try await api.signupStart(email: email, password: password)
+    }
+
+    /// Step 2: verify the code. Returns the new (not-yet-committed) session so
+    /// the caller can collect a display name before finishing.
+    func signupVerify(email: String, code: String)
+        async throws -> (token: String, username: String, friendCode: String?, email: String?) {
+        let r = try await api.signupVerify(email: email, code: code)
+        return (r.token, r.username, r.friendCode, r.email)
+    }
+
+    /// Step 3: set the display name on the fresh session and commit it (sign in).
+    func completeSignup(token: String, username: String, friendCode: String?,
+                        email: String?, displayName: String) async throws {
+        let saved = try await api.setDisplayName(displayName, token: token)
+        commitSession(token: token, username: username, friendCode: friendCode,
+                      email: email, emailVerified: true, displayName: saved)
+    }
+
+    /// Resend a sign-up (or reset) code. `purpose` is "signup" or "reset".
+    func resendCode(email: String, purpose: String) async throws {
+        try await api.resendCode(email: email, purpose: purpose)
+    }
+
+    // MARK: - Password reset
+
+    func forgotPassword(email: String) async throws {
+        try await api.forgotPassword(email: email)
+    }
+
+    func resetPassword(email: String, code: String, newPassword: String) async throws {
+        try await api.resetPassword(email: email, code: code, newPassword: newPassword)
+    }
+
+    /// Change the signed-in user's password (requires the current one).
+    func changePassword(current: String, newPassword: String) async throws {
+        guard let token else { return }
+        try await api.changePassword(currentPassword: current, newPassword: newPassword, token: token)
+    }
+
+    // MARK: - Display name & email attach (signed in)
+
+    /// Update the signed-in user's display name (Settings + the setup screens).
+    func updateDisplayName(_ name: String) async throws {
+        guard let token else { return }
+        displayName = try await api.setDisplayName(name, token: token)
+    }
+
+    /// Existing-user migration — send a code to an email being attached.
+    func attachEmailStart(_ email: String) async throws {
+        guard let token else { return }
+        try await api.startEmail(email, token: token)
+    }
+
+    /// Verify the attached-email code. The local verified flag isn't flipped
+    /// until `finishAccountSetup`, so the setup screen stays up through the
+    /// display-name step.
+    func attachEmailVerify(code: String) async throws {
+        guard let token else { return }
+        _ = try await api.verifyEmail(code: code, token: token)
+    }
+
+    /// Finish existing-user migration: set the display name, then adopt the
+    /// verified email + name locally (dismissing the setup screen).
+    func finishAccountSetup(email: String, displayName: String) async throws {
+        guard let token else { return }
+        let saved = try await api.setDisplayName(displayName, token: token)
+        self.email = email
+        self.emailVerified = true
+        self.displayName = saved
     }
 
     /// Set or replace the signed-in user's profile picture (a small JPEG).
@@ -221,12 +283,15 @@ final class AuthManager: ObservableObject {
         }
     }
 
-    func signIn(username: String, password: String) async {
+    /// Log in with an email address or a username, plus the password.
+    func signIn(identifier: String, password: String) async {
         await perform {
-            let auth = try await api.login(username: username, password: password)
-            finishSignIn(auth)
+            let r = try await api.authLogin(identifier: identifier, password: password)
+            commitSession(token: r.token, username: r.username, friendCode: r.friendCode,
+                          email: r.email, emailVerified: r.emailVerified ?? false,
+                          displayName: r.displayName)
         }
-        // Load the account's profile picture (not part of the login response).
+        // Load the rest of the profile (avatar, privacy) not in the login response.
         if isSignedIn { await refreshMe() }
     }
 
@@ -250,20 +315,31 @@ final class AuthManager: ObservableObject {
     private func clearSession() {
         token = nil
         username = nil
+        displayName = nil
+        email = nil
+        emailVerified = false
+        friendCode = nil
+        friendPrivacy = nil
+        profileLoaded = false
         avatarData = nil
         UserDefaults.standard.removeObject(forKey: Keys.token)
         UserDefaults.standard.removeObject(forKey: Keys.username)
         store.endSession()
     }
 
-    private func finishSignIn(_ auth: APIClient.AuthResponse) {
-        token = auth.token
-        username = auth.username
-        friendCode = auth.friendCode
+    /// Adopt a session (from login or completed sign-up) and start syncing.
+    private func commitSession(token: String, username: String, friendCode: String?,
+                               email: String?, emailVerified: Bool, displayName: String?) {
+        self.token = token
+        self.username = username
+        self.friendCode = friendCode
+        self.email = email
+        self.emailVerified = emailVerified
+        self.displayName = displayName
         avatarData = nil   // cleared now; loaded fresh for this account via refreshMe
-        UserDefaults.standard.set(auth.token, forKey: Keys.token)
-        UserDefaults.standard.set(auth.username, forKey: Keys.username)
-        store.startSession(username: auth.username, token: auth.token)
+        UserDefaults.standard.set(token, forKey: Keys.token)
+        UserDefaults.standard.set(username, forKey: Keys.username)
+        store.startSession(username: username, token: token)
         Task {
             await registerForPushNotifications()
             if let deviceToken = PushRegistrar.shared.token {

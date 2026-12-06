@@ -9,10 +9,21 @@
 
 import Foundation
 
+/// An incoming friend request: a stable username id plus the display name shown.
+struct FriendRequest: Identifiable {
+    let id: String      // username (stable id, used to accept/decline)
+    let name: String    // display name (shown)
+
+    var initials: String {
+        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
+        return String(letters).uppercased()
+    }
+}
+
 /// A single row in the streaks leaderboard (a friend, or you).
 struct StreakEntry: Identifiable {
-    let id: String
-    let name: String
+    let id: String      // username (stable id) — used for nudge/remove/report/calendar
+    let name: String    // display name (shown) — or "You" for your own row
     let streak: Int
     let completedToday: Set<Prayer>
     var isYou: Bool = false

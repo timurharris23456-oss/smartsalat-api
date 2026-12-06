@@ -61,12 +61,18 @@ struct ContentView: View {
                 if await NotificationScheduler.shared.requestPermission() {
                     store.scheduleNotifications()
                 }
-            } else if !onboarding.isActive {
-                // First run: let onboarding explain and request permissions.
-                onboarding.start()
+            } else {
+                // First run: start onboarding once any required account setup
+                // (email / display name) is out of the way.
+                maybeStartOnboarding()
             }
             checkMilestone(store.streak)
         }
+        // Account-setup gates clear asynchronously after /me loads; start
+        // onboarding reactively once they're resolved.
+        .onChange(of: auth.needsEmailSetup) { _, _ in maybeStartOnboarding() }
+        .onChange(of: auth.needsDisplayName) { _, _ in maybeStartOnboarding() }
+        .onChange(of: auth.profileLoaded) { _, _ in maybeStartOnboarding() }
         .onReceive(locationManager.$coordinate) { coordinate in
             if let coordinate {
                 store.updateLocation(coordinate)
@@ -170,11 +176,18 @@ struct ContentView: View {
                 FriendPrivacyPrompt(auth: auth)
             }
         }
-        // One-time forced rename for a user whose existing name breaks the
-        // current username rule. Shown on top so it's resolved first.
+        // One-time display-name step for a verified account that has no name yet
+        // (e.g. sign-up interrupted before the name step).
         .overlay {
-            if needsUsernameFix {
-                ForcedUsernameView(auth: auth)
+            if auth.needsDisplayName && !auth.needsEmailSetup {
+                DisplayNameSetupView(auth: auth)
+            }
+        }
+        // One-time email + display-name setup for older (username-only) accounts.
+        // Shown on top so it's resolved first.
+        .overlay {
+            if auth.needsEmailSetup {
+                EmailSetupView(auth: auth)
             }
         }
         // Shareable streak card preview → iOS share sheet.
@@ -244,16 +257,20 @@ struct ContentView: View {
 
     /// Existing users who've finished onboarding but never chose a friend-privacy
     /// mode are prompted once (new users pick it during onboarding instead).
+    /// Deferred until any required account setup is resolved.
     private var needsPrivacyChoice: Bool {
         auth.profileLoaded && auth.friendPrivacy == nil
             && OnboardingCoordinator.hasCompleted && !onboarding.isActive
+            && !auth.needsEmailSetup && !auth.needsDisplayName
     }
 
-    /// A signed-in user whose current username no longer satisfies the rule is
-    /// prompted once to pick a conforming one.
-    private var needsUsernameFix: Bool {
-        guard let name = auth.username, !name.isEmpty else { return false }
-        return !Username.isValid(name) && !onboarding.isActive
+    /// Start first-run onboarding, but only once the user is signed in with any
+    /// required account setup (email / display name) completed.
+    private func maybeStartOnboarding() {
+        guard !OnboardingCoordinator.hasCompleted, !onboarding.isActive,
+              auth.isSignedIn, !auth.needsEmailSetup, !auth.needsDisplayName
+        else { return }
+        onboarding.start()
     }
 
     /// Light/dark resolved from the appearance setting; Dynamic follows the sun.
@@ -279,7 +296,7 @@ struct ContentView: View {
                     header.id("top")
                     AyahOfTheDayView(
                         ayah: AyahLibrary.ayah(on: now),
-                        userName: auth.username,
+                        userName: auth.displayName,
                         now: now
                     )
                     .tourAnchor(.ayah)

@@ -18,11 +18,12 @@ struct SettingsView: View {
     @State private var searchFailed = false
     @State private var showPrivacy = false
     @State private var showDeleteConfirm = false
-    @State private var showChangeUsername = false
+    @State private var showChangeName = false
+    @State private var showChangePassword = false
     @State private var avatarItem: PhotosPickerItem?
 
     private var avatarInitials: String {
-        let letters = (auth.username ?? "").split(separator: " ").prefix(2).compactMap(\.first)
+        let letters = (auth.displayName ?? "").split(separator: " ").prefix(2).compactMap(\.first)
         return String(letters).uppercased()
     }
 
@@ -189,15 +190,31 @@ struct SettingsView: View {
 
             Section {
                 HStack {
-                    Text(auth.username ?? "—")
+                    Label(auth.displayName ?? "—", systemImage: "person.fill")
                         .foregroundStyle(Theme.text)
                     Spacer()
-                    Button("Change") { showChangeUsername = true }
+                    Button("Change") { showChangeName = true }
                         .font(Theme.font(.subheadline, .semibold))
                         .foregroundStyle(Theme.primary)
                 }
+                HStack {
+                    Label(auth.email ?? "—", systemImage: "envelope.fill")
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    if auth.emailVerified {
+                        Label("Verified", systemImage: "checkmark.seal.fill")
+                            .font(Theme.font(.caption, .semibold))
+                            .labelStyle(.titleAndIcon)
+                            .foregroundStyle(.green)
+                    }
+                }
+                Button("Change Password") { showChangePassword = true }
+                    .font(Theme.font(.subheadline, .semibold))
+                    .foregroundStyle(Theme.primary)
             } header: {
-                Text("Username")
+                Text("Account")
             }
 
             Section {
@@ -216,8 +233,6 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(auth.isWorking)
-            } header: {
-                Text("Account")
             } footer: {
                 Text("Deleting your account permanently removes your prayer history, streaks, and friends. This can't be undone.")
             }
@@ -282,8 +297,11 @@ struct SettingsView: View {
         .sheet(isPresented: $showDeleteConfirm) {
             DeleteAccountSheet(auth: auth)
         }
-        .sheet(isPresented: $showChangeUsername) {
-            ChangeUsernameSheet(auth: auth)
+        .sheet(isPresented: $showChangeName) {
+            ChangeDisplayNameSheet(auth: auth)
+        }
+        .sheet(isPresented: $showChangePassword) {
+            ChangePasswordSheet(auth: auth)
         }
     }
 
@@ -336,43 +354,30 @@ struct SettingsView: View {
     }
 }
 
-/// Change-username flow: enter a new name (same rule as sign-up), with a live
-/// availability check and a confirm step, then adopt the fresh token on success.
-private struct ChangeUsernameSheet: View {
+/// Change the display name other users see (2–20 chars, not unique).
+private struct ChangeDisplayNameSheet: View {
     @ObservedObject var auth: AuthManager
     @Environment(\.dismiss) private var dismiss
 
     @State private var text = ""
-    @State private var status: Status = .idle
-    @State private var checkTask: Task<Void, Never>?
-    @State private var showConfirm = false
-    @State private var isChanging = false
+    @State private var isSaving = false
     @State private var errorMessage: String?
+    @State private var seeded = false
 
-    enum Status: Equatable {
-        case idle, checking, available, unavailable(String)
-    }
-
-    private var normalized: String { Username.normalized(text) }
-    private var canSubmit: Bool { status == .available && !isChanging }
+    private var canSave: Bool { DisplayName.isValid(text) && !isSaving }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent("Current", value: auth.username ?? "—")
-                }
-
-                Section {
-                    TextField("New username", text: $text)
-                        .textInputAutocapitalization(.never)
+                    TextField("Display name", text: $text)
+                        .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .submitLabel(.done)
-                    statusRow
                 } header: {
-                    Text("New Username")
+                    Text("Display Name")
                 } footer: {
-                    Text(Username.rule)
+                    Text(DisplayName.rule)
                 }
 
                 if let errorMessage {
@@ -382,87 +387,121 @@ private struct ChangeUsernameSheet: View {
                 }
 
                 Section {
-                    Button {
-                        showConfirm = true
-                    } label: {
+                    Button(action: save) {
                         HStack {
-                            if isChanging { ProgressView() }
-                            Text("Change Username")
+                            if isSaving { ProgressView() }
+                            Text("Save")
                         }
                     }
-                    .disabled(!canSubmit)
+                    .disabled(!canSave)
                 }
             }
-            .navigationTitle("Change Username")
+            .navigationTitle("Display Name")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .onChange(of: text) { _, _ in scheduleCheck() }
-            .confirmationDialog("Change your username to \(normalized)?",
-                                isPresented: $showConfirm, titleVisibility: .visible) {
-                Button("Change Username") { performChange() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Your friends will see your new name.")
+            .onAppear {
+                if !seeded { text = auth.displayName ?? ""; seeded = true }
             }
         }
     }
 
-    @ViewBuilder private var statusRow: some View {
-        switch status {
-        case .idle:
-            EmptyView()
-        case .checking:
-            Label("Checking…", systemImage: "ellipsis")
-                .font(Theme.font(.footnote)).foregroundStyle(Theme.subtle)
-        case .available:
-            Label("Available", systemImage: "checkmark.circle.fill")
-                .font(Theme.font(.footnote)).foregroundStyle(Theme.accent)
-        case .unavailable(let reason):
-            Label(reason, systemImage: "xmark.circle.fill")
-                .font(Theme.font(.footnote)).foregroundStyle(.red)
-        }
-    }
-
-    /// Debounced availability check: validate the format locally, then ask the
-    /// server. Ignores stale results if the text changed meanwhile.
-    private func scheduleCheck() {
-        errorMessage = nil
-        checkTask?.cancel()
-        let name = normalized
-        if name.isEmpty { status = .idle; return }
-        if name == (auth.username ?? "") {
-            status = .unavailable("This is already your username"); return
-        }
-        if !Username.isValid(name) { status = .unavailable(Username.rule); return }
-        status = .checking
-        checkTask = Task {
-            try? await Task.sleep(for: .milliseconds(400))
-            if Task.isCancelled { return }
-            let result = await auth.checkUsernameAvailable(name)
-            if Task.isCancelled || normalized != name { return }
-            if let result {
-                status = result.available ? .available : .unavailable(result.reason ?? "Not available")
-            } else {
-                status = .unavailable("Couldn't check — try again")
-            }
-        }
-    }
-
-    private func performChange() {
-        isChanging = true
+    private func save() {
+        isSaving = true
         errorMessage = nil
         Task {
             do {
-                try await auth.changeUsername(to: normalized)
+                try await auth.updateDisplayName(DisplayName.normalized(text))
                 dismiss()
             } catch {
                 errorMessage = error.localizedDescription
             }
-            isChanging = false
+            isSaving = false
+        }
+    }
+}
+
+/// Change the account password (requires the current one; new one is 8+ chars).
+private struct ChangePasswordSheet: View {
+    @ObservedObject var auth: AuthManager
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var current = ""
+    @State private var newPassword = ""
+    @State private var confirm = ""
+    @State private var isSaving = false
+    @State private var errorMessage: String?
+
+    private var mismatch: Bool { !confirm.isEmpty && newPassword != confirm }
+    private var canSave: Bool {
+        !current.isEmpty && Password.isValid(newPassword) && newPassword == confirm && !isSaving
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField("Current password", text: $current)
+                        .textContentType(.password)
+                } header: {
+                    Text("Current Password")
+                }
+
+                Section {
+                    SecureField("New password", text: $newPassword)
+                        .textContentType(.newPassword)
+                    SecureField("Confirm new password", text: $confirm)
+                        .textContentType(.newPassword)
+                } header: {
+                    Text("New Password")
+                } footer: {
+                    Text(Password.rule)
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage).font(Theme.font(.footnote)).foregroundStyle(.red)
+                    }
+                } else if mismatch {
+                    Section {
+                        Text("Passwords don't match.").font(Theme.font(.footnote)).foregroundStyle(.red)
+                    }
+                }
+
+                Section {
+                    Button(action: save) {
+                        HStack {
+                            if isSaving { ProgressView() }
+                            Text("Change Password")
+                        }
+                    }
+                    .disabled(!canSave)
+                }
+            }
+            .navigationTitle("Change Password")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func save() {
+        isSaving = true
+        errorMessage = nil
+        Task {
+            do {
+                try await auth.changePassword(current: current, newPassword: newPassword)
+                dismiss()
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isSaving = false
         }
     }
 }
