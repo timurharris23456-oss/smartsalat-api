@@ -468,7 +468,20 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "14-email-login-only"}
+    return {"ok": True, "version": "15-app-config"}
+
+
+@app.get("/app-config")
+def app_config():
+    """Client update gate. Read from env vars at request time so the thresholds
+    can be changed in Render without a code deploy. minVersion defaults to "1.0"
+    so nothing is blocked until it's raised."""
+    return {
+        "minVersion": os.environ.get("APP_MIN_VERSION", "1.0"),
+        "latestVersion": os.environ.get("APP_LATEST_VERSION", "1.3"),
+        "updateUrl": os.environ.get("APP_UPDATE_URL",
+                                    "https://apps.apple.com/app/id6792150403"),
+    }
 
 
 # ------------------------------------------------------------- Public pages
