@@ -193,6 +193,25 @@ struct APIClient {
         return try JSONDecoder().decode(AppConfig.self, from: data)
     }
 
+    // MARK: - Announcement (one-time popup)
+
+    /// A server-controlled one-time announcement. All fields are optional; an
+    /// empty response (`{}`) or a missing/blank `id` means "no announcement".
+    struct Announcement: Codable {
+        let id: String?
+        let title: String?
+        let message: String?
+        let buttonText: String?
+        let link: String?
+    }
+
+    /// Fetch the current announcement (public, no auth). Returns a value with a
+    /// nil/empty `id` when there's nothing to show.
+    func announcement() async throws -> Announcement {
+        let data = try await send("/announcement", method: "GET", body: nil)
+        return try JSONDecoder().decode(Announcement.self, from: data)
+    }
+
     // MARK: - Records
 
     func fetchRecords(token: String) async throws -> [String: RemoteDay] {

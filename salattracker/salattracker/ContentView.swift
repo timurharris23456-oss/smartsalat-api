@@ -16,6 +16,8 @@ struct ContentView: View {
     @EnvironmentObject private var store: PrayerStore
     @EnvironmentObject private var auth: AuthManager
     @EnvironmentObject private var onboarding: OnboardingCoordinator
+    @EnvironmentObject private var updateManager: AppUpdateManager
+    @EnvironmentObject private var announcements: AnnouncementManager
     @StateObject private var locationManager = LocationManager()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -67,6 +69,7 @@ struct ContentView: View {
                 maybeStartOnboarding()
             }
             checkMilestone(store.streak)
+            await announcements.refresh()
         }
         // Account-setup gates clear asynchronously after /me loads; start
         // onboarding reactively once they're resolved.
@@ -116,8 +119,9 @@ struct ContentView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active, store.selectedCity == nil {
-                locationManager.requestLocation()
+            if phase == .active {
+                if store.selectedCity == nil { locationManager.requestLocation() }
+                Task { await announcements.refresh() }
             }
         }
         .onChange(of: store.record(for: now).countsForStreak) { wasCounting, isCounting in
@@ -190,6 +194,16 @@ struct ContentView: View {
                 EmailSetupView(auth: auth)
             }
         }
+        // One-time, server-controlled announcement — only once the user is in
+        // the main app (never over onboarding, account setup, or the update gate).
+        .overlay {
+            if canShowAnnouncement, let announcement = announcements.pending {
+                AnnouncementPopup(manager: announcements, announcement: announcement)
+                    .transition(.opacity)
+                    .zIndex(5)
+            }
+        }
+        .animation(Theme.motion, value: canShowAnnouncement)
         // Shareable streak card preview → iOS share sheet.
         .sheet(item: $shareItem) { item in
             StreakSharePreview(image: item.image)
@@ -262,6 +276,18 @@ struct ContentView: View {
         auth.profileLoaded && auth.friendPrivacy == nil
             && OnboardingCoordinator.hasCompleted && !onboarding.isActive
             && !auth.needsEmailSetup && !auth.needsDisplayName
+    }
+
+    /// Whether the announcement popup may appear: only when the user is in the
+    /// main app — not during onboarding, the email/display-name setup, the
+    /// friend-privacy choice, or the Update Required gate.
+    private var canShowAnnouncement: Bool {
+        announcements.pending != nil
+            && !updateManager.mustUpdate
+            && !onboarding.isActive
+            && !auth.needsEmailSetup
+            && !auth.needsDisplayName
+            && !needsPrivacyChoice
     }
 
     /// Start first-run onboarding, but only once the user is signed in with any

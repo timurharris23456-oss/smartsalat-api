@@ -42,6 +42,7 @@ struct salattrackerApp: App {
     @StateObject private var auth: AuthManager
     @StateObject private var onboarding = OnboardingCoordinator()
     @StateObject private var updateManager = AppUpdateManager()
+    @StateObject private var announcements = AnnouncementManager()
 
     init() {
         let store = PrayerStore()
@@ -58,6 +59,7 @@ struct salattrackerApp: App {
                 .environmentObject(auth)
                 .environmentObject(onboarding)
                 .environmentObject(updateManager)
+                .environmentObject(announcements)
                 // App-wide default: any text without an explicit font uses El Messiri.
                 .font(Theme.font(.body))
         }
