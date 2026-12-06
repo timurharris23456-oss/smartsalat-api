@@ -468,7 +468,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "15-app-config"}
+    return {"ok": True, "version": "16-announcement"}
 
 
 @app.get("/app-config")
@@ -481,6 +481,25 @@ def app_config():
         "latestVersion": os.environ.get("APP_LATEST_VERSION", "1.3"),
         "updateUrl": os.environ.get("APP_UPDATE_URL",
                                     "https://apps.apple.com/app/id6792150403"),
+    }
+
+
+@app.get("/announcement")
+def announcement():
+    """A one-time in-app announcement, controlled entirely from Render env vars
+    (read at request time, so changing them needs no deploy). The app shows the
+    popup once per `id` per device. If ANNOUNCEMENT_ID is empty, no announcement
+    is returned (the app shows nothing). `\\n` in the message becomes a line
+    break so multi-line messages can be written on one env-var line."""
+    ann_id = os.environ.get("ANNOUNCEMENT_ID", "").strip()
+    if not ann_id:
+        return {}
+    return {
+        "id": ann_id,
+        "title": os.environ.get("ANNOUNCEMENT_TITLE", ""),
+        "message": os.environ.get("ANNOUNCEMENT_MESSAGE", "").replace("\\n", "\n"),
+        "buttonText": os.environ.get("ANNOUNCEMENT_BUTTON", ""),
+        "link": os.environ.get("ANNOUNCEMENT_LINK", ""),
     }
 
 
