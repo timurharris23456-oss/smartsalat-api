@@ -8,6 +8,7 @@ Run:
   uvicorn app:app --host 0.0.0.0 --port 8000
 """
 
+import hashlib
 import os
 import random
 import re
@@ -41,6 +42,24 @@ USERNAME_RE = re.compile(r"^[a-z0-9_.]{3,12}$")
 USERNAME_RULE = "3–12 characters: lowercase letters, numbers, underscore or period."
 RENAME_COOLDOWN_DAYS = 30
 
+# Email + display name (new identity model). The username stays as a hidden
+# internal id; the display name is what other users see and need not be unique.
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+DISPLAY_NAME_RE = re.compile(r"^[A-Za-z0-9 ]{2,20}$")
+DISPLAY_NAME_RULE = "2–20 characters: letters, numbers and spaces."
+MIN_PASSWORD = 8                 # new sign-ups / password changes (old ones grandfathered)
+CODE_TTL_MINUTES = 10
+CODE_MAX_TRIES = 5
+RESEND_COOLDOWN_SECS = 60
+
+# Email delivery (Resend). The API key + from-address live in Render env vars,
+# never in the repo. Codes are returned in the API response ONLY for local test
+# accounts (@zzz.test) when DEV_ECHO_CODES=true, and never for password resets.
+RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
+EMAIL_FROM = os.environ.get("EMAIL_FROM", "SmartSalat <no-reply@smartsalat.app>")
+DEV_ECHO_CODES = os.environ.get("DEV_ECHO_CODES") == "true"
+TEST_EMAIL_SUFFIX = "@zzz.test"
+
 client = MongoClient(os.environ["MONGODB_URI"])
 db = client[os.environ.get("MONGODB_DB", "smartsalat")]
 users = db["users"]
@@ -51,6 +70,8 @@ nudges_col = db["nudges"]
 # After a rename, the old username is reserved here for a cooldown period so
 # nobody else can grab it. A TTL index frees it when the reservation ends.
 reservations = db["username_reservations"]
+# Pending email-verification codes (sign-up, password reset, add-email).
+verifications = db["verifications"]
 
 # Friend codes must be unique among users that have one.
 users.create_index(
@@ -58,12 +79,20 @@ users.create_index(
     unique=True,
     partialFilterExpression={"friendCode": {"$type": "string"}},
 )
+# Email is unique among accounts that have one (sparse — old users have none).
+users.create_index(
+    "email",
+    unique=True,
+    partialFilterExpression={"email": {"$type": "string"}},
+)
 # Bearer tokens expire so a leaked session can't be used forever.
 sessions.create_index("createdAt", expireAfterSeconds=SESSION_TTL_DAYS * 24 * 60 * 60)
 # Nudges are only needed for same-day de-duplication; expire them after 2 days.
 nudges_col.create_index("createdAt", expireAfterSeconds=2 * 24 * 60 * 60)
 # Username reservations free themselves when their expiry passes.
 reservations.create_index("expiresAt", expireAfterSeconds=0)
+# Verification codes expire automatically once past their expiry.
+verifications.create_index("expiresAt", expireAfterSeconds=0)
 
 
 # -------------------------------------------------------- Push notifications
@@ -179,6 +208,54 @@ class UsernameBody(BaseModel):
     newUsername: str
 
 
+class SignupStartBody(BaseModel):
+    email: str
+    password: str
+
+
+class VerifyBody(BaseModel):
+    email: str
+    code: str
+
+
+class ResendBody(BaseModel):
+    email: str
+    purpose: str   # "signup" or "reset"
+
+
+class DisplayNameBody(BaseModel):
+    displayName: str
+
+
+class AuthLoginBody(BaseModel):
+    identifier: str          # email or username
+    password: str
+    tzOffset: int = 0
+
+
+class ForgotBody(BaseModel):
+    email: str
+
+
+class ResetBody(BaseModel):
+    email: str
+    code: str
+    newPassword: str
+
+
+class ChangePasswordBody(BaseModel):
+    currentPassword: str
+    newPassword: str
+
+
+class EmailStartBody(BaseModel):
+    email: str
+
+
+class EmailVerifyBody(BaseModel):
+    code: str
+
+
 # Friend-privacy modes. "full" = friends see today's prayers, profile calendar,
 # and can nudge (the original behavior). "streak_only" = friends see only the
 # streak number. Absence of the field is treated as "full".
@@ -256,6 +333,124 @@ def username_conflict(name: str) -> str | None:
     return None
 
 
+# ---------------------------------------------------- Email identity helpers
+
+def normalize_email(raw: str) -> str:
+    return raw.strip().lower()
+
+
+def display_name_of(user_doc: dict) -> str:
+    """What other users see — the display name, falling back to the username
+    (so friends added before display names existed still show a name)."""
+    return (user_doc.get("displayName") or user_doc.get("_id") or "").strip() or user_doc.get("_id", "")
+
+
+def new_username() -> str:
+    """Allocate a hidden internal account id for a new (email) user."""
+    for _ in range(25):
+        candidate = "u" + secrets.token_hex(5)   # 'u' + 10 hex chars
+        if not users.find_one({"_id": candidate}):
+            return candidate
+    raise HTTPException(status_code=500, detail="Could not allocate an account id")
+
+
+def issue_session(username: str) -> str:
+    token = secrets.token_urlsafe(24)
+    sessions.insert_one({"_id": token, "username": username, "createdAt": datetime.now(timezone.utc)})
+    return token
+
+
+def _new_code() -> str:
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def _hash_code(code: str, email: str) -> str:
+    return hashlib.sha256(f"{code}:{email.lower()}".encode()).hexdigest()
+
+
+def _should_echo(email: str, purpose: str) -> bool:
+    """Codes are only ever returned in the API for local test accounts, and never
+    for password resets."""
+    return DEV_ECHO_CODES and purpose != "reset" and email.endswith(TEST_EMAIL_SUFFIX)
+
+
+def send_code_email(email: str, code: str, purpose: str) -> bool:
+    """Deliver a verification code. Returns True when it was handled by dev-echo
+    (the caller may include it in the response); otherwise it was emailed via
+    Resend. Raises if email isn't configured and echo doesn't apply."""
+    if _should_echo(email, purpose):
+        return True
+    if not RESEND_API_KEY:
+        raise HTTPException(status_code=503, detail="Email isn't available right now. Please try again later.")
+    body = (f"Your SmartSalat verification code is {code}. "
+            f"It expires in {CODE_TTL_MINUTES} minutes.\n\n"
+            f"If you didn't request this, you can safely ignore this email.")
+    try:
+        with httpx.Client(timeout=10) as http:
+            r = http.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {RESEND_API_KEY}",
+                         "Content-Type": "application/json"},
+                json={"from": EMAIL_FROM, "to": [email],
+                      "subject": f"Your SmartSalat code is {code}", "text": body},
+            )
+        if r.status_code >= 400:
+            raise HTTPException(status_code=502, detail="Couldn't send the email. Please try again.")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=502, detail="Couldn't send the email. Please try again.")
+    return False
+
+
+def start_verification(vid: str, email: str, purpose: str, extra: dict) -> tuple[str, bool]:
+    """Create/replace a pending verification, enforcing the 60s resend window,
+    and deliver the code. Returns (code, echoed)."""
+    now = datetime.now(timezone.utc)
+    existing = verifications.find_one({"_id": vid})
+    if existing:
+        last = existing.get("lastSentAt")
+        if last is not None:
+            if last.tzinfo is None:
+                last = last.replace(tzinfo=timezone.utc)
+            if (now - last).total_seconds() < RESEND_COOLDOWN_SECS:
+                raise HTTPException(status_code=429, detail="Please wait a minute before requesting another code.")
+    code = _new_code()
+    doc = {
+        "_id": vid, "email": email, "purpose": purpose,
+        "codeHash": _hash_code(code, email),
+        "tries": 0,
+        "expiresAt": now + timedelta(minutes=CODE_TTL_MINUTES),
+        "lastSentAt": now, "createdAt": now,
+    }
+    doc.update(extra)
+    verifications.replace_one({"_id": vid}, doc, upsert=True)
+    echoed = send_code_email(email, code, purpose)
+    return code, echoed
+
+
+def consume_verification(vid: str, email: str, code: str) -> dict:
+    """Validate a submitted code against a pending verification. On success the
+    verification is deleted and the stored doc returned; otherwise raises."""
+    now = datetime.now(timezone.utc)
+    v = verifications.find_one({"_id": vid})
+    if not v:
+        raise HTTPException(status_code=400, detail="That code has expired. Request a new one.")
+    exp = v.get("expiresAt")
+    if exp is not None and exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp is not None and now >= exp:
+        verifications.delete_one({"_id": vid})
+        raise HTTPException(status_code=400, detail="That code has expired. Request a new one.")
+    if v.get("tries", 0) >= CODE_MAX_TRIES:
+        raise HTTPException(status_code=429, detail="Too many attempts. Request a new code.")
+    if _hash_code(code.strip(), email) != v.get("codeHash"):
+        verifications.update_one({"_id": vid}, {"$inc": {"tries": 1}})
+        raise HTTPException(status_code=400, detail="Incorrect code.")
+    verifications.delete_one({"_id": vid})
+    return v
+
+
 def streak_from_records(day_records: dict, today) -> int:
     """Consecutive days ending on `today` (the user's local date) with >=1 fard."""
     counting = {d for d, r in day_records.items() if len(r.get("fard", [])) >= 1}
@@ -273,7 +468,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "12-username-len"}
+    return {"ok": True, "version": "13-email-auth"}
 
 
 # ------------------------------------------------------------- Public pages
@@ -483,12 +678,177 @@ def logout(authorization: str = Header(default="")):
 def me(username: str = Depends(current_user)):
     user = users.find_one({"_id": username}) or {}
     return {
-        "username": username,
+        "username": username,                       # hidden internal id
         "friendCode": user.get("friendCode", ""),
         "avatar": user.get("avatar"),
         # null when the user has never chosen — the app prompts them to pick.
         "friendPrivacy": user.get("friendPrivacy"),
+        "email": user.get("email"),
+        "emailVerified": bool(user.get("emailVerified")),
+        "displayName": user.get("displayName"),
     }
+
+
+# ----------------------------------------------------- Email auth (new flow)
+
+@app.post("/signup/start")
+def signup_start(body: SignupStartBody, request: Request):
+    rate_limit(request, "signup", max_hits=5, window_secs=300)
+    email = normalize_email(body.email)
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    if len(body.password) < MIN_PASSWORD:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD} characters.")
+    if users.find_one({"email": email}):
+        raise HTTPException(status_code=409, detail="That email is already registered.")
+    pwd_hash = bcrypt.hashpw(body.password.encode(), bcrypt.gensalt())
+    code, echoed = start_verification(f"signup:{email}", email, "signup", {"passwordHash": pwd_hash})
+    return {"sent": True, **({"devCode": code} if echoed else {})}
+
+
+@app.post("/signup/verify")
+def signup_verify(body: VerifyBody, request: Request):
+    rate_limit(request, "verify", max_hits=20, window_secs=300)
+    email = normalize_email(body.email)
+    v = consume_verification(f"signup:{email}", email, body.code)
+    if users.find_one({"email": email}):
+        raise HTTPException(status_code=409, detail="That email is already registered.")
+    username = new_username()
+    users.insert_one({
+        "_id": username,
+        "email": email,
+        "emailVerified": True,
+        "passwordHash": v["passwordHash"],
+        "friendCode": new_friend_code(),
+        "friends": [],
+        "tzOffset": 0,
+        "createdAt": datetime.now(timezone.utc),
+    })
+    token = issue_session(username)
+    return {"token": token, "username": username, "friendCode": users.find_one({"_id": username})["friendCode"],
+            "email": email, "needsDisplayName": True}
+
+
+@app.post("/verify/resend")
+def verify_resend(body: ResendBody, request: Request):
+    rate_limit(request, "signup", max_hits=5, window_secs=300)
+    email = normalize_email(body.email)
+    purpose = body.purpose.strip().lower()
+    if purpose not in ("signup", "reset"):
+        raise HTTPException(status_code=400, detail="Invalid request")
+    existing = verifications.find_one({"_id": f"{purpose}:{email}"})
+    if not existing:
+        # Nothing pending (e.g. expired). For reset, stay quiet; for signup, say so.
+        if purpose == "reset":
+            return {"sent": True}
+        raise HTTPException(status_code=400, detail="Start over — that request expired.")
+    extra = {k: existing[k] for k in ("passwordHash", "username") if k in existing}
+    code, echoed = start_verification(f"{purpose}:{email}", email, purpose, extra)
+    return {"sent": True, **({"devCode": code} if echoed else {})}
+
+
+@app.post("/display-name")
+def set_display_name(body: DisplayNameBody, username: str = Depends(current_user)):
+    name = " ".join(body.displayName.split())   # trim ends + collapse inner runs of spaces
+    if not DISPLAY_NAME_RE.match(name):
+        raise HTTPException(status_code=400, detail=DISPLAY_NAME_RULE)
+    users.update_one({"_id": username}, {"$set": {"displayName": name}})
+    return {"displayName": name}
+
+
+@app.post("/auth/login")
+def auth_login(body: AuthLoginBody, request: Request):
+    rate_limit(request, "login", max_hits=10, window_secs=60)
+    identifier = body.identifier.strip()
+    if "@" in identifier:
+        user = users.find_one({"email": normalize_email(identifier)})
+        if user and not user.get("emailVerified"):
+            user = None
+    else:
+        user = users.find_one({"_id": identifier.lower()})
+    if not user or not bcrypt.checkpw(body.password.encode(), user["passwordHash"]):
+        raise HTTPException(status_code=401, detail="Wrong email or password")
+    username = user["_id"]
+    friend_code = user.get("friendCode")
+    if not friend_code:
+        friend_code = new_friend_code()
+        users.update_one({"_id": username}, {"$set": {"friendCode": friend_code}})
+    users.update_one({"_id": username}, {"$set": {"tzOffset": body.tzOffset}})
+    token = issue_session(username)
+    return {
+        "token": token, "username": username, "friendCode": friend_code,
+        "email": user.get("email"), "emailVerified": bool(user.get("emailVerified")),
+        "displayName": user.get("displayName"),
+        "needsEmailSetup": not (user.get("email") and user.get("emailVerified")),
+    }
+
+
+@app.post("/password/forgot")
+def password_forgot(body: ForgotBody, request: Request):
+    rate_limit(request, "forgot", max_hits=5, window_secs=300)
+    email = normalize_email(body.email)
+    user = users.find_one({"email": email}) if EMAIL_RE.match(email) else None
+    if user and user.get("emailVerified"):
+        start_verification(f"reset:{email}", email, "reset", {"username": user["_id"]})
+    # Always report success so the endpoint can't be used to probe which emails exist.
+    return {"sent": True}
+
+
+@app.post("/password/reset")
+def password_reset(body: ResetBody):
+    email = normalize_email(body.email)
+    if len(body.newPassword) < MIN_PASSWORD:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD} characters.")
+    v = consume_verification(f"reset:{email}", email, body.code)
+    username = v.get("username")
+    if not username or not users.find_one({"_id": username}):
+        raise HTTPException(status_code=400, detail="That request is no longer valid.")
+    users.update_one({"_id": username},
+                     {"$set": {"passwordHash": bcrypt.hashpw(body.newPassword.encode(), bcrypt.gensalt())}})
+    sessions.delete_many({"username": username})   # sign out everywhere; require fresh login
+    return {"ok": True}
+
+
+@app.put("/password")
+def change_password(body: ChangePasswordBody, username: str = Depends(current_user)):
+    user = users.find_one({"_id": username}) or {}
+    if not bcrypt.checkpw(body.currentPassword.encode(), user.get("passwordHash", b"")):
+        raise HTTPException(status_code=401, detail="Current password is incorrect.")
+    if len(body.newPassword) < MIN_PASSWORD:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD} characters.")
+    users.update_one({"_id": username},
+                     {"$set": {"passwordHash": bcrypt.hashpw(body.newPassword.encode(), bcrypt.gensalt())}})
+    return {"ok": True}
+
+
+@app.post("/email/start")
+def email_start(body: EmailStartBody, request: Request, username: str = Depends(current_user)):
+    """Existing (username-only) users attach + verify an email to their account."""
+    rate_limit(request, "signup", max_hits=5, window_secs=300)
+    email = normalize_email(body.email)
+    if not EMAIL_RE.match(email):
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    other = users.find_one({"email": email})
+    if other and other["_id"] != username:
+        raise HTTPException(status_code=409, detail="That email is already registered.")
+    code, echoed = start_verification(f"email:{username}", email, "email", {"username": username})
+    return {"sent": True, **({"devCode": code} if echoed else {})}
+
+
+@app.post("/email/verify")
+def email_verify(body: EmailVerifyBody, username: str = Depends(current_user)):
+    vid = f"email:{username}"
+    v = verifications.find_one({"_id": vid})
+    if not v:
+        raise HTTPException(status_code=400, detail="That code has expired. Request a new one.")
+    email = v["email"]
+    other = users.find_one({"email": email})
+    if other and other["_id"] != username:
+        verifications.delete_one({"_id": vid})
+        raise HTTPException(status_code=409, detail="That email is already registered.")
+    consume_verification(vid, email, body.code)
+    users.update_one({"_id": username}, {"$set": {"email": email, "emailVerified": True}})
+    return {"email": email, "emailVerified": True}
 
 
 @app.put("/privacy")
@@ -716,9 +1076,13 @@ def add_friend(body: AddFriendBody, username: str = Depends(current_user)):
 
 @app.get("/friends/requests")
 def friend_requests(username: str = Depends(current_user)):
-    """Usernames of people who have requested to be your friend."""
+    """People who have requested to be your friend. `requests` stays a list of
+    usernames (stable ids, for old apps); `names` maps each to its display name."""
     user = users.find_one({"_id": username}) or {}
-    return {"requests": user.get("incomingRequests", [])}
+    requesters = user.get("incomingRequests", [])
+    names = {u["_id"]: display_name_of(u)
+             for u in users.find({"_id": {"$in": requesters}})}
+    return {"requests": requesters, "names": names}
 
 
 @app.post("/friends/accept")
@@ -816,10 +1180,11 @@ def nudge(body: NudgeBody, username: str = Depends(current_user)):
     except DuplicateKeyError:
         raise HTTPException(status_code=409, detail="You've already nudged them for this prayer today")
 
+    nudger_name = display_name_of(me) if me else username.capitalize()
     delivered = send_push(
         target_doc.get("deviceTokens", []),
         "SmartSalat",
-        f"{username.capitalize()} nudged you to pray {PRAYER_NAMES[prayer]}.",
+        f"{nudger_name} nudged you to pray {PRAYER_NAMES[prayer]}.",
     )
     return {"nudged": target, "prayer": prayer, "delivered": delivered}
 
@@ -858,7 +1223,8 @@ def list_friends(username: str = Depends(current_user)):
             completed_today = day_records.get(today.isoformat(), {}).get("fard", [])
             nudged_today = nudged.get(name, {}).get(today.isoformat(), [])
         friends.append({
-            "username": name,
+            "username": name,                       # stable id for actions
+            "displayName": display_name_of(fdoc),   # what's shown
             "streak": streak_from_records(day_records, today),
             "completedToday": completed_today,
             "avatar": fdoc.get("avatar"),
