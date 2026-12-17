@@ -3,6 +3,7 @@
 //  salattracker
 //
 
+import Combine
 import SwiftUI
 import UIKit
 
@@ -17,8 +18,15 @@ struct SalatStreaksView: View {
     @State private var reportTarget: StreakEntry?
     @State private var removeTarget: StreakEntry?
     @State private var profileEntry: StreakEntry?
+    @State private var now = Date()
+
+    /// Keeps the current-prayer gate for the Nudge button fresh as windows change.
+    private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     private enum LoadState { case loading, loaded, failed }
+
+    /// The prayer friends can be nudged for right now (nil outside any window).
+    private var currentPrayer: Prayer? { store.currentPrayer(at: now) }
 
     private var youEntry: StreakEntry {
         let today = store.record(for: Date())
@@ -51,6 +59,7 @@ struct SalatStreaksView: View {
                                   onOpen: { profileEntry = entry })
                     } else {
                         StreakRow(rank: index + 1, entry: entry,
+                                  currentPrayer: currentPrayer,
                                   onReport: { reportTarget = entry },
                                   onRemove: { removeTarget = entry },
                                   onNudge: { prayer in nudge(entry, prayer) },
@@ -64,6 +73,7 @@ struct SalatStreaksView: View {
         }
         .task { await load() }
         .refreshable { await load() }
+        .onReceive(clock) { now = $0 }
         .sheet(isPresented: $showAddFriend) {
             AddFriendSheet(onChanged: { Task { await load() } })
         }
@@ -239,6 +249,7 @@ struct SalatStreaksView: View {
 private struct StreakRow: View {
     let rank: Int
     let entry: StreakEntry
+    var currentPrayer: Prayer? = nil
     var onReport: (() -> Void)? = nil
     var onRemove: (() -> Void)? = nil
     var onNudge: ((Prayer) -> Void)? = nil
@@ -269,28 +280,32 @@ private struct StreakRow: View {
         }
     }
 
+    // A friend can be nudged once per prayer, only during that prayer's current
+    // time window, and only while they haven't marked it. The state rule lives in
+    // StreakEntry.nudgeState (unit-tested); this just renders it.
     @ViewBuilder private var nudgeControl: some View {
-        if !entry.isYou, !entry.isStreakOnly, !entry.missedToday.isEmpty {
-            if let prayer = entry.nudgeablePrayer {
-                Button {
-                    onNudge?(prayer)
-                } label: {
-                    Text("Nudge")
-                        .font(Theme.font(.caption, .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background(Theme.accent, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            } else {
-                Text("Nudged")
-                    .font(Theme.font(.caption, .semibold))
-                    .foregroundStyle(Theme.subtle)
-                    .padding(.horizontal, 10)
+        switch entry.nudgeState(current: currentPrayer) {
+        case .hidden:
+            EmptyView()
+        case .nudged:
+            Text("Nudged")
+                .font(Theme.font(.caption, .semibold))
+                .foregroundStyle(Theme.subtle)
+                .padding(.horizontal, 10)
+                .frame(height: 30)
+                .background(Theme.subtle.opacity(0.12), in: Capsule())
+        case .nudge(let prayer):
+            Button {
+                onNudge?(prayer)
+            } label: {
+                Text("Nudge")
+                    .font(Theme.font(.caption, .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
                     .frame(height: 30)
-                    .background(Theme.subtle.opacity(0.12), in: Capsule())
+                    .background(Theme.accent, in: Capsule())
             }
+            .buttonStyle(.plain)
         }
     }
 

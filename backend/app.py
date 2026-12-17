@@ -1187,8 +1187,14 @@ def register_device_token(body: DeviceTokenBody, username: str = Depends(current
 
 @app.post("/nudge")
 def nudge(body: NudgeBody, username: str = Depends(current_user)):
-    """Nudge a friend who hasn't prayed a given prayer today. Limited to one
-    nudge per friend per prayer per day; sends them a push notification."""
+    """Nudge a friend to pray a specific prayer.
+
+    Enforced here: at most one nudge per friend per prayer per day, and never
+    for a prayer they've already marked. The "only during that prayer's current
+    time window" rule is enforced in the app, which knows each user's location
+    and prayer times — the server stores no prayer times, so it can't re-check
+    the window. Rejections use clear messages the app can show or ignore quietly.
+    """
     prayer = body.prayer.strip().lower()
     if prayer not in PRAYERS:
         raise HTTPException(status_code=400, detail="Unknown prayer")

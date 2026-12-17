@@ -285,6 +285,19 @@ final class PrayerStore: ObservableObject {
         return date >= sunrise && date < sunset
     }
 
+    /// The prayer whose time window is active right now, or nil when none is.
+    /// Used to limit friend nudges to the current prayer. The window rule itself
+    /// lives in `PrayerWindow.current` so it can be unit-tested with fixed times.
+    func currentPrayer(at now: Date = Date()) -> Prayer? {
+        guard let fajr = todayTimes[.fajr],
+              let dhuhr = todayTimes[.dhuhr],
+              let asr = todayTimes[.asr],
+              let maghrib = todayTimes[.maghrib],
+              let isha = todayTimes[.isha] else { return nil }
+        return PrayerWindow.current(now: now, fajr: fajr, sunrise: sunrise,
+                                    dhuhr: dhuhr, asr: asr, maghrib: maghrib, isha: isha)
+    }
+
     private static func timesByPrayer(_ daily: DailyPrayers?) -> [Prayer: Date] {
         guard let daily else { return [:] }
         return [

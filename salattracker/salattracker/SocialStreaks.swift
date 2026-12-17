@@ -20,6 +20,13 @@ struct FriendRequest: Identifiable {
     }
 }
 
+/// What the leaderboard row's nudge control should display.
+enum NudgeControlState: Equatable {
+    case hidden          // no control shown
+    case nudge(Prayer)   // an active "Nudge" button for this prayer
+    case nudged          // a disabled "Nudged" pill (already nudged this window)
+}
+
 /// A single row in the streaks leaderboard (a friend, or you).
 struct StreakEntry: Identifiable {
     let id: String      // username (stable id) — used for nudge/remove/report/calendar
@@ -41,8 +48,17 @@ struct StreakEntry: Identifiable {
     /// Prayers this person hasn't completed today, in order.
     var missedToday: [Prayer] { Prayer.allCases.filter { !completedToday.contains($0) } }
 
-    /// The earliest missed prayer you haven't already nudged them about, if any.
-    var nudgeablePrayer: Prayer? { missedToday.first { !nudgedToday.contains($0) } }
+    /// What the leaderboard's nudge control should show for this row, given the
+    /// prayer whose time window is active now. Nudges are allowed once per prayer,
+    /// only for the *current* prayer, and only while they haven't completed it:
+    /// so `.nudge` shows for a current prayer they've missed and you haven't
+    /// nudged yet; `.nudged` once you have; `.hidden` otherwise (your own row, a
+    /// streak-only friend, no current prayer, or they've already prayed it).
+    func nudgeState(current: Prayer?) -> NudgeControlState {
+        guard !isYou, !isStreakOnly,
+              let current, !completedToday.contains(current) else { return .hidden }
+        return nudgedToday.contains(current) ? .nudged : .nudge(current)
+    }
 
     var initials: String {
         let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
