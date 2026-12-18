@@ -35,9 +35,10 @@ struct SalatStreaksView: View {
                            avatar: auth.avatarData)
     }
 
-    /// You + friends, ranked by streak.
-    private var ranked: [StreakEntry] {
-        ([youEntry] + friends).sorted { $0.streak > $1.streak }
+    /// You + friends, ordered as a leaderboard (streak desc, tie-breaks, then
+    /// hidden-streak friends last). Recomputes whenever streaks or friends change.
+    private var leaderboard: [RankedEntry] {
+        Leaderboard.ranked([youEntry] + friends)
     }
 
     var body: some View {
@@ -53,12 +54,13 @@ struct SalatStreaksView: View {
                     }
                 }
 
-                ForEach(Array(ranked.enumerated()), id: \.element.id) { index, entry in
+                ForEach(leaderboard) { row in
+                    let entry = row.entry
                     if entry.isYou {
-                        StreakRow(rank: index + 1, entry: entry,
+                        StreakRow(rank: row.rank, entry: entry,
                                   onOpen: { profileEntry = entry })
                     } else {
-                        StreakRow(rank: index + 1, entry: entry,
+                        StreakRow(rank: row.rank, entry: entry,
                                   currentPrayer: currentPrayer,
                                   onReport: { reportTarget = entry },
                                   onRemove: { removeTarget = entry },
@@ -311,10 +313,11 @@ private struct StreakRow: View {
 
     private var rowContent: some View {
         HStack(spacing: 12) {
-            Text("\(rank)")
+            // Leaderboard rank ("1.", "2.", …).
+            Text("\(rank).")
                 .font(Theme.monoNumber(.subheadline, .bold))
                 .foregroundStyle(Theme.subtle)
-                .frame(width: 18)
+                .frame(minWidth: 18)
 
             AvatarView(initials: entry.initials, imageData: entry.avatar, filled: entry.isYou)
 

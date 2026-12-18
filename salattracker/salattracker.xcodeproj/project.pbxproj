@@ -7,17 +7,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0787CDC19D5397DD46C22837 /* NudgeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA712085EF81AF46FAF8DF81 /* NudgeStateTests.swift */; };
+		36DB68A786AF35F1212865DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
 		550EB41FFFCC1263B51193BF /* CurrentPrayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B144EE206165DBA78A91531D /* CurrentPrayerTests.swift */; };
-		5A48732130164CC18F92D0B0 /* CurrentPrayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 742C7BBA4D65D4C651450C65 /* CurrentPrayerTests.swift */; };
-		66A0FEBF00D815E0F6D800B1 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
+		81A914666A74B527CDE9A951 /* CurrentPrayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E23A677A39258C8F6D372CAA /* CurrentPrayerTests.swift */; };
+		A58EC60196CBFDD7F2D1885C /* LeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83558821D5EC266602170C78 /* LeaderboardTests.swift */; };
 		B7FB954256B2041C1AA3A702 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
 		B8FA47EC152839C184428C85 /* NudgeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AC354D5D0904325DACA10DC /* NudgeStateTests.swift */; };
+		CA44B068E23C7E6FE4E1BFFD /* LeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D952699A4578A6585E3A64BA /* LeaderboardTests.swift */; };
+		D36FBF1DF1C3E02E5BB4C9F1 /* NudgeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F16D805E93FE800A8035296 /* NudgeStateTests.swift */; };
 		E79F07E62FF88992004437BB /* Adhan in Frameworks */ = {isa = PBXBuildFile; productRef = E79F07E52FF88992004437BB /* Adhan */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		725E9215B34BDACC807D33B8 /* PBXContainerItemProxy */ = {
+		342D038645AEE86F6296BC72 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E79F07B22FF87BD1004437BB /* Project object */;
 			proxyType = 1;
@@ -34,12 +36,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		33F52A37707BA21FD29E1B28 /* salattrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = salattrackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		12717F6F38D2BEC3997CCB15 /* salattrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = salattrackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2F16D805E93FE800A8035296 /* NudgeStateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NudgeStateTests.swift; sourceTree = "<group>"; };
 		4AC354D5D0904325DACA10DC /* NudgeStateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NudgeStateTests.swift; sourceTree = "<group>"; };
-		65942909FAF2372D0278DB50 /* salattrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = salattrackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		742C7BBA4D65D4C651450C65 /* CurrentPrayerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CurrentPrayerTests.swift; sourceTree = "<group>"; };
-		AA712085EF81AF46FAF8DF81 /* NudgeStateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NudgeStateTests.swift; sourceTree = "<group>"; };
+		83558821D5EC266602170C78 /* LeaderboardTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LeaderboardTests.swift; sourceTree = "<group>"; };
 		B144EE206165DBA78A91531D /* CurrentPrayerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CurrentPrayerTests.swift; sourceTree = "<group>"; };
+		D952699A4578A6585E3A64BA /* LeaderboardTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LeaderboardTests.swift; sourceTree = "<group>"; };
+		E23A677A39258C8F6D372CAA /* CurrentPrayerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CurrentPrayerTests.swift; sourceTree = "<group>"; };
 		E79F07BA2FF87BD1004437BB /* salattracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = salattracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E96AE2733D2A66CF3085F0AD /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 /* End PBXFileReference section */
@@ -67,11 +70,11 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		0A6940CB00195738C142D50B /* Frameworks */ = {
+		CAA1A6AA481A4F0B9C5DD98D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B7FB954256B2041C1AA3A702 /* Foundation.framework in Frameworks */,
+				36DB68A786AF35F1212865DB /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -94,16 +97,6 @@
 			name = iOS;
 			sourceTree = "<group>";
 		};
-		1BFAF8359E38C68964108BDA /* salattrackerTests */ = {
-			isa = PBXGroup;
-			children = (
-				B144EE206165DBA78A91531D /* CurrentPrayerTests.swift */,
-				4AC354D5D0904325DACA10DC /* NudgeStateTests.swift */,
-			);
-			name = salattrackerTests;
-			path = salattrackerTests;
-			sourceTree = "<group>";
-		};
 		9FE7AEB523C518529F6B9AF9 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -112,13 +105,24 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		D2B338B37464DE0A96CD1DBD /* salattrackerTests */ = {
+			isa = PBXGroup;
+			children = (
+				E23A677A39258C8F6D372CAA /* CurrentPrayerTests.swift */,
+				2F16D805E93FE800A8035296 /* NudgeStateTests.swift */,
+				83558821D5EC266602170C78 /* LeaderboardTests.swift */,
+			);
+			name = salattrackerTests;
+			path = salattrackerTests;
+			sourceTree = "<group>";
+		};
 		E79F07B12FF87BD1004437BB = {
 			isa = PBXGroup;
 			children = (
 				E79F07BC2FF87BD1004437BB /* salattracker */,
 				E79F07BB2FF87BD1004437BB /* Products */,
 				9FE7AEB523C518529F6B9AF9 /* Frameworks */,
-				1BFAF8359E38C68964108BDA /* salattrackerTests */,
+				D2B338B37464DE0A96CD1DBD /* salattrackerTests */,
 			);
 			sourceTree = "<group>";
 		};
@@ -126,8 +130,7 @@
 			isa = PBXGroup;
 			children = (
 				E79F07BA2FF87BD1004437BB /* salattracker.app */,
-				65942909FAF2372D0278DB50 /* salattrackerTests.xctest */,
-				33F52A37707BA21FD29E1B28 /* salattrackerTests.xctest */,
+				12717F6F38D2BEC3997CCB15 /* salattrackerTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -135,22 +138,22 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		56B466C2E71762F408A0FDBD /* salattrackerTests */ = {
+		C3FFF4B49DC3F4D4E321D4F7 /* salattrackerTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = FB2E86569D4C909716F84DAB /* Build configuration list for PBXNativeTarget "salattrackerTests" */;
+			buildConfigurationList = 9D54BE1DC63DC6EA6FC48A97 /* Build configuration list for PBXNativeTarget "salattrackerTests" */;
 			buildPhases = (
-				B4AB87DF20B7D0E51B56612E /* Sources */,
-				0A6940CB00195738C142D50B /* Frameworks */,
-				66C5B023468AA8F01B3EA330 /* Resources */,
+				248E819F9B34BA5B7C95D0BA /* Sources */,
+				CAA1A6AA481A4F0B9C5DD98D /* Frameworks */,
+				D0410BB081AB29EF7465516F /* Resources */,
 			);
 			buildRules = (
 			);
 			dependencies = (
-				B23A7F2D9784D1B8F9A221F0 /* PBXTargetDependency */,
+				256CEFC5F9F51E9ABD8D5ADB /* PBXTargetDependency */,
 			);
 			name = salattrackerTests;
 			productName = salattrackerTests;
-			productReference = 33F52A37707BA21FD29E1B28 /* salattrackerTests.xctest */;
+			productReference = 12717F6F38D2BEC3997CCB15 /* salattrackerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		E79F07B92FF87BD1004437BB /* salattracker */ = {
@@ -209,13 +212,13 @@
 			projectRoot = "";
 			targets = (
 				E79F07B92FF87BD1004437BB /* salattracker */,
-				56B466C2E71762F408A0FDBD /* salattrackerTests */,
+				C3FFF4B49DC3F4D4E321D4F7 /* salattrackerTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		66C5B023468AA8F01B3EA330 /* Resources */ = {
+		D0410BB081AB29EF7465516F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -232,12 +235,13 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		B4AB87DF20B7D0E51B56612E /* Sources */ = {
+		248E819F9B34BA5B7C95D0BA /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				550EB41FFFCC1263B51193BF /* CurrentPrayerTests.swift in Sources */,
-				B8FA47EC152839C184428C85 /* NudgeStateTests.swift in Sources */,
+				81A914666A74B527CDE9A951 /* CurrentPrayerTests.swift in Sources */,
+				D36FBF1DF1C3E02E5BB4C9F1 /* NudgeStateTests.swift in Sources */,
+				A58EC60196CBFDD7F2D1885C /* LeaderboardTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -251,40 +255,15 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		B23A7F2D9784D1B8F9A221F0 /* PBXTargetDependency */ = {
+		256CEFC5F9F51E9ABD8D5ADB /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = salattracker;
 			target = E79F07B92FF87BD1004437BB /* salattracker */;
-			targetProxy = CAC772543C8BC3D47CCE16B4 /* PBXContainerItemProxy */;
+			targetProxy = 342D038645AEE86F6296BC72 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		13FC2F58D3BF236C5E6555DC /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = H832TKAU57;
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = timurmirabi.salattrackerTests;
-				SDKROOT = iphoneos;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/salattracker.app/salattracker";
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
 		4B4EDFAD7C5BC25D34BF8341 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -310,7 +289,7 @@
 			};
 			name = Debug;
 		};
-		7DFB56A11C7082A175753550 /* Debug */ = {
+		82E042D0DB7D169D0FE11980 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
@@ -325,14 +304,16 @@
 					"@loader_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = timurmirabi.salattrackerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/salattracker.app/salattracker";
+				VALIDATE_PRODUCT = YES;
 			};
-			name = Debug;
+			name = Release;
 		};
 		AED9FB1C9A1C2F6C1B086184 /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -553,9 +534,43 @@
 			};
 			name = Release;
 		};
+		F4851DDC4B232757BEF9FF5B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = H832TKAU57;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = timurmirabi.salattrackerTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/salattracker.app/salattracker";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		9D54BE1DC63DC6EA6FC48A97 /* Build configuration list for PBXNativeTarget "salattrackerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				82E042D0DB7D169D0FE11980 /* Release */,
+				F4851DDC4B232757BEF9FF5B /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		E79F07B52FF87BD1004437BB /* Build configuration list for PBXProject "salattracker" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -570,15 +585,6 @@
 			buildConfigurations = (
 				E79F07C62FF87BD3004437BB /* Debug */,
 				E79F07C72FF87BD3004437BB /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		FB2E86569D4C909716F84DAB /* Build configuration list for PBXNativeTarget "salattrackerTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				AED9FB1C9A1C2F6C1B086184 /* Release */,
-				4B4EDFAD7C5BC25D34BF8341 /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

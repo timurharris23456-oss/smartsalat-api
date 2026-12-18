@@ -41,7 +41,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "56B466C2E71762F408A0FDBD"
+               BlueprintIdentifier = "C3FFF4B49DC3F4D4E321D4F7"
                BuildableName = "salattrackerTests.xctest"
                BlueprintName = "salattrackerTests"
                ReferencedContainer = "container:salattracker.xcodeproj">

@@ -66,3 +66,37 @@ struct StreakEntry: Identifiable {
     }
 }
 
+/// A leaderboard row: an entry plus its rank (every row is ranked).
+struct RankedEntry: Identifiable {
+    let entry: StreakEntry
+    let rank: Int
+    var id: String { entry.id }
+}
+
+/// The SalatStreaks leaderboard ordering. Pure and UI-free so it can be tested.
+enum Leaderboard {
+    /// Orders everyone (including "You" and streak-only friends) highest streak
+    /// first; ties broken by more prayers marked today, then name A–Z. Every row
+    /// gets a rank, 1…N.
+    static func ranked(_ entries: [StreakEntry]) -> [RankedEntry] {
+        entries.sorted(by: isAbove).enumerated()
+            .map { RankedEntry(entry: $0.element, rank: $0.offset + 1) }
+    }
+
+    /// Ranking order: streak desc, then prayers-today desc, then name A–Z (with
+    /// id as a final stable tie-break).
+    private static func isAbove(_ a: StreakEntry, _ b: StreakEntry) -> Bool {
+        if a.streak != b.streak { return a.streak > b.streak }
+        if a.completedCount != b.completedCount { return a.completedCount > b.completedCount }
+        return nameAscending(a, b)
+    }
+
+    private static func nameAscending(_ a: StreakEntry, _ b: StreakEntry) -> Bool {
+        switch a.name.localizedCaseInsensitiveCompare(b.name) {
+        case .orderedAscending: return true
+        case .orderedDescending: return false
+        case .orderedSame: return a.id < b.id
+        }
+    }
+}
+
