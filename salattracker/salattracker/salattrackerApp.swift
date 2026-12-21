@@ -38,13 +38,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct salattrackerApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var store: PrayerStore
     @StateObject private var auth: AuthManager
     @StateObject private var onboarding = OnboardingCoordinator()
     @StateObject private var updateManager = AppUpdateManager()
     @StateObject private var announcements = AnnouncementManager()
+    @StateObject private var deepLink = DeepLinkRouter()
 
     init() {
+        // Move existing settings/token into the shared App Group + Keychain
+        // before anything reads them.
+        SharedMigration.runIfNeeded()
         let store = PrayerStore()
         _store = StateObject(wrappedValue: store)
         _auth = StateObject(wrappedValue: AuthManager(store: store))
@@ -60,8 +65,17 @@ struct salattrackerApp: App {
                 .environmentObject(onboarding)
                 .environmentObject(updateManager)
                 .environmentObject(announcements)
+                .environmentObject(deepLink)
                 // App-wide default: any text without an explicit font uses El Messiri.
                 .font(Theme.font(.body))
+                .onOpenURL { deepLink.handle($0) }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        // Pick up any prayers marked from the widget while away.
+                        store.adoptSharedRecords()
+                        WidgetReloader.reload()
+                    }
+                }
         }
     }
 }

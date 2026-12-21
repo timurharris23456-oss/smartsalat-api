@@ -22,16 +22,19 @@ struct City: Identifiable, Equatable, Codable {
     private static let selectedKey = "selectedCityData"
 
     static func loadSelected() -> City? {
-        guard let data = UserDefaults.standard.data(forKey: selectedKey) else { return nil }
+        // Stored in the shared App Group suite so the widget computes times for
+        // the same city.
+        guard let data = AppGroup.defaults.data(forKey: selectedKey) else { return nil }
         return try? JSONDecoder().decode(City.self, from: data)
     }
 
     static func saveSelected(_ city: City?) {
         if let city, let data = try? JSONEncoder().encode(city) {
-            UserDefaults.standard.set(data, forKey: selectedKey)
+            AppGroup.defaults.set(data, forKey: selectedKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: selectedKey)
+            AppGroup.defaults.removeObject(forKey: selectedKey)
         }
+        WidgetReloader.reload()
     }
 
     static let all: [City] = [

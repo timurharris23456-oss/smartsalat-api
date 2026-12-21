@@ -18,6 +18,7 @@ struct ContentView: View {
     @EnvironmentObject private var onboarding: OnboardingCoordinator
     @EnvironmentObject private var updateManager: AppUpdateManager
     @EnvironmentObject private var announcements: AnnouncementManager
+    @EnvironmentObject private var deepLink: DeepLinkRouter
     @StateObject private var locationManager = LocationManager()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -34,6 +35,15 @@ struct ContentView: View {
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        rootStack
+            // A widget's "Add a friend" deep link switches to the Streaks tab
+            // (SalatStreaksView then opens the add-friend sheet).
+            .onChange(of: deepLink.openAddFriend) { _, open in
+                if open { withAnimation(Theme.motion) { selectedTab = .streaks } }
+            }
+    }
+
+    private var rootStack: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
 

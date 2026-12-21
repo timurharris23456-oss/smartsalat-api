@@ -53,8 +53,10 @@ final class AuthManager: ObservableObject {
 
     init(store: PrayerStore) {
         self.store = store
-        token = UserDefaults.standard.string(forKey: Keys.token)
-        username = UserDefaults.standard.string(forKey: Keys.username)
+        // The token lives in the shared Keychain; the username in the shared
+        // App Group suite — both readable by the widget.
+        token = SharedKeychain.token
+        username = AppGroup.defaults.string(forKey: Keys.username)
         PushRegistrar.shared.onToken = { [weak self] deviceToken in
             Task { await self?.sendDeviceToken(deviceToken) }
         }
@@ -80,7 +82,15 @@ final class AuthManager: ObservableObject {
             emailVerified = me.emailVerified
             displayName = me.displayName
             profileLoaded = true
+            persistSharedIdentity()
         }
+    }
+
+    /// Mirror the signed-in identity into the shared App Group suite so the
+    /// widget shows the right name/account.
+    private func persistSharedIdentity() {
+        if let username { AppGroup.defaults.set(username, forKey: Keys.username) }
+        AppGroup.defaults.set(displayName ?? "", forKey: SharedKeys.displayName)
     }
 
     /// Set the user's friend-privacy mode and persist it on the backend. Only
@@ -240,6 +250,8 @@ final class AuthManager: ObservableObject {
     func updateDisplayName(_ name: String) async throws {
         guard let token else { return }
         displayName = try await api.setDisplayName(name, token: token)
+        persistSharedIdentity()
+        WidgetReloader.reload()
     }
 
     /// Existing-user migration — send a code to an email being attached.
@@ -264,6 +276,7 @@ final class AuthManager: ObservableObject {
         self.email = email
         self.emailVerified = true
         self.displayName = saved
+        persistSharedIdentity()
     }
 
     /// Set or replace the signed-in user's profile picture (a small JPEG).
@@ -322,9 +335,12 @@ final class AuthManager: ObservableObject {
         friendPrivacy = nil
         profileLoaded = false
         avatarData = nil
-        UserDefaults.standard.removeObject(forKey: Keys.token)
-        UserDefaults.standard.removeObject(forKey: Keys.username)
+        SharedKeychain.token = nil
+        AppGroup.defaults.removeObject(forKey: Keys.username)
+        AppGroup.defaults.removeObject(forKey: SharedKeys.displayName)
+        SharedStore.saveLeaderboard([])
         store.endSession()
+        WidgetReloader.reload()
     }
 
     /// Adopt a session (from login or completed sign-up) and start syncing.
@@ -337,9 +353,10 @@ final class AuthManager: ObservableObject {
         self.emailVerified = emailVerified
         self.displayName = displayName
         avatarData = nil   // cleared now; loaded fresh for this account via refreshMe
-        UserDefaults.standard.set(token, forKey: Keys.token)
-        UserDefaults.standard.set(username, forKey: Keys.username)
+        SharedKeychain.token = token
+        persistSharedIdentity()
         store.startSession(username: username, token: token)
+        WidgetReloader.reload()
         Task {
             await registerForPushNotifications()
             if let deviceToken = PushRegistrar.shared.token {

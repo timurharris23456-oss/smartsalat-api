@@ -7,15 +7,44 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		04E48451BA16AE21850D32FC /* SharedKeychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD1534334591A3545139A5D8 /* SharedKeychain.swift */; };
+		05036121D27320A5BB185E32 /* Ayah.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0550EF2700B190E8C20A156A /* Ayah.swift */; };
+		1533C4C35A974A6236974D8E /* Adhan in Frameworks */ = {isa = PBXBuildFile; productRef = E325EE7654BADA0BDE810B4A /* Adhan */; };
+		2DD07190BAE5C474D98B5A05 /* SalatWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1491E089DF983FDBF961B5 /* SalatWidgetsBundle.swift */; };
+		3380F97C3E981F4F84FEB1EA /* SmallWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 528A7C272AC21BF18F579606 /* SmallWidgets.swift */; };
 		36DB68A786AF35F1212865DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
-		550EB41FFFCC1263B51193BF /* CurrentPrayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B144EE206165DBA78A91531D /* CurrentPrayerTests.swift */; };
+		3F21AA1E1640EAC4FFA78209 /* ElMessiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7A4040112CB4482DC7FADB36 /* ElMessiri-Regular.ttf */; };
+		4A632228C4F5BBFDCD99E52B /* WidgetLeaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12FCF789877A9F94E4D17BDF /* WidgetLeaderboard.swift */; };
+		52A7EAD66D4B49CF5D5E3C38 /* WidgetSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D583641780882960AD11F3 /* WidgetSync.swift */; };
+		579FB6C2FA2E34C07E1307AF /* WidgetSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D00EEF88F3EB6838BFEAF68 /* WidgetSchedule.swift */; };
+		70DA0C855E154FDA45D723EF /* SalatProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FFA2FA845D412771A17D6E4 /* SalatProvider.swift */; };
+		78AC6941C6A772BCEC5922F2 /* LockScreenWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C7846EB748C087E479A86 /* LockScreenWidgets.swift */; };
 		81A914666A74B527CDE9A951 /* CurrentPrayerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E23A677A39258C8F6D372CAA /* CurrentPrayerTests.swift */; };
+		850071454933A69E98357A09 /* PrayerWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAB302065738D16C74EAD21D /* PrayerWindow.swift */; };
+		85ADE7F408CB5EC99F863941 /* Prayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B951A6265A5D45EC5ADD961 /* Prayer.swift */; };
+		89E076599D99AF6DEE54A61C /* PrayerTimeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D26373C2D69CBC917769A1 /* PrayerTimeService.swift */; };
+		8B84355CFCE782DCE16DEE28 /* ElMessiri-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D32388EF23F681487E49DC78 /* ElMessiri-Bold.ttf */; };
+		9289D2F68E082AF079A56C48 /* ElMessiri-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3B3CC7C8FF5E34D5D3CB795C /* ElMessiri-Medium.ttf */; };
+		994159FDD3954E41EF2CCC92 /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AC5FA70CC6C501458A510A1 /* WidgetData.swift */; };
+		9B9FBAFE7D03830FD3786146 /* LeaderboardCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B9BECFE743EE49264DE8C9 /* LeaderboardCore.swift */; };
+		9F9A6729665D53026AAD08AC /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
 		A58EC60196CBFDD7F2D1885C /* LeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83558821D5EC266602170C78 /* LeaderboardTests.swift */; };
-		B7FB954256B2041C1AA3A702 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
-		B8FA47EC152839C184428C85 /* NudgeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AC354D5D0904325DACA10DC /* NudgeStateTests.swift */; };
-		CA44B068E23C7E6FE4E1BFFD /* LeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D952699A4578A6585E3A64BA /* LeaderboardTests.swift */; };
+		A6C0A27A56F0279107C27831 /* City.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0DADC047EE623717E5B1EFD /* City.swift */; };
+		AE50B55F20FE6E33087D1F19 /* SalatWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6E8258931C03CF51033D15EB /* SalatWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C51EC49958FCF23FA188CAC9 /* StreakMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 701DA62165312A0B4A56940D /* StreakMath.swift */; };
+		D213611FA68ED189D25CF19E /* WidgetLeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F064F718E1C272EAC273C434 /* WidgetLeaderboardTests.swift */; };
 		D36FBF1DF1C3E02E5BB4C9F1 /* NudgeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F16D805E93FE800A8035296 /* NudgeStateTests.swift */; };
+		D400983361F20251C65EC7BA /* WidgetScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1DB462437A503106DB50E21 /* WidgetScheduleTests.swift */; };
+		D44BA607595B9FB83CC3E73C /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D53F7C11263226D80904C25 /* SharedStore.swift */; };
+		DF7FFFFD1CD81E902A075CC1 /* LeaderboardWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AFA2DCC75478203085017A3 /* LeaderboardWidget.swift */; };
+		E06235F88080B5D680CF691F /* ElMessiri-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CB9023D6E8ECB4F6229AF89E /* ElMessiri-SemiBold.ttf */; };
+		E50915D48044010FF4EF09BD /* SharedAppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEEC50245F82BB1D989FACBF /* SharedAppGroup.swift */; };
 		E79F07E62FF88992004437BB /* Adhan in Frameworks */ = {isa = PBXBuildFile; productRef = E79F07E52FF88992004437BB /* Adhan */; };
+		E7EC59C59DF198917E0E59D3 /* WidgetReloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FF11C56A095D05AE99B9C34 /* WidgetReloader.swift */; };
+		E86B95F1A0037C95C42DEFB3 /* WidgetTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBE26929B26842D5A25730F7 /* WidgetTheme.swift */; };
+		F574C8874E796DD567ECEB6F /* MarkWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 581E449B521CDD44C6E5A2AC /* MarkWidget.swift */; };
+		F6008A9EEC5DCC4219F5EBDE /* FullDayWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 869AEBE1D5A05368F460E25C /* FullDayWidget.swift */; };
+		F90F6C496845ECFD81DD1C1E /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 672B75ED929E10DD9BD4E215 /* Theme.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -26,25 +55,67 @@
 			remoteGlobalIDString = E79F07B92FF87BD1004437BB;
 			remoteInfo = salattracker;
 		};
-		CAC772543C8BC3D47CCE16B4 /* PBXContainerItemProxy */ = {
+		C0D750FEFB44FC0670690983 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = E79F07B22FF87BD1004437BB /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = E79F07B92FF87BD1004437BB;
-			remoteInfo = salattracker;
+			remoteGlobalIDString = 6772559BC5991A82E3CF147A;
+			remoteInfo = SalatWidgetsExtension;
 		};
 /* End PBXContainerItemProxy section */
 
+/* Begin PBXCopyFilesBuildPhase section */
+		3DD5C94872A9098AEDC91A7B /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AE50B55F20FE6E33087D1F19 /* SalatWidgetsExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		0550EF2700B190E8C20A156A /* Ayah.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Ayah.swift; path = salattracker/Ayah.swift; sourceTree = "<group>"; };
+		0AC5FA70CC6C501458A510A1 /* WidgetData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetData.swift; sourceTree = "<group>"; };
+		0B951A6265A5D45EC5ADD961 /* Prayer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Prayer.swift; path = salattracker/Prayer.swift; sourceTree = "<group>"; };
 		12717F6F38D2BEC3997CCB15 /* salattrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = salattrackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		12FCF789877A9F94E4D17BDF /* WidgetLeaderboard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WidgetLeaderboard.swift; path = salattracker/Shared/WidgetLeaderboard.swift; sourceTree = "<group>"; };
 		2F16D805E93FE800A8035296 /* NudgeStateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NudgeStateTests.swift; sourceTree = "<group>"; };
-		4AC354D5D0904325DACA10DC /* NudgeStateTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NudgeStateTests.swift; sourceTree = "<group>"; };
+		3B3CC7C8FF5E34D5D3CB795C /* ElMessiri-Medium.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "ElMessiri-Medium.ttf"; path = "salattracker/ElMessiri-Medium.ttf"; sourceTree = "<group>"; };
+		528A7C272AC21BF18F579606 /* SmallWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SmallWidgets.swift; sourceTree = "<group>"; };
+		581E449B521CDD44C6E5A2AC /* MarkWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MarkWidget.swift; sourceTree = "<group>"; };
+		5AFA2DCC75478203085017A3 /* LeaderboardWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LeaderboardWidget.swift; sourceTree = "<group>"; };
+		5FF11C56A095D05AE99B9C34 /* WidgetReloader.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WidgetReloader.swift; path = salattracker/Shared/WidgetReloader.swift; sourceTree = "<group>"; };
+		5FFA2FA845D412771A17D6E4 /* SalatProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SalatProvider.swift; sourceTree = "<group>"; };
+		672B75ED929E10DD9BD4E215 /* Theme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Theme.swift; path = salattracker/Theme.swift; sourceTree = "<group>"; };
+		6E8258931C03CF51033D15EB /* SalatWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SalatWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		701DA62165312A0B4A56940D /* StreakMath.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = StreakMath.swift; path = salattracker/Shared/StreakMath.swift; sourceTree = "<group>"; };
+		7A4040112CB4482DC7FADB36 /* ElMessiri-Regular.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "ElMessiri-Regular.ttf"; path = "salattracker/ElMessiri-Regular.ttf"; sourceTree = "<group>"; };
+		7A5C7846EB748C087E479A86 /* LockScreenWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockScreenWidgets.swift; sourceTree = "<group>"; };
+		7D53F7C11263226D80904C25 /* SharedStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedStore.swift; path = salattracker/Shared/SharedStore.swift; sourceTree = "<group>"; };
+		82B9BECFE743EE49264DE8C9 /* LeaderboardCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LeaderboardCore.swift; path = salattracker/Shared/LeaderboardCore.swift; sourceTree = "<group>"; };
 		83558821D5EC266602170C78 /* LeaderboardTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LeaderboardTests.swift; sourceTree = "<group>"; };
-		B144EE206165DBA78A91531D /* CurrentPrayerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CurrentPrayerTests.swift; sourceTree = "<group>"; };
-		D952699A4578A6585E3A64BA /* LeaderboardTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LeaderboardTests.swift; sourceTree = "<group>"; };
+		869AEBE1D5A05368F460E25C /* FullDayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FullDayWidget.swift; sourceTree = "<group>"; };
+		8D00EEF88F3EB6838BFEAF68 /* WidgetSchedule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WidgetSchedule.swift; path = salattracker/Shared/WidgetSchedule.swift; sourceTree = "<group>"; };
+		96D583641780882960AD11F3 /* WidgetSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSync.swift; sourceTree = "<group>"; };
+		AAB302065738D16C74EAD21D /* PrayerWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PrayerWindow.swift; path = salattracker/PrayerWindow.swift; sourceTree = "<group>"; };
+		AD1534334591A3545139A5D8 /* SharedKeychain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedKeychain.swift; path = salattracker/Shared/SharedKeychain.swift; sourceTree = "<group>"; };
+		B1DB462437A503106DB50E21 /* WidgetScheduleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetScheduleTests.swift; sourceTree = "<group>"; };
+		C4D26373C2D69CBC917769A1 /* PrayerTimeService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PrayerTimeService.swift; path = salattracker/PrayerTimeService.swift; sourceTree = "<group>"; };
+		CB9023D6E8ECB4F6229AF89E /* ElMessiri-SemiBold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "ElMessiri-SemiBold.ttf"; path = "salattracker/ElMessiri-SemiBold.ttf"; sourceTree = "<group>"; };
+		CEEC50245F82BB1D989FACBF /* SharedAppGroup.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedAppGroup.swift; path = salattracker/Shared/SharedAppGroup.swift; sourceTree = "<group>"; };
+		D0DADC047EE623717E5B1EFD /* City.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = City.swift; path = salattracker/City.swift; sourceTree = "<group>"; };
+		D32388EF23F681487E49DC78 /* ElMessiri-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "ElMessiri-Bold.ttf"; path = "salattracker/ElMessiri-Bold.ttf"; sourceTree = "<group>"; };
+		DA1491E089DF983FDBF961B5 /* SalatWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SalatWidgetsBundle.swift; sourceTree = "<group>"; };
 		E23A677A39258C8F6D372CAA /* CurrentPrayerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CurrentPrayerTests.swift; sourceTree = "<group>"; };
 		E79F07BA2FF87BD1004437BB /* salattracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = salattracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E96AE2733D2A66CF3085F0AD /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		EBE26929B26842D5A25730F7 /* WidgetTheme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetTheme.swift; sourceTree = "<group>"; };
+		F064F718E1C272EAC273C434 /* WidgetLeaderboardTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetLeaderboardTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -70,6 +141,15 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		5A60AAD3A9DF4090967D8B40 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9F9A6729665D53026AAD08AC /* Foundation.framework in Frameworks */,
+				1533C4C35A974A6236974D8E /* Adhan in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		CAA1A6AA481A4F0B9C5DD98D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -97,6 +177,24 @@
 			name = iOS;
 			sourceTree = "<group>";
 		};
+		12CC00AB6FD0BFDA66DF0F9A /* SalatWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				EBE26929B26842D5A25730F7 /* WidgetTheme.swift */,
+				0AC5FA70CC6C501458A510A1 /* WidgetData.swift */,
+				96D583641780882960AD11F3 /* WidgetSync.swift */,
+				5FFA2FA845D412771A17D6E4 /* SalatProvider.swift */,
+				528A7C272AC21BF18F579606 /* SmallWidgets.swift */,
+				581E449B521CDD44C6E5A2AC /* MarkWidget.swift */,
+				5AFA2DCC75478203085017A3 /* LeaderboardWidget.swift */,
+				869AEBE1D5A05368F460E25C /* FullDayWidget.swift */,
+				7A5C7846EB748C087E479A86 /* LockScreenWidgets.swift */,
+				DA1491E089DF983FDBF961B5 /* SalatWidgetsBundle.swift */,
+			);
+			name = SalatWidgets;
+			path = SalatWidgets;
+			sourceTree = "<group>";
+		};
 		9FE7AEB523C518529F6B9AF9 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -105,12 +203,39 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		B2E8A6411A28AA8F81BF7EC3 /* WidgetSharedSources */ = {
+			isa = PBXGroup;
+			children = (
+				0B951A6265A5D45EC5ADD961 /* Prayer.swift */,
+				C4D26373C2D69CBC917769A1 /* PrayerTimeService.swift */,
+				AAB302065738D16C74EAD21D /* PrayerWindow.swift */,
+				D0DADC047EE623717E5B1EFD /* City.swift */,
+				0550EF2700B190E8C20A156A /* Ayah.swift */,
+				672B75ED929E10DD9BD4E215 /* Theme.swift */,
+				CEEC50245F82BB1D989FACBF /* SharedAppGroup.swift */,
+				AD1534334591A3545139A5D8 /* SharedKeychain.swift */,
+				7D53F7C11263226D80904C25 /* SharedStore.swift */,
+				5FF11C56A095D05AE99B9C34 /* WidgetReloader.swift */,
+				82B9BECFE743EE49264DE8C9 /* LeaderboardCore.swift */,
+				701DA62165312A0B4A56940D /* StreakMath.swift */,
+				8D00EEF88F3EB6838BFEAF68 /* WidgetSchedule.swift */,
+				12FCF789877A9F94E4D17BDF /* WidgetLeaderboard.swift */,
+				7A4040112CB4482DC7FADB36 /* ElMessiri-Regular.ttf */,
+				3B3CC7C8FF5E34D5D3CB795C /* ElMessiri-Medium.ttf */,
+				CB9023D6E8ECB4F6229AF89E /* ElMessiri-SemiBold.ttf */,
+				D32388EF23F681487E49DC78 /* ElMessiri-Bold.ttf */,
+			);
+			name = WidgetSharedSources;
+			sourceTree = "<group>";
+		};
 		D2B338B37464DE0A96CD1DBD /* salattrackerTests */ = {
 			isa = PBXGroup;
 			children = (
 				E23A677A39258C8F6D372CAA /* CurrentPrayerTests.swift */,
 				2F16D805E93FE800A8035296 /* NudgeStateTests.swift */,
 				83558821D5EC266602170C78 /* LeaderboardTests.swift */,
+				F064F718E1C272EAC273C434 /* WidgetLeaderboardTests.swift */,
+				B1DB462437A503106DB50E21 /* WidgetScheduleTests.swift */,
 			);
 			name = salattrackerTests;
 			path = salattrackerTests;
@@ -123,6 +248,8 @@
 				E79F07BB2FF87BD1004437BB /* Products */,
 				9FE7AEB523C518529F6B9AF9 /* Frameworks */,
 				D2B338B37464DE0A96CD1DBD /* salattrackerTests */,
+				B2E8A6411A28AA8F81BF7EC3 /* WidgetSharedSources */,
+				12CC00AB6FD0BFDA66DF0F9A /* SalatWidgets */,
 			);
 			sourceTree = "<group>";
 		};
@@ -131,6 +258,7 @@
 			children = (
 				E79F07BA2FF87BD1004437BB /* salattracker.app */,
 				12717F6F38D2BEC3997CCB15 /* salattrackerTests.xctest */,
+				6E8258931C03CF51033D15EB /* SalatWidgetsExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -138,6 +266,26 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		6772559BC5991A82E3CF147A /* SalatWidgetsExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C23C6FBB894898237000BEE /* Build configuration list for PBXNativeTarget "SalatWidgetsExtension" */;
+			buildPhases = (
+				FD590AA8942FAD86E56C2C43 /* Sources */,
+				5A60AAD3A9DF4090967D8B40 /* Frameworks */,
+				52DCAEEC62ECE0A55691080D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SalatWidgetsExtension;
+			packageProductDependencies = (
+				E325EE7654BADA0BDE810B4A /* Adhan */,
+			);
+			productName = SalatWidgetsExtension;
+			productReference = 6E8258931C03CF51033D15EB /* SalatWidgetsExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		C3FFF4B49DC3F4D4E321D4F7 /* salattrackerTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 9D54BE1DC63DC6EA6FC48A97 /* Build configuration list for PBXNativeTarget "salattrackerTests" */;
@@ -163,10 +311,12 @@
 				E79F07B62FF87BD1004437BB /* Sources */,
 				E79F07B72FF87BD1004437BB /* Frameworks */,
 				E79F07B82FF87BD1004437BB /* Resources */,
+				3DD5C94872A9098AEDC91A7B /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				3FD4A02CFF56663712092942 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				E79F07BC2FF87BD1004437BB /* salattracker */,
@@ -213,11 +363,23 @@
 			targets = (
 				E79F07B92FF87BD1004437BB /* salattracker */,
 				C3FFF4B49DC3F4D4E321D4F7 /* salattrackerTests */,
+				6772559BC5991A82E3CF147A /* SalatWidgetsExtension */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		52DCAEEC62ECE0A55691080D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3F21AA1E1640EAC4FFA78209 /* ElMessiri-Regular.ttf in Resources */,
+				9289D2F68E082AF079A56C48 /* ElMessiri-Medium.ttf in Resources */,
+				E06235F88080B5D680CF691F /* ElMessiri-SemiBold.ttf in Resources */,
+				8B84355CFCE782DCE16DEE28 /* ElMessiri-Bold.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		D0410BB081AB29EF7465516F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -242,6 +404,8 @@
 				81A914666A74B527CDE9A951 /* CurrentPrayerTests.swift in Sources */,
 				D36FBF1DF1C3E02E5BB4C9F1 /* NudgeStateTests.swift in Sources */,
 				A58EC60196CBFDD7F2D1885C /* LeaderboardTests.swift in Sources */,
+				D213611FA68ED189D25CF19E /* WidgetLeaderboardTests.swift in Sources */,
+				D400983361F20251C65EC7BA /* WidgetScheduleTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -249,6 +413,37 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD590AA8942FAD86E56C2C43 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				85ADE7F408CB5EC99F863941 /* Prayer.swift in Sources */,
+				89E076599D99AF6DEE54A61C /* PrayerTimeService.swift in Sources */,
+				850071454933A69E98357A09 /* PrayerWindow.swift in Sources */,
+				A6C0A27A56F0279107C27831 /* City.swift in Sources */,
+				05036121D27320A5BB185E32 /* Ayah.swift in Sources */,
+				F90F6C496845ECFD81DD1C1E /* Theme.swift in Sources */,
+				E50915D48044010FF4EF09BD /* SharedAppGroup.swift in Sources */,
+				04E48451BA16AE21850D32FC /* SharedKeychain.swift in Sources */,
+				D44BA607595B9FB83CC3E73C /* SharedStore.swift in Sources */,
+				E7EC59C59DF198917E0E59D3 /* WidgetReloader.swift in Sources */,
+				9B9FBAFE7D03830FD3786146 /* LeaderboardCore.swift in Sources */,
+				C51EC49958FCF23FA188CAC9 /* StreakMath.swift in Sources */,
+				579FB6C2FA2E34C07E1307AF /* WidgetSchedule.swift in Sources */,
+				4A632228C4F5BBFDCD99E52B /* WidgetLeaderboard.swift in Sources */,
+				E86B95F1A0037C95C42DEFB3 /* WidgetTheme.swift in Sources */,
+				994159FDD3954E41EF2CCC92 /* WidgetData.swift in Sources */,
+				52A7EAD66D4B49CF5D5E3C38 /* WidgetSync.swift in Sources */,
+				70DA0C855E154FDA45D723EF /* SalatProvider.swift in Sources */,
+				3380F97C3E981F4F84FEB1EA /* SmallWidgets.swift in Sources */,
+				F574C8874E796DD567ECEB6F /* MarkWidget.swift in Sources */,
+				DF7FFFFD1CD81E902A075CC1 /* LeaderboardWidget.swift in Sources */,
+				F6008A9EEC5DCC4219F5EBDE /* FullDayWidget.swift in Sources */,
+				78AC6941C6A772BCEC5922F2 /* LockScreenWidgets.swift in Sources */,
+				2DD07190BAE5C474D98B5A05 /* SalatWidgetsBundle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -261,31 +456,42 @@
 			target = E79F07B92FF87BD1004437BB /* salattracker */;
 			targetProxy = 342D038645AEE86F6296BC72 /* PBXContainerItemProxy */;
 		};
+		3FD4A02CFF56663712092942 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = SalatWidgetsExtension;
+			target = 6772559BC5991A82E3CF147A /* SalatWidgetsExtension */;
+			targetProxy = C0D750FEFB44FC0670690983 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		4B4EDFAD7C5BC25D34BF8341 /* Debug */ = {
+		5AF12F83591B2C5CD1B1594D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = SalatWidgets/SalatWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = H832TKAU57;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SalatWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = SmartSalat;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
+					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = timurmirabi.salattrackerTests;
+				MARKETING_VERSION = 1.3;
+				PRODUCT_BUNDLE_IDENTIFIER = timurmirabi.salattracker.SalatWidgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/salattracker.app/salattracker";
 			};
 			name = Debug;
 		};
@@ -315,28 +521,33 @@
 			};
 			name = Release;
 		};
-		AED9FB1C9A1C2F6C1B086184 /* Release */ = {
+		B73A46B7E28C713A064524E0 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
 				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = SalatWidgets/SalatWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = H832TKAU57;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = SalatWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = SmartSalat;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
-					"@loader_path/Frameworks",
+					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = timurmirabi.salattrackerTests;
+				MARKETING_VERSION = 1.3;
+				PRODUCT_BUNDLE_IDENTIFIER = timurmirabi.salattracker.SalatWidgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SKIP_INSTALL = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/salattracker.app/salattracker";
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -562,6 +773,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		5C23C6FBB894898237000BEE /* Build configuration list for PBXNativeTarget "SalatWidgetsExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B73A46B7E28C713A064524E0 /* Release */,
+				5AF12F83591B2C5CD1B1594D /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		9D54BE1DC63DC6EA6FC48A97 /* Build configuration list for PBXNativeTarget "salattrackerTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -603,6 +823,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		E325EE7654BADA0BDE810B4A /* Adhan */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = E79F07E42FF88992004437BB /* XCRemoteSwiftPackageReference "adhan-swift" */;
+			productName = Adhan;
+		};
 		E79F07E52FF88992004437BB /* Adhan */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = E79F07E42FF88992004437BB /* XCRemoteSwiftPackageReference "adhan-swift" */;

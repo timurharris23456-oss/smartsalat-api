@@ -10,6 +10,7 @@ import UIKit
 struct SalatStreaksView: View {
     @ObservedObject var store: PrayerStore
     @EnvironmentObject private var auth: AuthManager
+    @EnvironmentObject private var deepLink: DeepLinkRouter
 
     @State private var friends: [StreakEntry] = []
     @State private var requests: [FriendRequest] = []
@@ -76,6 +77,11 @@ struct SalatStreaksView: View {
         .task { await load() }
         .refreshable { await load() }
         .onReceive(clock) { now = $0 }
+        // Open the add-friend sheet when a widget's deep link asks for it.
+        .onAppear { if deepLink.openAddFriend { showAddFriend = true; deepLink.openAddFriend = false } }
+        .onChange(of: deepLink.openAddFriend) { _, open in
+            if open { showAddFriend = true; deepLink.openAddFriend = false }
+        }
         .sheet(isPresented: $showAddFriend) {
             AddFriendSheet(onChanged: { Task { await load() } })
         }
@@ -144,6 +150,7 @@ struct SalatStreaksView: View {
                 friends = loaded
                 requests = (try? await auth.friendRequests()) ?? []
                 loadState = .loaded
+                publishLeaderboardSnapshot()
                 return
             } catch {
                 if attempt == 3 {
@@ -154,6 +161,42 @@ struct SalatStreaksView: View {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }
+    }
+
+    /// Write a snapshot of you + friends (with small cached photos) to the
+    /// shared store so the SalatStreaks widget can render the leaderboard, then
+    /// refresh the widget timelines.
+    private func publishLeaderboardSnapshot() {
+        let me = youEntry
+        var entries: [LeaderEntry] = [
+            LeaderEntry(id: me.id, name: me.name, streak: me.streak,
+                        completedCount: me.completedToday.count, isYou: true,
+                        avatarFile: SharedStore.cacheAvatar(Self.thumbnailJPEG(auth.avatarData), for: me.id))
+        ]
+        for friend in friends {
+            entries.append(LeaderEntry(
+                id: friend.id, name: friend.name, streak: friend.streak,
+                completedCount: friend.completedToday.count, isYou: false,
+                avatarFile: SharedStore.cacheAvatar(Self.thumbnailJPEG(friend.avatar), for: friend.id)))
+        }
+        SharedStore.saveLeaderboard(entries)
+        WidgetReloader.reload()
+    }
+
+    /// Downscale a profile photo to a small thumbnail so the widget stays well
+    /// under its memory limit. Returns nil for a missing photo (widget falls
+    /// back to initials).
+    private static func thumbnailJPEG(_ data: Data?, maxPixel: CGFloat = 180) -> Data? {
+        guard let data, let image = UIImage(data: data) else { return nil }
+        let longest = max(image.size.width, image.size.height)
+        let scale = longest > maxPixel ? maxPixel / longest : 1
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return resized.jpegData(compressionQuality: 0.8)
     }
 
     private var loadingView: some View {

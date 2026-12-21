@@ -107,6 +107,7 @@ final class PrayerStore: ObservableObject {
     func reloadPreferences() {
         selectedCity = City.loadSelected()
         recomputeTimes()
+        WidgetReloader.reload()
     }
 
     /// Recomputes prayer times when the calendar day rolls over.
@@ -185,24 +186,12 @@ final class PrayerStore: ObservableObject {
     /// Consecutive days with at least one fard prayer completed. Today counts
     /// once its first prayer is marked; an untouched today doesn't break
     /// yesterday's run.
-    var streak: Int {
-        let calendar = Calendar.current
-        var day = calendar.startOfDay(for: Date())
-        if !record(for: day).countsForStreak {
-            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: day) else { return 0 }
-            day = yesterday
-        }
-        var count = 0
-        while record(for: day).countsForStreak {
-            count += 1
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
-            day = previous
-        }
-        return count
-    }
+    var streak: Int { StreakMath.current(records: records) }
 
     private func loadRecords(for username: String) {
-        guard let data = UserDefaults.standard.data(forKey: Keys.records(for: username)),
+        // Records live in the shared App Group suite so the widget can read them
+        // and the "tap to mark" intent can write them back.
+        guard let data = AppGroup.defaults.data(forKey: Keys.records(for: username)),
               let decoded = try? JSONDecoder().decode([String: DayRecord].self, from: data) else {
             records = [:]
             return
@@ -213,7 +202,21 @@ final class PrayerStore: ObservableObject {
     private func saveRecords() {
         guard let session,
               let data = try? JSONEncoder().encode(records) else { return }
-        UserDefaults.standard.set(data, forKey: Keys.records(for: session.username))
+        AppGroup.defaults.set(data, forKey: Keys.records(for: session.username))
+        WidgetReloader.reload()
+    }
+
+    /// Re-read records from the shared store (e.g. the widget's "tap to mark"
+    /// intent changed them while the app was backgrounded) and push up if they
+    /// differ from what's in memory.
+    func adoptSharedRecords() {
+        guard let session else { return }
+        let shared = SharedStore.records(for: session.username)
+        let current = try? JSONEncoder().encode(records)
+        let incoming = try? JSONEncoder().encode(shared)
+        guard current != incoming else { return }
+        records = shared
+        Task { await syncUp() }
     }
 
     /// Save locally and push to the server (for user-initiated changes).
@@ -229,13 +232,14 @@ final class PrayerStore: ObservableObject {
         guard Self.isPlausible(coordinate) else { return }
         self.coordinate = coordinate
         hasPreciseLocation = true
-        UserDefaults.standard.set(coordinate.latitude, forKey: Keys.latitude)
-        UserDefaults.standard.set(coordinate.longitude, forKey: Keys.longitude)
+        AppGroup.defaults.set(coordinate.latitude, forKey: Keys.latitude)
+        AppGroup.defaults.set(coordinate.longitude, forKey: Keys.longitude)
         recomputeTimes()
+        WidgetReloader.reload()
     }
 
     private func loadSavedLocation() {
-        let defaults = UserDefaults.standard
+        let defaults = AppGroup.defaults
         if let lat = defaults.object(forKey: Keys.latitude) as? Double,
            let lng = defaults.object(forKey: Keys.longitude) as? Double {
             let saved = CLLocationCoordinate2D(latitude: lat, longitude: lng)

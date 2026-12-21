@@ -21,5 +21,17 @@
 		<string>ElMessiri-SemiBold.ttf</string>
 		<string>ElMessiri-Bold.ttf</string>
 	</array>
+	<!-- Custom scheme for widget deep links (e.g. smartsalat://addfriend). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>timurmirabi.salattracker.deeplink</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>smartsalat</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

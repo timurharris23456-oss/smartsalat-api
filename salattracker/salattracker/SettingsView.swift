@@ -7,8 +7,10 @@ struct SettingsView: View {
     @EnvironmentObject private var auth: AuthManager
     @EnvironmentObject private var onboarding: OnboardingCoordinator
     @EnvironmentObject private var store: PrayerStore
-    @AppStorage("calcMethod") private var calcMethod = "northAmerica"
-    @AppStorage("asrMadhab") private var asrMadhab = "standard"
+    // Stored in the shared App Group suite so the widget calculates prayer times
+    // with the same method and madhab.
+    @AppStorage("calcMethod", store: AppGroup.defaults) private var calcMethod = "northAmerica"
+    @AppStorage("asrMadhab", store: AppGroup.defaults) private var asrMadhab = "standard"
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
 
     @State private var selectedCity = City.loadSelected()
@@ -279,6 +281,7 @@ struct SettingsView: View {
             // badge/countdown, and cancels + reschedules prayer notifications.
             store.reloadPreferences()
         }
+        .onChange(of: calcMethod) { _, _ in store.reloadPreferences() }
         .onChange(of: avatarItem) { _, item in
             Task {
                 if let item, let raw = try? await item.loadTransferable(type: Data.self),

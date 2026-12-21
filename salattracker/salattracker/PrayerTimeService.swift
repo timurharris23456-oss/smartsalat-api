@@ -20,7 +20,9 @@ struct DailyPrayers {
 final class PrayerTimeService {
 
     func calculationParams() -> CalculationParameters {
-        let methodName = UserDefaults.standard.string(forKey: "calcMethod") ?? "northAmerica"
+        // Read from the shared App Group suite so the widget calculates with the
+        // same method and madhab the user picked in the app.
+        let methodName = AppGroup.defaults.string(forKey: "calcMethod") ?? "northAmerica"
 
         var params: CalculationParameters
         switch methodName {
@@ -39,7 +41,7 @@ final class PrayerTimeService {
         // Asr time. Hanafi uses a later Asr (shadow = 2× object length); the
         // standard method (shadow = 1×) covers Shafi'i, Maliki and Hanbali and
         // is the default. Read from the same UserDefaults store as calcMethod.
-        let asrMadhab = UserDefaults.standard.string(forKey: "asrMadhab") ?? "standard"
+        let asrMadhab = AppGroup.defaults.string(forKey: "asrMadhab") ?? "standard"
         params.madhab = (asrMadhab == "hanafi") ? .hanafi : .shafi
         return params
     }

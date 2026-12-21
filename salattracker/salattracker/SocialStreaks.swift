@@ -83,20 +83,11 @@ enum Leaderboard {
             .map { RankedEntry(entry: $0.element, rank: $0.offset + 1) }
     }
 
-    /// Ranking order: streak desc, then prayers-today desc, then name A–Z (with
-    /// id as a final stable tie-break).
+    /// Ranking order lives in `LeaderboardCore` so the app and the widget rank
+    /// identically: streak desc, then prayers-today desc, then name A–Z, then id.
     private static func isAbove(_ a: StreakEntry, _ b: StreakEntry) -> Bool {
-        if a.streak != b.streak { return a.streak > b.streak }
-        if a.completedCount != b.completedCount { return a.completedCount > b.completedCount }
-        return nameAscending(a, b)
-    }
-
-    private static func nameAscending(_ a: StreakEntry, _ b: StreakEntry) -> Bool {
-        switch a.name.localizedCaseInsensitiveCompare(b.name) {
-        case .orderedAscending: return true
-        case .orderedDescending: return false
-        case .orderedSame: return a.id < b.id
-        }
+        LeaderboardCore.isAbove(streakA: a.streak, countA: a.completedCount, nameA: a.name, idA: a.id,
+                                streakB: b.streak, countB: b.completedCount, nameB: b.name, idB: b.id)
     }
 }
 
