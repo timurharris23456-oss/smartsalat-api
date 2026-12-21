@@ -58,17 +58,13 @@ final class OnboardingCoordinator: ObservableObject {
 
     /// The guided tour, in order. Each step covers one of the app's screens.
     let steps: [TourStep] = [
-        TourStep(spotlight: .ayah, tab: .tracker,
-                 title: "Your Personal Ayah",
-                 message: "A fresh verse appears here every day, with a live countdown to when it changes at midnight.",
-                 scrollTo: .top),
         TourStep(spotlight: .streak, tab: .tracker,
                  title: "Your Streak Flame",
                  message: "Your flame grows for every day you pray. Complete at least one prayer a day to keep it burning.",
-                 scrollTo: .top, isCircle: true),
+                 scrollTo: .top, isCircle: false),
         TourStep(spotlight: .prayer, tab: .tracker,
                  title: "Mark Your Prayers",
-                 message: "Tap a prayer to mark it done. Fard is the obligatory prayer; Sunnah is the optional extra — you can track both.",
+                 message: "Tap a prayer — in the list or the bubbles up top — to mark it done. The next prayer glows orange.",
                  scrollTo: .prayers),
         TourStep(spotlight: .qibla, tab: .qibla,
                  title: "Find the Qibla",

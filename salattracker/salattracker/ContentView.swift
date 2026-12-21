@@ -21,7 +21,6 @@ struct ContentView: View {
     @EnvironmentObject private var deepLink: DeepLinkRouter
     @StateObject private var locationManager = LocationManager()
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openURL) private var openURL
     @State private var now = Date()
     @State private var showSettings = false
     @State private var showHistory = false
@@ -31,8 +30,19 @@ struct ContentView: View {
     @State private var shareItem: ShareableImage?
     @State private var milestonePrompt: Int?
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+
+    /// The sky + hero to show at the top of the tracker, derived purely from the
+    /// clock, today's times and which fard prayers are marked.
+    private var sky: SkyState {
+        SkyModel.state(now: now,
+                       times: store.todayTimes,
+                       sunrise: store.sunrise,
+                       tomorrowFajr: store.tomorrowFajr,
+                       marked: store.record(for: now).fard)
+    }
 
     var body: some View {
         rootStack
@@ -328,28 +338,50 @@ struct ContentView: View {
     private var trackerScreen: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 24) {
-                    header.id("top")
-                    AyahOfTheDayView(
-                        ayah: AyahLibrary.ayah(on: now),
-                        userName: auth.displayName,
-                        now: now
-                    )
-                    .tourAnchor(.ayah)
-                    streakHero
-                    prayerList.id("prayers")
-                    locationFootnote
-                        .padding(.top, 4)
+                VStack(spacing: 0) {
+                    skyHeaderBlock.id("top")
+                    listSection.id("prayers")
+                        .padding(.horizontal, 18)
+                        .padding(.top, 22)
+                    Spacer(minLength: 24)
                 }
-                .animation(.easeInOut(duration: 0.4), value: AyahLibrary.ayah(on: now))
-                .padding(.horizontal)
-                .padding(.bottom, 16)
                 .onAppear { appeared = true }
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .background(SkyTone.page.ignoresSafeArea())
             .onAppear { scrollForTourStep(proxy) }
             .onChange(of: onboarding.tourIndex) { _, _ in scrollForTourStep(proxy) }
             .onChange(of: onboarding.phase) { _, _ in scrollForTourStep(proxy) }
         }
+    }
+
+    /// The sky + hero + bubbles, with the time-of-day sky as a background that
+    /// extends under the status bar and fades into the dark page below.
+    private var skyHeaderBlock: some View {
+        VStack(spacing: 0) {
+            topRow
+            locationDateLine
+                .padding(.top, 8)
+            SkyHeroView(state: sky, timeZone: store.displayTimeZone, isFriday: isFridayNow)
+                .padding(.top, 20)
+            bubbleRow
+                .padding(.top, 22)
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, 30)
+        .background(alignment: .top) {
+            SkyBackground(phase: sky.phase, reduceMotion: reduceMotion)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [.clear, SkyTone.page],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 120)
+                }
+                .ignoresSafeArea(edges: .top)
+        }
+    }
+
+    private var isFridayNow: Bool {
+        IslamicDay.isFriday(now, in: store.displayTimeZone)
     }
 
     /// During the tour, bring the current Salat Tracker spotlight into view.
@@ -371,246 +403,228 @@ struct ContentView: View {
     // MARK: - Bottom bar
 
     private var bottomBar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 6) {
             tabButton(.tracker, label: "Salat Tracker") {
                 Image("SujoodIcon")
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 48, height: 26)
+                    .frame(width: 44, height: 24)
             }
-            tabButton(.qibla, label: "Qibla Finder") {
+            tabButton(.qibla, label: "Qibla") {
                 Image("QiblaIcon")
                     .renderingMode(.template)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 26, height: 26)
+                    .frame(width: 24, height: 24)
             }
             tabButton(.streaks, label: "SalatStreaks") {
                 Image(systemName: "person.2.fill")
-                    .font(.system(size: 20))
-                    .frame(width: 40, height: 26)
+                    .font(.system(size: 19))
+                    .frame(width: 36, height: 24)
             }
         }
-        .padding(.top, 10)
+        .padding(6)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 1))
+        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+        .padding(.horizontal, 26)
         .padding(.bottom, 4)
-        .background {
-            Rectangle()
-                .fill(.regularMaterial)
-                .overlay(alignment: .top) {
-                    Rectangle()
-                        .fill(Theme.subtle.opacity(0.2))
-                        .frame(height: 0.5)
-                }
-                .ignoresSafeArea(edges: .bottom)
-        }
     }
 
     private func tabButton<Icon: View>(_ tab: AppTab, label: String, @ViewBuilder icon: () -> Icon) -> some View {
-        Button {
+        let active = selectedTab == tab
+        return Button {
             withAnimation(Theme.motion) { selectedTab = tab }
         } label: {
             VStack(spacing: 3) {
                 icon()
                 Text(label)
                     .font(Theme.font(.caption2, .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .foregroundStyle(selectedTab == tab ? Theme.primary : Theme.subtle)
+            .foregroundStyle(active ? Theme.primary : Theme.subtle)
             .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(active ? Theme.primary.opacity(0.16) : .clear, in: Capsule())
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? [.isSelected, .isButton] : .isButton)
     }
 
-    // MARK: - Header
+    // MARK: - Sky header (top row, location/date, bubbles)
 
-    private var header: some View {
-        HStack(alignment: .center) {
+    private var topRow: some View {
+        HStack(spacing: 10) {
+            logoMark
             Text("SmartSalat")
-                .font(Theme.titleFont)
-                .foregroundStyle(Theme.text)
+                .font(Theme.font(.title3, .bold))
+                .foregroundStyle(.white)
             Spacer()
-            HStack(spacing: 10) {
-                circleButton("calendar") { showHistory = true }
-                circleButton("gearshape.fill") { showSettings = true }
-                    .tourAnchor(.settings)
-            }
+            streakChip
+                .tourAnchor(.streak)
+            glassIconButton("gearshape.fill", label: "Settings") { showSettings = true }
+                .tourAnchor(.settings)
         }
-        .padding(.top, 8)
+        .padding(.top, 6)
     }
 
-    private func circleButton(_ systemName: String, action: @escaping () -> Void) -> some View {
+    private var logoMark: some View {
+        Image("SujoodIcon")
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 24, height: 16)
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .background(
+                LinearGradient(colors: [Color(hex: 0xF7A21B), Color(hex: 0xE8740F)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private var streakChip: some View {
+        HStack(spacing: 5) {
+            Text("🔥").font(.system(size: 15))
+            Text("\(store.streak)")
+                .font(Theme.monoNumber(.subheadline, .bold))
+                .foregroundStyle(.white)
+                .contentTransition(.numericText())
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(SkyTone.glass, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Streak \(store.streak) days")
+    }
+
+    private func glassIconButton(_ systemName: String, label: String,
+                                 action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.title3)
-                .foregroundStyle(Theme.subtle)
-                .frame(width: 46, height: 46)
-                .background(Theme.surface, in: Circle())
-                .shadow(color: Theme.shadow.opacity(0.16), radius: 8, y: 4)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 34, height: 34)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(SkyTone.glass, lineWidth: 1))
         }
         .buttonStyle(PressableStyle())
+        .accessibilityLabel(label)
     }
 
-    // MARK: - Streak hero
-
-    private var streakHero: some View {
-        let done = store.record(for: now).fard.count
-        let total = Prayer.allCases.count
-        let progress = Double(done) / Double(total)
-        let complete = done == total
-        let ringColor = complete ? Theme.accent : Theme.primary
-        let message: String = done == 0
-            ? "Pray one salah to keep your streak going"
-            : complete
-                ? "Mashallah — all prayers complete today"
-                : "Streak secured · \(done) of \(total) today"
-
-        return VStack(spacing: 16) {
-            ZStack {
-                Circle()
-                    .fill(Theme.glow.opacity(0.4))
-                    .frame(width: 150, height: 150)
-                    .blur(radius: 46)
-
-                Circle()
-                    .stroke(Theme.primary.opacity(0.14), lineWidth: 12)
-                    .frame(width: 150, height: 150)
-
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(ringColor, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: 150, height: 150)
-                    .shadow(color: ringColor.opacity(0.4), radius: 6)
-
-                Text("🔥")
-                    .font(.system(size: 72))
-                Text("\(store.streak)")
-                    .font(Theme.monoNumber(size: 27, .heavy, rounded: true))
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
-                    .contentTransition(.numericText())
-                    .offset(y: 18)
-            }
-            .animation(.spring(response: 0.55, dampingFraction: 0.7), value: progress)
-            .animation(.spring(response: 0.55, dampingFraction: 0.7), value: store.streak)
-            .tourAnchor(.streak)
-
-            VStack(spacing: 4) {
-                Text("\(store.streak) day streak")
-                    .font(Theme.font(.title3, .bold))
-                    .foregroundStyle(Theme.text)
-                    .contentTransition(.numericText())
-                Text(message)
-                    .font(Theme.font(.subheadline))
-                    .foregroundStyle(Theme.subtle)
-                    .contentTransition(.numericText())
-            }
-
-            shareButton
+    private var locationDateLine: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "location.fill").font(.system(size: 10))
+            Text("\(locationName) · \(dateString)")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .font(Theme.font(.footnote, .medium))
+        .foregroundStyle(SkyTone.text.opacity(0.9))
     }
 
-    private var shareButton: some View {
-        Button(action: shareStreak) {
-            Label("Share", systemImage: "square.and.arrow.up")
-                .font(Theme.font(.subheadline, .semibold))
-                .foregroundStyle(Theme.primary)
-                .padding(.horizontal, 18)
-                .frame(height: 38)
-                .background(Theme.primary.opacity(0.12), in: Capsule())
-        }
-        .buttonStyle(PressableStyle())
+    private var locationName: String {
+        if let city = store.selectedCity { return city.name }
+        if locationManager.isDenied { return "Location off" }
+        if !store.hasPreciseLocation { return "Locating…" }
+        return "Your location"
     }
 
-    // MARK: - Prayer list
+    private var dateString: String {
+        let style = Date.FormatStyle(timeZone: store.displayTimeZone)
+            .weekday(.wide).month(.abbreviated).day()
+        return now.formatted(style)
+    }
 
-    private var prayerList: some View {
+    private var bubbleRow: some View {
         let record = store.record(for: now)
-        let next = nextPrayer
-        let friday = IslamicDay.isFriday(now, in: store.displayTimeZone)
-        return VStack(spacing: 16) {
-            ForEach(Array(Prayer.allCases.enumerated()), id: \.element.id) { index, prayer in
-                PrayerCard(
+        let featured = sky.mode == .allDone ? nil : sky.prayer
+        return HStack(spacing: 6) {
+            ForEach(Prayer.allCases) { prayer in
+                let done = record.fard.contains(prayer)
+                let hasArrived = store.todayTimes[prayer].map { $0 <= now } ?? false
+                PrayerBubble(
                     prayer: prayer,
+                    state: done ? .prayed : (featured == prayer ? .featured : .upcoming),
                     time: store.todayTimes[prayer],
-                    isNext: next?.prayer == prayer,
-                    countdown: next.flatMap { $0.prayer == prayer ? countdownText(to: $0.time) : nil },
-                    hasArrived: store.todayTimes[prayer].map { $0 <= now } ?? true,
-                    fardDone: record.fard.contains(prayer),
-                    sunnahDone: record.sunnah.contains(prayer),
-                    onToggleFard: { store.toggleFard(prayer) },
-                    onToggleSunnah: { store.toggleSunnah(prayer) },
                     timeZone: store.displayTimeZone,
-                    isFriday: friday,
-                    witrDone: prayer == .isha ? record.witr : nil,
-                    onToggleWitr: prayer == .isha ? { store.toggleWitr() } : nil
+                    canMark: hasArrived,
+                    isFriday: isFridayNow,
+                    onTap: { store.toggleFard(prayer) }
                 )
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 18)
-                .animation(.spring(response: 0.5, dampingFraction: 0.82).delay(Double(index) * 0.07), value: appeared)
-                .tourAnchor(.prayer, active: index == 0)
             }
         }
     }
 
-    @ViewBuilder
-    private var locationFootnote: some View {
-        Group {
-            if let city = store.selectedCity {
-                Label("Times for \(city.id) · local time", systemImage: "building.2")
-            } else if locationManager.isDenied {
-                VStack(spacing: 6) {
-                    Text("Location access is off — times shown are approximate.")
-                    Button("Open Settings") {
-                        openURL(URL(string: UIApplication.openSettingsURLString)!)
-                    }
-                    .font(Theme.font(.footnote, .semibold))
-                    .foregroundStyle(Theme.primary)
+    // MARK: - List section (Today + prayer rows)
+
+    private var listSection: some View {
+        let record = store.record(for: now)
+        let done = record.fard.count
+        let total = Prayer.allCases.count
+        return VStack(spacing: 14) {
+            HStack(spacing: 10) {
+                Text("Today")
+                    .font(Theme.font(.title3, .bold))
+                    .foregroundStyle(SkyTone.text)
+                progressDots(done: done, total: total)
+                Text("\(done) of \(total)")
+                    .font(Theme.monoNumber(.subheadline, .semibold))
+                    .foregroundStyle(SkyTone.subtle)
+                Spacer()
+                historyButton
+            }
+
+            VStack(spacing: 10) {
+                ForEach(Array(Prayer.allCases.enumerated()), id: \.element.id) { index, prayer in
+                    let featured = sky.mode != .allDone && sky.prayer == prayer
+                    TrackerPrayerRow(
+                        prayer: prayer,
+                        time: store.todayTimes[prayer],
+                        timeZone: store.displayTimeZone,
+                        highlighted: featured,
+                        highlightLabel: sky.mode == .current ? "NOW" : "NEXT",
+                        countdownTo: featured ? sky.countdownTo : nil,
+                        hasArrived: store.todayTimes[prayer].map { $0 <= now } ?? false,
+                        done: record.fard.contains(prayer),
+                        isFriday: isFridayNow,
+                        onToggle: { store.toggleFard(prayer) }
+                    )
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared ? 0 : 14)
+                    .animation(reduceMotion ? nil :
+                        .spring(response: 0.5, dampingFraction: 0.85).delay(Double(index) * 0.06),
+                        value: appeared)
+                    .tourAnchor(.prayer, active: index == 0)
                 }
-            } else if !store.hasPreciseLocation {
-                Label("Finding your location…", systemImage: "location")
-            } else {
-                Label("Times for your location", systemImage: "location.fill")
             }
         }
-        .font(Theme.font(.caption))
-        .foregroundStyle(Theme.subtle)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
     }
 
-    // MARK: - Derived values
-
-    private var hijriDate: String {
-        var calendar = Calendar(identifier: .islamicUmmAlQura)
-        calendar.locale = Locale(identifier: "en_US")
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.dateFormat = "d MMMM yyyy"
-        return formatter.string(from: now) + " AH"
-    }
-
-    private var nextPrayer: (prayer: Prayer, time: Date)? {
-        for prayer in Prayer.allCases {
-            if let time = store.todayTimes[prayer], time > now {
-                return (prayer, time)
+    private func progressDots(done: Int, total: Int) -> some View {
+        HStack(spacing: 4) {
+            ForEach(0..<total, id: \.self) { i in
+                Circle()
+                    .fill(i < done ? SkyTone.green : Color.white.opacity(0.18))
+                    .frame(width: 7, height: 7)
             }
         }
-        if let fajr = store.tomorrowFajr {
-            return (.fajr, fajr)
-        }
-        return nil
     }
 
-    private func countdownText(to date: Date) -> String {
-        let minutes = max(0, Int(date.timeIntervalSince(now) / 60))
-        let h = minutes / 60
-        let m = minutes % 60
-        return h > 0 ? "in \(h)h \(m)m" : "in \(m)m"
+    private var historyButton: some View {
+        Button { showHistory = true } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "calendar").font(.system(size: 12, weight: .semibold))
+                Text("History").font(Theme.font(.subheadline, .semibold))
+            }
+            .foregroundStyle(SkyTone.orange)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(SkyTone.orange.opacity(0.16), in: Capsule())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("Prayer history")
     }
 }
 
