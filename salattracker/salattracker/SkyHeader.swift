@@ -23,6 +23,8 @@ enum SkyTone {
     static let subtle = Color(hex: 0xB9AEA0)
     static let orange = Color(hex: 0xF7A21B)
     static let green = Color(hex: 0x37C85A)
+    static let greenLight = Color(hex: 0x52DB74)
+    static let onGreen = Color(hex: 0x08240F)       // the check on green
     static let rowFill = Color.white.opacity(0.07)
     static let glass = Color.white.opacity(0.16)
     static let hairline = Color.white.opacity(0.10)
@@ -72,44 +74,84 @@ struct SkyHeroView: View {
     let state: SkyState
     let timeZone: TimeZone
     var isFriday: Bool = false
+    var reduceMotion: Bool = false
 
     var body: some View {
         VStack(spacing: 4) {
             Text(label)
                 .font(Theme.font(.caption, .semibold))
                 .tracking(2.5)
+                // Tracking also adds a gap after the last letter; even it out.
+                .padding(.leading, 2.5)
                 .foregroundStyle(.white.opacity(0.85))
+                .contentTransition(.opacity)
 
-            if state.mode == .allDone {
-                Text("All 5 prayed")
-                    .font(Theme.font(size: 52, .bold))
-                    .foregroundStyle(nameGradient)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                    .padding(.vertical, -6)
-            } else if let prayer = state.prayer {
-                // "Jumu'ah" alone on Fridays: the full "Jumu'ah / Dhuhr" would run
-                // under the sun. The Arabic line and the row below give both.
-                Text(prayer.shortDisplayName(friday: isFriday))
-                    .font(Theme.font(size: 68, .bold))
-                    .foregroundStyle(nameGradient)
-                    .minimumScaleFactor(0.45)
-                    .lineLimit(1)
-                    // El Messiri has tall line spacing; pull its neighbours in.
-                    .padding(.top, -14)
-                    .padding(.bottom, -22)
-                Text(prayer.displayArabicName(friday: isFriday))
-                    .font(Theme.font(.title3))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .padding(.top, 4)
+            // The old and new name dissolve into each other. Only the words: the
+            // pills below are glass, and stay put while their contents change.
+            ZStack {
+                Group {
+                    if let prayer = state.prayer, state.mode != .allDone {
+                        title(for: prayer)
+                    } else {
+                        allDoneTitle
+                    }
+                }
+                .id(state.prayer)
+                .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace(.downUp)))
             }
 
             pills
                 .padding(.top, 6)
         }
+        .animation(reduceMotion ? TrackerMotion.fade : TrackerMotion.follow, value: subject)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(a11yLabel)
+    }
+
+    /// What the hero is about; it animates when any part changes.
+    private var subject: Subject {
+        Subject(mode: state.mode, prayer: state.prayer, time: state.prayerTime)
+    }
+
+    private struct Subject: Equatable {
+        let mode: SkyHeroMode
+        let prayer: Prayer?
+        let time: Date?
+    }
+
+    private var allDoneTitle: some View {
+        // As tall as a prayer's name and Arabic line, so completing the day
+        // doesn't move anything else on the page.
+        title(for: .isha).hidden()
+            .frame(maxWidth: .infinity)
+            .overlay {
+                Text("All 5 prayed")
+                    .font(Theme.font(size: 54, .bold))
+                    .foregroundStyle(nameGradient)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .capCentered(54)
+            }
+    }
+
+    private func title(for prayer: Prayer) -> some View {
+        VStack(spacing: 4) {
+            // "Jumu'ah" alone on Fridays: the full "Jumu'ah / Dhuhr" would run
+            // under the sun. The Arabic line and the row below give both.
+            Text(prayer.shortDisplayName(friday: isFriday))
+                .font(Theme.font(size: 68, .bold))
+                .foregroundStyle(nameGradient)
+                .minimumScaleFactor(0.45)
+                .lineLimit(1)
+                // El Messiri has tall line spacing; pull its neighbours in.
+                .padding(.top, -14)
+                .padding(.bottom, -22)
+            Text(prayer.displayArabicName(friday: isFriday))
+                .font(Theme.font(.title3))
+                .foregroundStyle(.white.opacity(0.88))
+                .padding(.top, 4)
+        }
     }
 
     private var label: String {
@@ -131,12 +173,14 @@ struct SkyHeroView: View {
                     Text("Fajr tomorrow")
                 }
             }
+            .transition(.opacity)
         } else {
             // Side by side, or stacked when large text makes them too wide.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { timePill; countdownPill }
                 VStack(spacing: 8) { timePill; countdownPill }
             }
+            .transition(.opacity)
         }
     }
 
@@ -144,6 +188,7 @@ struct SkyHeroView: View {
         glassPill {
             Image(systemName: "clock")
             Text(timeString(state.prayerTime))
+                .contentTransition(reduceMotion ? .opacity : .numericText())
         }
     }
 
@@ -153,7 +198,10 @@ struct SkyHeroView: View {
             HStack(spacing: 4) {
                 Text(state.mode == .current ? "ends in" : "in")
                     .foregroundStyle(.white.opacity(0.85))
+                    .contentTransition(.opacity)
                 LiveCountdown(to: state.countdownTo)
+                    .id(state.countdownTo)
+                    .transition(.opacity)
             }
         }
     }
@@ -176,9 +224,9 @@ struct SkyHeroView: View {
     }
 
     private func timeString(_ date: Date?) -> String {
-        guard let date else { return "--:--" }
-        return date.formatted(
-            Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))
+        // A full space before AM/PM; the system's narrow one looks cramped here.
+        let parts = trackerTime(date, in: timeZone)
+        return parts.period.isEmpty ? parts.clock : "\(parts.clock)\u{A0}\(parts.period)"
     }
 
     private var a11yLabel: String {
@@ -208,22 +256,30 @@ struct PrayerBubble: View {
     let timeZone: TimeZone
     let canMark: Bool
     var isFriday: Bool = false
+    var reduceMotion: Bool = false
     let onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
             VStack(spacing: 5) {
-                ZStack {
-                    circle
-                    symbol
-                }
-                .frame(width: 44, height: 44)
+                disc
 
-                Text(prayer.shortDisplayName(friday: isFriday))
+                // Laid out over a full-size line, so a long name that has to shrink
+                // doesn't pull its bubble out of the row.
+                Text(verbatim: "A")
                     .font(Theme.font(.caption2, .semibold))
-                    .foregroundStyle(state == .featured ? .white : .white.opacity(0.88))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .hidden()
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        Text(prayer.shortDisplayName(friday: isFriday))
+                            .font(Theme.font(.caption2, .semibold))
+                            .foregroundStyle(state == .featured ? .white : .white.opacity(0.88))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    // Name and time read as one label, not two lines.
+                    .padding(.top, -1)
+                    .padding(.bottom, -7)
                 Text(trackerTime(time, in: timeZone).clock)
                     .font(Theme.monoNumber(size: 11, .semibold))
                     .foregroundStyle(.white.opacity(0.85))
@@ -239,37 +295,29 @@ struct PrayerBubble: View {
         .accessibilityHint(canMark ? "Double tap to \(state == .prayed ? "unmark" : "mark")" : "")
     }
 
-    @ViewBuilder
-    private var circle: some View {
-        switch state {
-        case .prayed:
-            Circle().fill(SkyTone.green)
-                .shadow(color: SkyTone.green.opacity(0.5), radius: 6)
-        case .featured:
-            Circle().fill(.white)
-                .shadow(color: .white.opacity(0.6), radius: 10)
-        case .upcoming:
-            Circle().fill(SkyTone.glass)
+    /// Every look is always there and only its opacity changes, so a bubble can
+    /// turn from one into another in step with its row.
+    private var disc: some View {
+        ZStack {
+            Circle()
+                .fill(SkyTone.glass)
                 .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1))
-        }
-    }
-
-    @ViewBuilder
-    private var symbol: some View {
-        switch state {
-        case .prayed:
-            Image(systemName: "checkmark")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(.white)
-        case .featured:
+                .opacity(state == .upcoming ? 1 : 0)
+            Circle()
+                .fill(.white)
+                .shadow(color: .white.opacity(0.6), radius: 10)
+                .opacity(state == .featured ? 1 : 0)
             Image(systemName: trackerSymbol(for: prayer))
                 .font(.system(size: 20))
-                .foregroundStyle(SkyTone.orange)
-        case .upcoming:
-            Image(systemName: trackerSymbol(for: prayer))
-                .font(.system(size: 18))
-                .foregroundStyle(.white.opacity(0.8))
+                .foregroundStyle(state == .featured ? SkyTone.orange : .white.opacity(0.8))
+                .scaleEffect(state == .featured ? 1 : 0.9)
+                .opacity(state == .prayed ? 0 : 1)
+            PrayerCheck(isOn: state == .prayed, size: 44, reduceMotion: reduceMotion)
         }
+        .frame(width: 44, height: 44)
+        // Marked: at once. Becoming the next one: a beat after the mark.
+        .animation(reduceMotion || state != .featured ? TrackerMotion.fade : TrackerMotion.follow,
+                   value: state)
     }
 
     private var a11yState: String {
@@ -301,6 +349,7 @@ struct TrackerPrayerRow: View {
     var rowHeight: CGFloat = 46
     /// How much larger than default the user's text size is (1 = default).
     var typeScale: CGFloat = 1
+    var reduceMotion: Bool = false
     let onToggle: () -> Void
 
     /// 1.0 at the minimum height, growing a little (capped) as the row grows.
@@ -308,6 +357,14 @@ struct TrackerPrayerRow: View {
     private var textScale: CGFloat { scale * typeScale }
 
     var body: some View {
+        Button(action: onToggle) { row }
+            .buttonStyle(RowPressStyle())
+            .disabled(!hasArrived)
+            .accessibilityLabel(a11yLabel)
+            .accessibilityHint(hasArrived ? "Double tap to \(done ? "unmark" : "mark")" : "Not yet time")
+    }
+
+    private var row: some View {
         HStack(spacing: 12) {
             iconTile
             VStack(alignment: .leading, spacing: 1) {
@@ -316,7 +373,7 @@ struct TrackerPrayerRow: View {
                 Group {
                     if typeScale < 1.3 {
                         ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 7) { nameLabel; arabicLabel }
+                            HStack(alignment: .firstTextBaseline, spacing: 7) { nameLabel; arabicLabel }
                             nameLabel
                         }
                     } else {
@@ -334,8 +391,12 @@ struct TrackerPrayerRow: View {
                     .foregroundStyle(SkyTone.orange)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .transition(.opacity)
                 }
             }
+            // The tall name line makes the pair sit low; centre what's visible.
+            .offset(y: highlighted ? -2 * textScale : 0)
+            .animation(reduceMotion ? TrackerMotion.fade : TrackerMotion.follow, value: highlighted)
             // Fills the row itself: a Spacer here would claim half the free width.
             .frame(maxWidth: .infinity, alignment: .leading)
             timeLabel
@@ -343,33 +404,45 @@ struct TrackerPrayerRow: View {
         }
         .padding(.horizontal, 14)
         .frame(height: rowHeight)
-        .background(SkyTone.rowFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(highlighted ? SkyTone.orange.opacity(0.9) : .clear, lineWidth: 1.5)
-        )
-        .shadow(color: highlighted ? SkyTone.orange.opacity(0.35) : .clear, radius: 10)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(a11yLabel)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint(hasArrived ? "Double tap to \(done ? "unmark" : "mark")" : "Not yet time")
+        .background(SkyTone.rowFill, in: Self.shape)
         .contentShape(Rectangle())
-        .onTapGesture { if hasArrived { onToggle() } }
+    }
+
+    static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+
+    /// The orange frame around the featured row. The list owns the only one, so it
+    /// can glide from a marked prayer to the next.
+    static var highlight: some View {
+        shape
+            .strokeBorder(SkyTone.orange.opacity(0.9), lineWidth: 1.5)
+            .shadow(color: SkyTone.orange.opacity(0.45), radius: 8)
+    }
+
+    /// Rows are wide, so they answer a touch with light and barely shrink.
+    private struct RowPressStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .overlay(TrackerPrayerRow.shape.fill(.white.opacity(configuration.isPressed ? 0.06 : 0)))
+                .scaleEffect(configuration.isPressed ? 0.985 : 1)
+                .animation(Theme.quickMotion, value: configuration.isPressed)
+        }
     }
 
     private var nameLabel: some View {
         Text(prayer.displayName(friday: isFriday))
-            .font(Theme.font(size: 17 * textScale, .semibold))
+            .font(Theme.exactFont(size: 17 * textScale, .semibold))
             .foregroundStyle(.white)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
+            .capCentered(17 * textScale)
     }
 
     private var arabicLabel: some View {
         Text(prayer.displayArabicName(friday: isFriday))
-            .font(Theme.font(size: 15 * textScale))
+            .font(Theme.exactFont(size: 15 * textScale))
             .foregroundStyle(.white.opacity(0.7))
             .lineLimit(1)
+            .capCentered(17 * textScale)
     }
 
     private var iconTile: some View {
@@ -397,21 +470,18 @@ struct TrackerPrayerRow: View {
         .fixedSize()
     }
 
-    @ViewBuilder
     private var check: some View {
-        if done {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 26 * scale))
-                .foregroundStyle(SkyTone.green)
-        } else if highlighted {
-            Image(systemName: "circle")
-                .font(.system(size: 26 * scale))
-                .foregroundStyle(SkyTone.orange)
-        } else {
-            Image(systemName: "circle")
-                .font(.system(size: 26 * scale))
-                .foregroundStyle(.white.opacity(hasArrived ? 0.35 : 0.18))
+        let size = 28 * scale
+        return ZStack {
+            Circle()
+                .strokeBorder(highlighted ? SkyTone.orange : .white.opacity(hasArrived ? 0.35 : 0.18),
+                              lineWidth: 2 * scale)
+                .opacity(done ? 0 : 1)
+                .animation(reduceMotion ? TrackerMotion.fade : TrackerMotion.follow, value: highlighted)
+                .animation(TrackerMotion.fade, value: done)
+            PrayerCheck(isOn: done, size: size, reduceMotion: reduceMotion)
         }
+        .frame(width: size, height: size)
     }
 
     private var a11yLabel: String {

@@ -52,6 +52,13 @@ final class PrayerStore: ObservableObject {
         return formatter
     }()
 
+    /// The saved place is loaded straight away: the first frame already shows
+    /// today's times, and they must be the right ones.
+    init() {
+        loadSavedLocation()
+        selectedCity = City.loadSelected()
+    }
+
     func start() {
         loadSavedLocation()
         reloadPreferences()

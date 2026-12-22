@@ -21,6 +21,12 @@
 		<string>ElMessiri-SemiBold.ttf</string>
 		<string>ElMessiri-Bold.ttf</string>
 	</array>
+	<!-- Opens on the tracker's own dark page colour, so there's no white flash. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<!-- Custom scheme for widget deep links (e.g. smartsalat://addfriend). -->
 	<key>CFBundleURLTypes</key>
 	<array>

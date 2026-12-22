@@ -24,8 +24,8 @@ struct ContentView: View {
     @State private var now = Date()
     @State private var showSettings = false
     @State private var showHistory = false
-    @State private var appeared = false
     @State private var showCelebration = false
+    @State private var celebrationTask: Task<Void, Never>?
     @State private var selectedTab: AppTab = .tracker
     @State private var shareItem: ShareableImage?
     @State private var milestonePrompt: Int?
@@ -51,11 +51,24 @@ struct ContentView: View {
             .onChange(of: deepLink.openAddFriend) { _, open in
                 if open { withAnimation(Theme.motion) { selectedTab = .streaks } }
             }
+            // Coming back: be right before the page is seen, without playing the
+            // hours in between as an animation.
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIApplication.willEnterForegroundNotification)) { _ in
+                    var instantly = Transaction()
+                    instantly.disablesAnimations = true
+                    withTransaction(instantly) { refreshNow() }
+                }
     }
 
     private var rootStack: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            // The tracker brings its own dark page; nothing light behind it to flash.
+            if selectedTab == .tracker {
+                SkyTone.page.ignoresSafeArea()
+            } else {
+                Theme.background.ignoresSafeArea()
+            }
 
             Group {
                 switch selectedTab {
@@ -142,16 +155,14 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 // Don't show the time (or day) from when the app was last open.
-                now = Date()
-                store.tick(now: now)
+                refreshNow()
                 if store.selectedCity == nil { locationManager.requestLocation() }
                 Task { await announcements.refresh() }
             }
         }
         .onChange(of: store.record(for: now).countsForStreak) { wasCounting, isCounting in
-            if isCounting && !wasCounting {
-                withAnimation(.easeOut(duration: 0.3)) { showCelebration = true }
-            }
+            celebrationTask?.cancel()
+            if isCounting && !wasCounting { celebrateFirstPrayer() }
         }
         .sensoryFeedback(.success, trigger: store.record(for: now).isComplete) { _, isComplete in
             isComplete
@@ -338,6 +349,16 @@ struct ContentView: View {
         selectedTab == .tracker && (!onboarding.isActive || onboarding.phase == .tour)
     }
 
+    /// Once the check has drawn and the streak has ticked up, so it doesn't cover
+    /// them. Taking the mark back in that moment calls it off.
+    private func celebrateFirstPrayer() {
+        celebrationTask = Task {
+            try? await Task.sleep(for: .seconds(1.1))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { showCelebration = true }
+        }
+    }
+
     private func dismissCelebration() {
         guard showCelebration else { return }
         withAnimation(.easeInOut(duration: 0.35)) { showCelebration = false }
@@ -349,20 +370,25 @@ struct ContentView: View {
         SkyTrackerBody(
             data: trackerData,
             reduceMotion: reduceMotion,
-            appeared: appeared,
+            isUncovered: !showSettings && !showHistory && !showCelebration
+                && (!onboarding.isActive || onboarding.phase == .tour),
             scrollTarget: tourScrollTarget,
             // Mark the day on screen, even if midnight passed a moment ago.
             onToggleFard: { store.toggleFard($0, on: now) },
             onSettings: { showSettings = true },
             onHistory: { showHistory = true }
         )
-        .onAppear { appeared = true }
         // Move on the moment the countdown runs out, not at the next clock tick.
         .task(id: sky.countdownTo) {
             guard let wait = sky.countdownTo?.timeIntervalSinceNow, wait > 0 else { return }
             try? await Task.sleep(for: .seconds(wait))
             if !Task.isCancelled { now = Date() }
         }
+    }
+
+    private func refreshNow() {
+        now = Date()
+        store.tick(now: now)
     }
 
     private var trackerData: TrackerData {

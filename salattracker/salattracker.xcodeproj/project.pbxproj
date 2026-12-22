@@ -28,6 +28,7 @@
 		8B84355CFCE782DCE16DEE28 /* ElMessiri-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D32388EF23F681487E49DC78 /* ElMessiri-Bold.ttf */; };
 		9289D2F68E082AF079A56C48 /* ElMessiri-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3B3CC7C8FF5E34D5D3CB795C /* ElMessiri-Medium.ttf */; };
 		994159FDD3954E41EF2CCC92 /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AC5FA70CC6C501458A510A1 /* WidgetData.swift */; };
+		99622E8094477C0B8F81BAFF /* TrackerMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07CB694D6750CB39B3D407C6 /* TrackerMotionTests.swift */; };
 		9B9FBAFE7D03830FD3786146 /* LeaderboardCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B9BECFE743EE49264DE8C9 /* LeaderboardCore.swift */; };
 		9F9A6729665D53026AAD08AC /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
 		A58EC60196CBFDD7F2D1885C /* LeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83558821D5EC266602170C78 /* LeaderboardTests.swift */; };
@@ -83,6 +84,7 @@
 
 /* Begin PBXFileReference section */
 		0550EF2700B190E8C20A156A /* Ayah.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Ayah.swift; path = salattracker/Ayah.swift; sourceTree = "<group>"; };
+		07CB694D6750CB39B3D407C6 /* TrackerMotionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrackerMotionTests.swift; sourceTree = "<group>"; };
 		0AC5FA70CC6C501458A510A1 /* WidgetData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetData.swift; sourceTree = "<group>"; };
 		0B951A6265A5D45EC5ADD961 /* Prayer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Prayer.swift; path = salattracker/Prayer.swift; sourceTree = "<group>"; };
 		12717F6F38D2BEC3997CCB15 /* salattrackerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = salattrackerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -244,6 +246,7 @@
 				4599403C35156F524133520D /* SkyStateTests.swift */,
 				7B8BE39D86AF62AC647FB5C2 /* SharedMigrationTests.swift */,
 				854EB5FAE1CBA079131B9661 /* RecordSyncTests.swift */,
+				07CB694D6750CB39B3D407C6 /* TrackerMotionTests.swift */,
 			);
 			path = salattrackerTests;
 			sourceTree = "<group>";
@@ -416,6 +419,7 @@
 				F71798756229690C55841015 /* SkyStateTests.swift in Sources */,
 				564928F5BE3984FF33FE9A30 /* SharedMigrationTests.swift in Sources */,
 				4531954CC4EA91CABE07AA61 /* RecordSyncTests.swift in Sources */,
+				99622E8094477C0B8F81BAFF /* TrackerMotionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -697,7 +701,7 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used to calculate accurate prayer times for your area.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = NO;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -734,7 +738,7 @@
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used to calculate accurate prayer times for your area.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = NO;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

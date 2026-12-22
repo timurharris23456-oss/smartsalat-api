@@ -2,54 +2,79 @@
 //  SkyBackground.swift
 //  salattracker
 //
-//  The time-of-day sky painted behind the Salat Tracker hero. Each SkyPhase has
-//  its own gradient plus light celestial decoration (stars, sun, moon, clouds).
-//  Phases crossfade; nothing animates continuously, so it stays easy on the GPU
-//  and respects Reduce Motion (the crossfade is dropped, the look is unchanged).
-//  Everything is clipped to the sky's own bounds so no sun or cloud spills into
-//  the list below.
+//  The time-of-day sky painted behind the Salat Tracker hero. It is one scene
+//  that turns from phase to phase: the colours blend, the sun glides lower
+//  through the afternoon and the moon rises at night. Everything is drawn with
+//  gradients and simple shapes (no live blurs), scrolling only moves finished
+//  pieces around, and the few things that move on their own live in LivingSky.
+//
+//  It is pinned to the top edge and stretches when the page is pulled down. The
+//  sun, moon, stars and clouds move a little slower than the text (parallax).
 //
 
 import SwiftUI
 
 struct SkyBackground: View {
     let phase: SkyPhase
+    /// The scroll view's coordinate space, for the stretch and the parallax.
+    let scrollSpace: String
     var reduceMotion: Bool = false
-
-    var body: some View {
-        // Only the current sky is in the tree (two during a crossfade), so
-        // scrolling and stretching never lay out the other phases.
-        ZStack {
-            SkyLayer(phase: phase)
-                .id(phase)
-                .transition(.opacity)
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: phase)
-        .clipped()
-        .accessibilityHidden(true)
-    }
-}
-
-/// One phase's gradient + decoration, drawn proportionally to its space.
-private struct SkyLayer: View {
-    let phase: SkyPhase
+    /// Whether clouds and stars may move right now.
+    var isLive: Bool = true
+    /// Goes up each time the day is completed here; sends a glow across the sky.
+    var celebration: Int = 0
 
     var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
+            let size = geo.size
             ZStack {
-                LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
-                decoration(w: w, h: h)
+                gradient
+                horizon(width: size.width)
+                stars.modifier(parallax(0.74))
+                bodies(in: size).modifier(parallax(0.80))
+                clouds.modifier(parallax(0.88))
+                CompletionGlow(trigger: celebration, reduceMotion: reduceMotion)
+                    .position(x: size.width / 2, y: size.height * 0.45)
             }
-            .frame(width: w, height: h)
-            .clipped()
+            .frame(width: size.width, height: size.height)
+            .clipShape(OpenTopRectangle())
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [SkyTone.page.opacity(0), SkyTone.page],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 130)
+            }
         }
+        .animation(turn, value: phase)
+        .accessibilityHidden(true)
     }
 
-    // MARK: Gradients
+    /// How the sky turns: unhurried, and slowest into the "All 5 prayed" night.
+    /// It waits a beat so the check that caused it is seen first.
+    private var turn: Animation {
+        if reduceMotion { return .easeInOut(duration: 0.4) }
+        return phase == .allDone ? .easeInOut(duration: 1.8).delay(0.3)
+                                 : .easeInOut(duration: 1.1).delay(0.15)
+    }
 
-    /// Colours sampled from the mockup, by how far down the sky they sit.
+    private func parallax(_ speed: CGFloat) -> Parallax {
+        Parallax(speed: reduceMotion ? 1 : speed, space: scrollSpace)
+    }
+
+    // MARK: Colours
+
+    private var gradient: some View {
+        let space = scrollSpace
+        return Rectangle()
+            .fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom))
+            // Pulling down stretches the colours up to the top edge.
+            .visualEffect { content, proxy in
+                let pull = max(0, proxy.frame(in: .named(space)).minY)
+                return content.scaleEffect(y: 1 + pull / max(1, proxy.size.height), anchor: .bottom)
+            }
+    }
+
+    /// Colours sampled from the mockup, by how far down the sky they sit. Every
+    /// sky has six, so one blends smoothly into the next.
     private var stops: [Gradient.Stop] {
         let sky: [(CGFloat, UInt)] = switch phase {
         case .fajr:
@@ -63,163 +88,253 @@ private struct SkyLayer: View {
              (0.55, 0x977F7C), (0.70, 0xB07C62), (1, 0xC98F55)]
         case .maghrib:
             [(0, 0x2B1E54), (0.25, 0x6B2E6E), (0.50, 0xB5456B),
-             (0.75, 0xE86B3F), (1, 0xF4993D)]
-        case .isha, .allDone:
-            [(0, 0x0A0F26), (0.50, 0x111A3E), (1, 0x1B2450)]
+             (0.62, 0xCE5855), (0.75, 0xE86B3F), (1, 0xF4993D)]
+        case .isha:
+            [(0, 0x0A0F26), (0.25, 0x0E1532), (0.50, 0x111A3E),
+             (0.65, 0x141D44), (0.80, 0x17204A), (1, 0x1B2450)]
+        case .allDone:
+            // Deeper at the top, with a hint of warmth at the horizon.
+            [(0, 0x060A1C), (0.25, 0x0A0F2A), (0.50, 0x0F1538),
+             (0.66, 0x1A1A45), (0.82, 0x3A2B4C), (1, 0x6A4348)]
         }
         return sky.map { Gradient.Stop(color: Color(hex: $0.1), location: $0.0) }
     }
 
-    // MARK: Decoration
+    /// Sunset's soft light along the horizon.
+    private func horizon(width: CGFloat) -> some View {
+        RadialGradient(colors: [Color(hex: 0xFFD08A).opacity(0.9),
+                                Color(hex: 0xF4993D).opacity(0.35), .clear],
+                       center: .init(x: 0.5, y: 1.02), startRadius: 0, endRadius: width * 0.72)
+            .opacity(phase == .maghrib ? 1 : 0)
+    }
 
-    @ViewBuilder
-    private func decoration(w: CGFloat, h: CGFloat) -> some View {
-        switch phase {
-        case .fajr:
-            Stars(count: 14, seed: 1, maxY: 0.4, opacity: 0.45, in: w, h)
-        case .dhuhr:
-            // Beside the name, clear of the status bar, the buttons and the text.
-            SunDisc(color: Color(hex: 0xFFF4CE), at: CGPoint(x: w * 0.92, y: h * 0.36),
-                    radius: w * 0.09, glow: w * 0.28)
-            // Clouds flank the Arabic name, never behind any text.
-            Cloud(tint: .white.opacity(0.42), scale: 1.0)
-                .frame(width: w * 0.42, height: h * 0.075)
-                .position(x: w * 0.13, y: h * 0.57)
-            Cloud(tint: .white.opacity(0.28), scale: 0.8)
-                .frame(width: w * 0.32, height: h * 0.06)
-                .position(x: w * 0.90, y: h * 0.58)
-        case .asr:
-            // A clearly lower, warmer sun than Dhuhr's.
-            SunDisc(color: Color(hex: 0xFFE2A6), at: CGPoint(x: w * 0.83, y: h * 0.56),
-                    radius: w * 0.085, glow: w * 0.28)
-            Cloud(tint: Color(hex: 0xFBE6C4).opacity(0.24), scale: 1.0)
-                .frame(width: w * 0.42, height: h * 0.07)
-                .position(x: w * 0.13, y: h * 0.56)
-        case .maghrib:
-            // Sunset: only a soft glow at the horizon, no hard-edged disc.
-            RadialGradient(colors: [Color(hex: 0xFFD08A).opacity(0.9),
-                                    Color(hex: 0xF4993D).opacity(0.35),
-                                    .clear],
-                           center: .init(x: 0.5, y: 1.02),
-                           startRadius: 0, endRadius: w * 0.72)
-            Cloud(tint: Color(hex: 0xE9A77E).opacity(0.42), scale: 1.0)
-                .frame(width: w * 0.44, height: h * 0.065)
-                .position(x: w * 0.13, y: h * 0.57)
-            Cloud(tint: Color(hex: 0xD98A86).opacity(0.38), scale: 0.85)
-                .frame(width: w * 0.40, height: h * 0.055)
-                .position(x: w * 0.88, y: h * 0.55)
-        case .isha, .allDone:
-            Stars(count: 26, seed: 7, maxY: 0.8, opacity: 0.85, in: w, h)
-            CrescentMoon()
-                .frame(width: w * 0.10, height: w * 0.10)
-                // Between the streak chip and the name, or out to the side of the
-                // wider "All 5 prayed".
-                .position(x: w * (phase == .allDone ? 0.92 : 0.82), y: h * 0.34)
+    // MARK: Sun and moon
+
+    private func bodies(in size: CGSize) -> some View {
+        let w = size.width, h = size.height
+        // Out of sight, the sun waits below the horizon and the moon lower down,
+        // so each one rises into place and sinks away.
+        let sun: (x: CGFloat, y: CGFloat, color: UInt, visible: Bool) = switch phase {
+        case .dhuhr: (0.92, 0.36, 0xFFF4CE, true)
+        case .asr: (0.83, 0.56, 0xFFE2A6, true)
+        case .maghrib: (0.74, 0.98, 0xFFC27A, false)
+        case .fajr, .isha, .allDone: (0.92, 0.80, 0xFFE2A6, false)
         }
+        let moon: (x: CGFloat, y: CGFloat, visible: Bool) = switch phase {
+        case .isha: (0.82, 0.34, true)
+        // Out to the side of the wider "All 5 prayed", and above it.
+        case .allDone: (0.92, 0.32, true)
+        default: (0.82, 0.48, false)
+        }
+        return ZStack {
+            Sun(color: Color(hex: sun.color))
+                .frame(width: w * 0.18, height: w * 0.18)
+                .position(x: w * sun.x, y: h * sun.y)
+                .opacity(sun.visible ? 1 : 0)
+            Moon()
+                .frame(width: w * 0.10, height: w * 0.10)
+                .position(x: w * moon.x, y: h * moon.y)
+                .opacity(moon.visible ? 1 : 0)
+        }
+        // With Reduce Motion they fade in place instead of travelling.
+        .id(reduceMotion ? phase : nil)
+        .transition(.opacity)
+    }
+
+    // MARK: Stars and clouds
+
+    private var stars: some View {
+        ZStack {
+            if phase == .fajr {
+                StarField(count: 14, seed: 1, maxY: 0.42, opacity: 0.45)
+                    .transition(.opacity)
+            }
+            if phase == .isha || phase == .allDone {
+                StarField(count: 30, seed: 7, maxY: 0.80, opacity: 0.85)
+                    .transition(.opacity)
+            }
+            // A completed day brings out a few more.
+            if phase == .allDone {
+                StarField(count: 26, seed: 19, maxY: 0.72, opacity: 0.75)
+                    .transition(.opacity)
+            }
+            if let scene = LivingSkyScene.of(phase), !scene.stars.isEmpty { living(scene) }
+        }
+    }
+
+    private var clouds: some View {
+        ZStack {
+            if let scene = LivingSkyScene.of(phase), !scene.clouds.isEmpty { living(scene) }
+        }
+    }
+
+    private func living(_ scene: LivingSkyScene) -> some View {
+        LivingSkyView(scene: scene, moves: !reduceMotion, isRunning: isLive)
+            .id(scene)
+            .transition(.opacity)
+    }
+}
+
+// MARK: - Scrolling
+
+/// Moves its content at a fraction of the page's scrolling speed. Only the
+/// finished drawing is shifted, so nothing is laid out while scrolling.
+private struct Parallax: ViewModifier {
+    /// 1 moves with the text; lower values lag behind it.
+    let speed: CGFloat
+    let space: String
+
+    func body(content: Content) -> some View {
+        let speed = speed, space = space
+        content.visualEffect { content, proxy in
+            let scrolled = proxy.frame(in: .named(space)).minY
+            return content.offset(y: max(-36, min(36, -scrolled * (1 - speed))))
+        }
+    }
+}
+
+/// The sky's bounds, open at the top so a pull-down can reach the screen's edge.
+private struct OpenTopRectangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY - 1000, width: rect.width, height: rect.height + 1000))
     }
 }
 
 // MARK: - Pieces
 
-/// A soft sun disc with a radial glow halo (noon / afternoon).
-private struct SunDisc: View {
-    let color: Color
-    let at: CGPoint
-    let radius: CGFloat
-    let glow: CGFloat
+/// The warm light that spreads from the middle of the sky, once, when the fifth
+/// prayer is marked, and fades as the night settles in.
+private struct CompletionGlow: View {
+    let trigger: Int
+    let reduceMotion: Bool
 
-    var body: some View {
-        ZStack {
-            Circle()
-                .fill(RadialGradient(colors: [color.opacity(0.85), color.opacity(0)],
-                                     center: .center, startRadius: 0, endRadius: glow))
-                .frame(width: glow * 2, height: glow * 2)
-            Circle()
-                .fill(color)
-                .frame(width: radius * 2, height: radius * 2)
-                .blur(radius: 3)
-        }
-        .position(at)
-    }
-}
-
-/// A cloud built from several overlapping, wide-and-thin blurred ellipses.
-private struct Cloud: View {
-    let tint: Color
-    var scale: CGFloat = 1.0
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            ZStack {
-                puff(w * 0.62, h * 0.9, x: w * 0.34, y: h * 0.58)
-                puff(w * 0.5, h * 0.75, x: w * 0.58, y: h * 0.48)
-                puff(w * 0.7, h * 0.55, x: w * 0.5, y: h * 0.7)
-                puff(w * 0.42, h * 0.62, x: w * 0.74, y: h * 0.62)
-            }
-            .blur(radius: 7 * scale)
-        }
+    private struct Light {
+        var scale: CGFloat = 0.25
+        var opacity: Double = 0
     }
 
-    private func puff(_ w: CGFloat, _ h: CGFloat, x: CGFloat, y: CGFloat) -> some View {
-        Ellipse()
-            .fill(tint)
-            .frame(width: w, height: h)
-            .position(x: x, y: y)
-    }
-}
-
-/// A crescent moon: a bright disc with an offset disc *masked out* (not painted
-/// over), so the sky and stars stay visible through the crescent's bite. A soft
-/// glow traces the lit shape.
-private struct CrescentMoon: View {
-    private let moon = Color(hex: 0xF3EEDC)
-
     var body: some View {
-        GeometryReader { geo in
-            let d = min(geo.size.width, geo.size.height)
-            Circle()
-                .fill(moon)
-                .overlay {
-                    // destinationOut erases the overlap, leaving real transparency.
-                    Circle()
-                        .fill(Color.black)
-                        .frame(width: d * 0.84, height: d * 0.84)
-                        .offset(x: d * 0.26, y: -d * 0.12)
-                        .blendMode(.destinationOut)
+        Circle()
+            .fill(RadialGradient(stops: [
+                .init(color: Color(hex: 0xFFA640).opacity(0.50), location: 0),
+                .init(color: Color(hex: 0xF7871B).opacity(0.24), location: 0.36),
+                .init(color: Color(hex: 0xE8600F).opacity(0.07), location: 0.70),
+                .init(color: Color(hex: 0xE8600F).opacity(0), location: 1),
+            ], center: .center, startRadius: 0, endRadius: 210))
+            .frame(width: 420, height: 420)
+            // Adds light to the night, where covering it would look muddy.
+            .blendMode(.plusLighter)
+            .keyframeAnimator(initialValue: Light(), trigger: trigger) { content, light in
+                content
+                    .scaleEffect(reduceMotion ? 1 : light.scale)
+                    .opacity(light.opacity)
+            } keyframes: { _ in
+                KeyframeTrack(\.scale) {
+                    LinearKeyframe(0.25, duration: 0.25)
+                    CubicKeyframe(1.0, duration: 1.0)
+                    CubicKeyframe(1.75, duration: 1.9)
                 }
-                .compositingGroup()
-                .shadow(color: moon.opacity(0.55), radius: d * 0.16)
-                .frame(width: d, height: d)
+                KeyframeTrack(\.opacity) {
+                    LinearKeyframe(0, duration: 0.25)
+                    CubicKeyframe(1, duration: 0.8)
+                    CubicKeyframe(0, duration: 2.1)
+                }
+            }
+            .allowsHitTesting(false)
+    }
+}
+
+/// A soft-edged sun with a wide halo.
+private struct Sun: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let d = geo.size.width
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(stops: [
+                        .init(color: color.opacity(0.80), location: 0),
+                        .init(color: color.opacity(0.34), location: 0.42),
+                        .init(color: color.opacity(0.09), location: 0.74),
+                        .init(color: color.opacity(0), location: 1),
+                    ], center: .center, startRadius: 0, endRadius: d * 1.6))
+                    .frame(width: d * 3.2, height: d * 3.2)
+                Circle()
+                    .fill(RadialGradient(stops: [
+                        .init(color: color, location: 0.86),
+                        .init(color: color.opacity(0), location: 1),
+                    ], center: .center, startRadius: 0, endRadius: d * 0.53))
+                    .frame(width: d * 1.06, height: d * 1.06)
+            }
+            .position(x: d / 2, y: d / 2)
         }
     }
 }
 
-/// A deterministic scatter of small stars in the upper part of the sky.
-private struct Stars: View {
+/// A crescent moon: a disc with a bite cut out (so the sky shows through) and a
+/// faint halo.
+private struct Moon: View {
+    private let color = Color(hex: 0xF3EEDC)
+
+    var body: some View {
+        GeometryReader { geo in
+            let d = geo.size.width
+            ZStack {
+                Circle()
+                    .fill(RadialGradient(colors: [color.opacity(0.30), color.opacity(0.08), color.opacity(0)],
+                                         center: .center, startRadius: 0, endRadius: d * 1.15))
+                    .frame(width: d * 2.3, height: d * 2.3)
+                    .offset(x: -d * 0.12, y: d * 0.06)
+                Crescent().fill(color)
+                    .frame(width: d, height: d)
+            }
+            .position(x: d / 2, y: d / 2)
+        }
+    }
+
+    private struct Crescent: Shape {
+        func path(in rect: CGRect) -> Path {
+            let d = rect.width
+            let bite = CGRect(x: rect.midX + d * 0.26 - d * 0.42, y: rect.midY - d * 0.12 - d * 0.42,
+                              width: d * 0.84, height: d * 0.84)
+            return Path(ellipseIn: rect).subtracting(Path(ellipseIn: bite))
+        }
+    }
+}
+
+/// A fixed scatter of small stars in the upper part of the sky, kept clear of the
+/// text so none of them reads as a stray dot beside a letter.
+private struct StarField: View {
     let count: Int
     let seed: UInt64
     let maxY: CGFloat
     let opacity: Double
-    let w: CGFloat
-    let h: CGFloat
 
-    init(count: Int, seed: UInt64, maxY: CGFloat, opacity: Double, in w: CGFloat, _ h: CGFloat) {
-        self.count = count; self.seed = seed; self.maxY = maxY
-        self.opacity = opacity; self.w = w; self.h = h
-    }
+    /// Where the header's text sits, as fractions of the sky.
+    private static let textAreas = [
+        CGRect(x: 0.00, y: 0.10, width: 0.54, height: 0.12),   // logo and name
+        CGRect(x: 0.20, y: 0.20, width: 0.60, height: 0.14),   // place, date, label
+        CGRect(x: 0.10, y: 0.32, width: 0.80, height: 0.20),   // prayer name
+        CGRect(x: 0.34, y: 0.50, width: 0.32, height: 0.13),   // Arabic name
+    ]
 
     var body: some View {
         Canvas { context, size in
             var rng = SplitMix64(seed: seed)
-            for _ in 0..<count {
-                let x = CGFloat(rng.nextUnit()) * size.width
-                let y = CGFloat(rng.nextUnit()) * size.height * maxY
-                let r = 0.8 + CGFloat(rng.nextUnit()) * 1.4
-                let a = opacity * (0.4 + rng.nextUnit() * 0.6)
-                let rect = CGRect(x: x, y: y, width: r, height: r)
+            var placed: [CGPoint] = []
+            // The limit only guards against a count that can't fit.
+            for _ in 0..<(count * 40) where placed.count < count {
+                let spot = CGPoint(x: rng.nextUnit(), y: rng.nextUnit() * maxY)
+                let r = 0.8 + CGFloat(rng.nextUnit()) * 1.3
+                let a = opacity * (0.35 + rng.nextUnit() * 0.65)
+                // Evenly scattered: no clumps, which read as dust rather than stars.
+                guard !Self.textAreas.contains(where: { $0.contains(spot) }),
+                      !placed.contains(where: { hypot($0.x - spot.x, $0.y - spot.y) < 0.07 })
+                else { continue }
+                let rect = CGRect(x: spot.x * size.width, y: spot.y * size.height, width: r, height: r)
                 context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(a)))
+                placed.append(spot)
             }
         }
     }

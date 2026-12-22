@@ -13,6 +13,7 @@ struct StreakCelebrationView: View {
 
     @State private var flameIn = false
     @State private var burst = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let embers = (0..<24).map { _ in Ember.random() }
 
@@ -25,7 +26,7 @@ struct StreakCelebrationView: View {
 
             // Rising embers behind the flame.
             ZStack {
-                ForEach(embers) { ember in
+                ForEach(reduceMotion ? [] : embers) { ember in
                     Text(ember.symbol)
                         .font(.system(size: ember.size))
                         .offset(
@@ -47,11 +48,12 @@ struct StreakCelebrationView: View {
                         .fill(Theme.glow.opacity(0.55))
                         .frame(width: 220, height: 220)
                         .blur(radius: 55)
-                        .scaleEffect(flameIn ? 1 : 0.3)
+                        .scaleEffect(flameIn || reduceMotion ? 1 : 0.3)
                     Text("🔥")
                         .font(.system(size: 132))
-                        .scaleEffect(flameIn ? 1 : 0.2)
-                        .rotationEffect(.degrees(flameIn ? 0 : -14))
+                        .scaleEffect(flameIn || reduceMotion ? 1 : 0.2)
+                        .rotationEffect(.degrees(flameIn || reduceMotion ? 0 : -14))
+                        .opacity(flameIn ? 1 : 0)
                         .shadow(color: Theme.primary.opacity(0.5), radius: 24, y: 8)
                 }
 
@@ -64,7 +66,7 @@ struct StreakCelebrationView: View {
                         .foregroundStyle(Theme.primary)
                 }
                 .opacity(flameIn ? 1 : 0)
-                .offset(y: flameIn ? 0 : 14)
+                .offset(y: flameIn || reduceMotion ? 0 : 14)
             }
         }
         .onAppear {

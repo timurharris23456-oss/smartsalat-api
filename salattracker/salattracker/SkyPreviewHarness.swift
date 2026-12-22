@@ -12,6 +12,12 @@
 //    -SKY_HISTORY 1          open History straight away
 //    -SKY_SCHEME light       History in the light appearance (default dark)
 //    -SKY_FRIDAY 1           Friday wording (Jumu'ah)
+//    -SKY_LEFT 1             the last sky starts with one prayer (Isha) left
+//    -SKY_SECONDS 3605       the countdown starts with this many seconds left
+//    -SKY_CALM 1             as with Reduce Motion on
+//
+//  Marking works as in the app (on the sample day; nothing is saved), and the
+//  gear moves on to the next sky.
 //
 
 #if DEBUG
@@ -22,24 +28,38 @@ struct SkyPreviewHarness: View {
     @State private var selectedTab: AppTab = .tracker
     @State private var showHistory = UserDefaults.standard.bool(forKey: "SKY_HISTORY")
     @StateObject private var store = PrayerStore(sampleRecords: SkyPreviewSamples.records)
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    /// What has been marked in each sky, once something has.
+    @State private var marked: [Int: Set<Prayer>] =
+        UserDefaults.standard.bool(forKey: "SKY_LEFT") ? [5: [.fajr, .dhuhr, .asr, .maghrib]] : [:]
+
+    private var reduceMotion: Bool {
+        systemReduceMotion || UserDefaults.standard.bool(forKey: "SKY_CALM")
+    }
 
     private let samples = SkyPreviewSamples.all
     private let scheme: ColorScheme =
         UserDefaults.standard.string(forKey: "SKY_SCHEME") == "light" ? .light : .dark
 
     private var data: TrackerData {
-        var data = samples[index].data
+        let sample = samples[index]
+        var data = SkyPreviewSamples.data(now: sample.now, marked: marked[index] ?? sample.marked)
         data.streak = store.streak   // live, so a History fix shows up here
         return data
+    }
+
+    private func toggle(_ prayer: Prayer) {
+        var set = marked[index] ?? samples[index].marked
+        if set.remove(prayer) == nil { set.insert(prayer) }
+        marked[index] = set
     }
 
     var body: some View {
         SkyTrackerBody(
             data: data,
             reduceMotion: reduceMotion,
-            appeared: true,
-            onToggleFard: { _ in },
+            isUncovered: !showHistory,
+            onToggleFard: toggle,
             onSettings: { index = (index + 1) % samples.count },   // the gear cycles skies here
             onHistory: { showHistory = true }
         )
@@ -57,6 +77,7 @@ struct SkyPreviewHarness: View {
             }
             .preferredColorScheme(scheme)
         }
+        .sensoryFeedback(.success, trigger: data.sky.phase == .allDone) { _, done in done }
         // Same rule as ContentView: the tracker is dark, its sheets follow the app.
         .preferredColorScheme(SkyTone.colorScheme)
     }
@@ -64,7 +85,12 @@ struct SkyPreviewHarness: View {
 
 /// Fixed sample data for each of the six sky states.
 enum SkyPreviewSamples {
-    struct Case { let name: String; let data: TrackerData }
+    struct Case { let name: String; let now: Date; let marked: Set<Prayer> }
+
+    /// The sample day is fixed, so its countdowns run from when the app opened.
+    private static let opened = Date()
+    private static let secondsLeft = UserDefaults.standard.object(forKey: "SKY_SECONDS")
+        .map { _ in UserDefaults.standard.double(forKey: "SKY_SECONDS") }
 
     static let tz = TimeZone.current
 
@@ -100,30 +126,28 @@ enum SkyPreviewSamples {
     static let sunrise = at(7, 15)
     static let tomorrowFajr = at(6, 10, dayOffset: 1)
 
-    private static func sample(_ name: String, now: Date, marked: Set<Prayer>) -> Case {
+    static func data(now: Date, marked: Set<Prayer>) -> TrackerData {
         let state = SkyModel.state(now: now, times: times, sunrise: sunrise,
                                    tomorrowFajr: tomorrowFajr, marked: marked)
-        // The sample day is fixed, so restart its countdown from the real clock.
         let sky = SkyState(phase: state.phase, mode: state.mode, prayer: state.prayer,
                            prayerTime: state.prayerTime,
-                           countdownTo: state.countdownTo.map { Date() + $0.timeIntervalSince(now) },
+                           countdownTo: state.countdownTo.map { opened + (secondsLeft ?? $0.timeIntervalSince(now)) },
                            tomorrowFajr: state.tomorrowFajr)
         let dateStyle = Date.FormatStyle(timeZone: tz).weekday(.wide).month(.abbreviated).day()
-        let data = TrackerData(
+        return TrackerData(
             sky: sky, times: times, marked: marked, streak: 0,
             locationName: "New York", dateString: now.formatted(dateStyle),
             isFriday: UserDefaults.standard.bool(forKey: "SKY_FRIDAY"),
             now: now, timeZone: tz)
-        return Case(name: name, data: data)
     }
 
     static let all: [Case] = [
-        sample("Fajr", now: at(5, 46), marked: []),
-        sample("Dhuhr", now: at(11, 40), marked: [.fajr]),
-        sample("Asr", now: at(14, 7), marked: [.fajr, .dhuhr]),
-        sample("Maghrib", now: at(16, 55), marked: [.fajr, .dhuhr, .asr]),
-        sample("Isha", now: at(17, 47), marked: [.fajr, .dhuhr, .asr, .maghrib]),
-        sample("AllDone", now: at(20, 30), marked: Set(Prayer.allCases)),
+        Case(name: "Fajr", now: at(5, 46), marked: []),
+        Case(name: "Dhuhr", now: at(11, 40), marked: [.fajr]),
+        Case(name: "Asr", now: at(14, 7), marked: [.fajr, .dhuhr]),
+        Case(name: "Maghrib", now: at(16, 55), marked: [.fajr, .dhuhr, .asr]),
+        Case(name: "Isha", now: at(17, 47), marked: [.fajr, .dhuhr, .asr, .maghrib]),
+        Case(name: "AllDone", now: at(20, 30), marked: Set(Prayer.allCases)),
     ]
 }
 

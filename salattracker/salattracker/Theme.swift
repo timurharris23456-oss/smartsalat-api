@@ -66,6 +66,10 @@ enum Theme {
     /// A slightly quicker spring for taps and toggles.
     static let quickMotion = Animation.spring(response: 0.32, dampingFraction: 0.72)
 
+    /// How far El Messiri's capitals sit above the middle of its line, as a share
+    /// of the font size (measured from the font). See `capCentered`.
+    static let capLift: CGFloat = 0.0925
+
     // MARK: - El Messiri font system
     //
     // The whole app's text uses El Messiri, mapped from the standard text styles
@@ -117,6 +121,14 @@ enum Theme {
     static func font(size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         let name = elMessiriName(weight)
         if UIFont(name: name, size: size) != nil { return .custom(name, size: size) }
+        return .system(size: size, weight: weight)
+    }
+
+    /// El Messiri at exactly this size, for layouts that already work out their own
+    /// size from the user's text size (`font(size:)` would scale it a second time).
+    static func exactFont(size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        let name = elMessiriName(weight)
+        if UIFont(name: name, size: size) != nil { return .custom(name, fixedSize: size) }
         return .system(size: size, weight: weight)
     }
 

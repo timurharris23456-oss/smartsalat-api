@@ -8,6 +8,7 @@
 //  and the DEBUG preview harness render the exact same layout.
 //
 
+import Combine
 import SwiftUI
 
 /// Everything the tracker body needs, with no dependency on the store/auth.
@@ -26,7 +27,8 @@ struct TrackerData {
 struct SkyTrackerBody: View {
     let data: TrackerData
     var reduceMotion: Bool = false
-    var appeared: Bool = true
+    /// False while something covers the page, so the sky can rest.
+    var isUncovered: Bool = true
     /// Tour auto-scroll target (nil in the preview harness).
     var scrollTarget: TrackerScroll? = nil
     let onToggleFard: (Prayer) -> Void
@@ -47,6 +49,13 @@ struct SkyTrackerBody: View {
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 1
     private var typeScale: CGFloat { min(1.7, max(1, textSize)) }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    /// Marks made here (for the light haptic) and days completed here (for the
+    /// all-five moment). Only taps count, not marks that arrive from elsewhere.
+    @State private var marks = 0
+    @State private var celebration = 0
 
     // Measured once per layout so the rows can grow to fill the leftover space.
     @State private var skyHeaderHeight: CGFloat = 0
@@ -79,6 +88,27 @@ struct SkyTrackerBody: View {
             }
         }
         .dynamicTypeSize(...SkyTone.largestType)
+        .sensoryFeedback(.impact(weight: .light), trigger: marks)
+        .onReceive(NotificationCenter.default
+            .publisher(for: .NSProcessInfoPowerStateDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+                isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+    }
+
+    /// Clouds and stars move only while the page is being looked at, and not at
+    /// all when the phone is saving power.
+    private var skyIsLive: Bool { isUncovered && scenePhase == .active && !isLowPower }
+
+    /// One tap, wherever it lands (bubble or row): answer it, then apply it.
+    private func tap(_ prayer: Prayer) {
+        switch MarkMoment.tapping(prayer, marked: data.marked) {
+        case .mark: marks += 1
+        // The day's own success haptic comes with the store's change.
+        case .complete: celebration += 1
+        case .unmark: break
+        }
+        onToggleFard(prayer)
     }
 
     /// Height for each of the five prayer rows. On tall phones the rows grow so
@@ -112,7 +142,7 @@ struct SkyTrackerBody: View {
             topRow
             locationDateLine.padding(.top, 6)
             SkyHeroView(state: data.sky, timeZone: data.timeZone,
-                        isFriday: data.isFriday)
+                        isFriday: data.isFriday, reduceMotion: reduceMotion)
                 .padding(.top, 6)
             bubbleRow.padding(.top, 10)
         }
@@ -120,8 +150,9 @@ struct SkyTrackerBody: View {
         .padding(.top, topInset + 4)
         .padding(.bottom, 10)
         .background {
-            StretchySky(phase: data.sky.phase, scrollSpace: Self.scrollSpace,
-                        reduceMotion: reduceMotion)
+            SkyBackground(phase: data.sky.phase, scrollSpace: Self.scrollSpace,
+                          reduceMotion: reduceMotion, isLive: skyIsLive,
+                          celebration: celebration)
         }
         .background(
             GeometryReader { geo in
@@ -138,6 +169,7 @@ struct SkyTrackerBody: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .capCentered(20, relativeTo: .title3)
             Spacer(minLength: 0)
             streakChip.tourAnchor(.streak)
             glassIconButton("gearshape.fill", label: "Settings", action: onSettings)
@@ -162,15 +194,24 @@ struct SkyTrackerBody: View {
     private var streakChip: some View {
         HStack(spacing: 5) {
             Text("🔥").font(.system(size: 15))
+                .modifier(FlamePop(trigger: celebration, reduceMotion: reduceMotion))
             Text("\(data.streak)")
                 .font(Theme.monoNumber(.subheadline, .bold))
                 .foregroundStyle(.white)
-                .contentTransition(.numericText())
+                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(data.streak)))
+                // Completing the day rolls the number into place again.
+                .id(celebration)
+                .transition(reduceMotion ? .opacity : .push(from: .bottom))
         }
+        .animation(reduceMotion ? TrackerMotion.fade : .spring(response: 0.5, dampingFraction: 0.8).delay(0.15),
+                   value: data.streak)
+        .animation(reduceMotion ? TrackerMotion.fade : .spring(response: 0.6, dampingFraction: 0.75).delay(0.7),
+                   value: celebration)
         .lineLimit(1)
         .fixedSize()
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
+        .clipShape(Capsule())
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(SkyTone.glass, lineWidth: 1))
         .accessibilityElement(children: .combine)
@@ -210,7 +251,7 @@ struct SkyTrackerBody: View {
 
     private var bubbleRow: some View {
         HStack(spacing: 6) {
-            ForEach(Prayer.allCases) { prayer in
+            ForEach(Array(Prayer.allCases.enumerated()), id: \.element.id) { index, prayer in
                 let done = data.marked.contains(prayer)
                 let hasArrived = data.times[prayer].map { $0 <= data.now } ?? false
                 PrayerBubble(
@@ -221,8 +262,10 @@ struct SkyTrackerBody: View {
                     timeZone: data.timeZone,
                     canMark: hasArrived,
                     isFriday: data.isFriday,
-                    onTap: { onToggleFard(prayer) }
+                    reduceMotion: reduceMotion,
+                    onTap: { tap(prayer) }
                 )
+                .modifier(BubbleWave(trigger: reduceMotion ? 0 : celebration, index: index))
             }
         }
     }
@@ -237,6 +280,7 @@ struct SkyTrackerBody: View {
                 Text("Today")
                     .font(Theme.font(.title3, .bold))
                     .foregroundStyle(.white)
+                    .capCentered(20, relativeTo: .title3)
                 Spacer(minLength: 0)
                 if !dynamicTypeSize.isAccessibilitySize {
                     progressDots(done: done, total: total)
@@ -244,6 +288,8 @@ struct SkyTrackerBody: View {
                 Text("\(done) of \(total)")
                     .font(Theme.monoNumber(.subheadline, .semibold))
                     .foregroundStyle(.white.opacity(0.7))
+                    .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(done)))
+                    .animation(reduceMotion ? TrackerMotion.fade : TrackerMotion.fill, value: done)
                     .accessibilityLabel("\(done) of \(total) prayed")
                 historyButton
             }
@@ -271,17 +317,33 @@ struct SkyTrackerBody: View {
                         isFriday: data.isFriday,
                         rowHeight: rowHeight,
                         typeScale: typeScale,
-                        onToggle: { onToggleFard(prayer) }
+                        reduceMotion: reduceMotion,
+                        onToggle: { tap(prayer) }
                     )
-                    .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared ? 0 : 14)
-                    .animation(reduceMotion ? nil :
-                        .spring(response: 0.5, dampingFraction: 0.85).delay(Double(index) * 0.05),
-                        value: appeared)
                     .tourAnchor(.prayer, active: index == 0)
                 }
             }
+            .overlay(alignment: .top) { highlight(rowHeight: rowHeight) }
         }
+    }
+
+    /// The orange frame, sitting on the featured row.
+    @ViewBuilder
+    private func highlight(rowHeight: CGFloat) -> some View {
+        let index = featured.flatMap { Prayer.allCases.firstIndex(of: $0) }
+        ZStack(alignment: .top) {
+            if let index {
+                TrackerPrayerRow.highlight
+                    .frame(height: rowHeight)
+                    .offset(y: CGFloat(index) * (rowHeight + rowGap))
+                    // With Reduce Motion it fades across instead of travelling.
+                    .id(reduceMotion ? index : 0)
+                    .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? TrackerMotion.fade : TrackerMotion.follow, value: index)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private func progressDots(done: Int, total: Int) -> some View {
@@ -292,6 +354,7 @@ struct SkyTrackerBody: View {
                     .frame(width: 7, height: 7)
             }
         }
+        .animation(reduceMotion ? TrackerMotion.fade : TrackerMotion.fill, value: done)
     }
 
     private var historyButton: some View {
@@ -299,6 +362,7 @@ struct SkyTrackerBody: View {
             HStack(spacing: 5) {
                 Image(systemName: "calendar").font(.system(size: 12, weight: .semibold))
                 Text("History").font(Theme.font(.subheadline, .semibold))
+                    .capCentered(15, relativeTo: .subheadline)
             }
             .foregroundStyle(SkyTone.orange)
             .padding(.horizontal, 12)
@@ -329,28 +393,36 @@ private struct ListHeaderHeightKey: PreferenceKey {
     }
 }
 
-// MARK: - Stretchy sky
+// MARK: - The all-five moment
 
-/// The sky background, pinned to the top edge (behind the status bar / Dynamic
-/// Island) and stretching on pull-down so no gap appears. The decoration is
-/// clipped and a bottom fade — drawn on top — blends into the page color.
-private struct StretchySky: View {
-    let phase: SkyPhase
-    let scrollSpace: String
-    var reduceMotion: Bool
+/// The chip's flame flaring up once as the day is completed.
+private struct FlamePop: ViewModifier {
+    let trigger: Int
+    let reduceMotion: Bool
 
-    var body: some View {
-        GeometryReader { geo in
-            let stretch = max(0, geo.frame(in: .named(scrollSpace)).minY)
-            SkyBackground(phase: phase, reduceMotion: reduceMotion)
-                .frame(width: geo.size.width, height: geo.size.height + stretch)
-                .clipped()
-                .overlay(alignment: .bottom) {
-                    LinearGradient(colors: [SkyTone.page.opacity(0), SkyTone.page],
-                                   startPoint: .top, endPoint: .bottom)
-                        .frame(height: 130)
-                }
-                .offset(y: -stretch)
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? 0 : trigger) { content, scale in
+            content.scaleEffect(scale, anchor: .bottom)
+        } keyframes: { _ in
+            LinearKeyframe(1, duration: 0.6)
+            CubicKeyframe(1.32, duration: 0.24)
+            SpringKeyframe(1, duration: 0.6, spring: .bouncy)
+        }
+    }
+}
+
+/// A small lift that passes through the five checks from left to right.
+private struct BubbleWave: ViewModifier {
+    let trigger: Int
+    let index: Int
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: 0.0, trigger: trigger) { content, lift in
+            content.offset(y: lift)
+        } keyframes: { _ in
+            LinearKeyframe(0, duration: 0.5 + Double(index) * 0.08)
+            CubicKeyframe(-5, duration: 0.2)
+            SpringKeyframe(0, duration: 0.6, spring: .smooth)
         }
     }
 }
