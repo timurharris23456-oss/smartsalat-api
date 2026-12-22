@@ -106,7 +106,7 @@ private struct SkyLayer: View {
                 .position(x: w * 0.76, y: h * 0.28)
         case .isha, .allDone:
             Stars(count: 26, seed: 7, maxY: 0.8, opacity: 0.85, in: w, h)
-            CrescentMoon(skyColor: Color(hex: 0x0E1636))
+            CrescentMoon()
                 .frame(width: w * 0.10, height: w * 0.10)
                 .position(x: w * 0.82, y: h * 0.30)
         }
@@ -164,24 +164,28 @@ private struct Cloud: View {
     }
 }
 
-/// A crescent moon: a bright disc with an offset sky-colored disc cut out.
+/// A crescent moon: a bright disc with an offset disc *masked out* (not painted
+/// over), so the sky and stars stay visible through the crescent's bite. A soft
+/// glow traces the lit shape.
 private struct CrescentMoon: View {
-    let skyColor: Color
+    private let moon = Color(hex: 0xF3EEDC)
 
     var body: some View {
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
-            ZStack {
-                Circle()
-                    .fill(Color(hex: 0xF3EEDC))
-                    .shadow(color: Color(hex: 0xF3EEDC).opacity(0.5), radius: 8)
-                Circle()
-                    .fill(skyColor)
-                    .frame(width: d * 0.84, height: d * 0.84)
-                    .offset(x: d * 0.26, y: -d * 0.12)
-            }
-            .frame(width: d, height: d)
-            .compositingGroup()
+            Circle()
+                .fill(moon)
+                .overlay {
+                    // destinationOut erases the overlap, leaving real transparency.
+                    Circle()
+                        .fill(Color.black)
+                        .frame(width: d * 0.84, height: d * 0.84)
+                        .offset(x: d * 0.26, y: -d * 0.12)
+                        .blendMode(.destinationOut)
+                }
+                .compositingGroup()
+                .shadow(color: moon.opacity(0.55), radius: d * 0.16)
+                .frame(width: d, height: d)
         }
     }
 }

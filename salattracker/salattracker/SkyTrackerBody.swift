@@ -35,27 +35,55 @@ struct SkyTrackerBody: View {
 
     private static let scrollSpace = "skyScroll"
 
+    // Layout constants used both to lay out and to size the rows to fill.
+    private let listTopPad: CGFloat = 12
+    private let todaySpacing: CGFloat = 8
+    private let rowGap: CGFloat = 6
+    private let bottomGap: CGFloat = 12
+    private let minRowHeight: CGFloat = 46
+
+    // Measured once per layout so the rows can grow to fill the leftover space.
+    @State private var skyHeaderHeight: CGFloat = 0
+    @State private var listHeaderHeight: CGFloat = 0
+
     var body: some View {
         GeometryReader { outer in
             let topInset = outer.safeAreaInsets.top
+            // The content spans from the very top edge (the sky ignores the top
+            // safe area) down to the tab bar, so the fillable height is the
+            // reader's height plus the top inset it extends into.
+            let fillable = outer.size.height + topInset
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
                         skyHeader(topInset: topInset).id("top")
-                        listSection.id("prayers")
+                        listSection(rowHeight: resolvedRowHeight(fillable: fillable)).id("prayers")
                             .padding(.horizontal, 18)
-                            .padding(.top, 12)
-                        Color.clear.frame(height: 8)
+                            .padding(.top, listTopPad)
+                        Color.clear.frame(height: bottomGap)
                     }
                 }
                 .coordinateSpace(name: Self.scrollSpace)
                 .scrollBounceBehavior(.basedOnSize)
                 .ignoresSafeArea(edges: .top)
                 .background(SkyTone.page.ignoresSafeArea())
+                .onPreferenceChange(SkyHeaderHeightKey.self) { skyHeaderHeight = $0 }
+                .onPreferenceChange(ListHeaderHeightKey.self) { listHeaderHeight = $0 }
                 .onChange(of: scrollTarget) { _, t in scrollTo(t, proxy) }
                 .onAppear { scrollTo(scrollTarget, proxy) }
             }
         }
+    }
+
+    /// Height for each of the five prayer rows. On tall phones the rows grow so
+    /// the list fills the space, leaving only `bottomGap` above the tab bar; on
+    /// short phones they stay at `minRowHeight` and the page scrolls as before.
+    private func resolvedRowHeight(fillable: CGFloat) -> CGFloat {
+        guard fillable > 0, skyHeaderHeight > 0, listHeaderHeight > 0 else { return minRowHeight }
+        let count = CGFloat(Prayer.allCases.count)
+        let fixed = skyHeaderHeight + listTopPad + listHeaderHeight + todaySpacing
+            + rowGap * (count - 1) + bottomGap
+        return max(minRowHeight, (fillable - fixed) / count)
     }
 
     private func scrollTo(_ target: TrackerScroll?, _ proxy: ScrollViewProxy) {
@@ -88,6 +116,11 @@ struct SkyTrackerBody: View {
             StretchySky(phase: data.sky.phase, scrollSpace: Self.scrollSpace,
                         reduceMotion: reduceMotion)
         }
+        .background(
+            GeometryReader { geo in
+                Color.clear.preference(key: SkyHeaderHeightKey.self, value: geo.size.height)
+            }
+        )
     }
 
     private var topRow: some View {
@@ -177,10 +210,10 @@ struct SkyTrackerBody: View {
 
     // MARK: - List section
 
-    private var listSection: some View {
+    private func listSection(rowHeight: CGFloat) -> some View {
         let done = data.marked.count
         let total = Prayer.allCases.count
-        return VStack(spacing: 8) {
+        return VStack(spacing: todaySpacing) {
             HStack(spacing: 10) {
                 Text("Today")
                     .font(Theme.font(.title3, .bold))
@@ -192,8 +225,13 @@ struct SkyTrackerBody: View {
                 Spacer()
                 historyButton
             }
+            .background(
+                GeometryReader { geo in
+                    Color.clear.preference(key: ListHeaderHeightKey.self, value: geo.size.height)
+                }
+            )
 
-            VStack(spacing: 5) {
+            VStack(spacing: rowGap) {
                 ForEach(Array(Prayer.allCases.enumerated()), id: \.element.id) { index, prayer in
                     let featured = data.sky.mode != .allDone && data.sky.prayer == prayer
                     TrackerPrayerRow(
@@ -207,6 +245,7 @@ struct SkyTrackerBody: View {
                         hasArrived: data.times[prayer].map { $0 <= data.now } ?? false,
                         done: data.marked.contains(prayer),
                         isFriday: data.isFriday,
+                        rowHeight: rowHeight,
                         onToggle: { onToggleFard(prayer) }
                     )
                     .opacity(appeared ? 1 : 0)
@@ -243,6 +282,24 @@ struct SkyTrackerBody: View {
         }
         .buttonStyle(PressableStyle())
         .accessibilityLabel("Prayer history")
+    }
+}
+
+// MARK: - Height measurement
+
+/// Rendered height of the sky header, used to size the rows to fill the page.
+private struct SkyHeaderHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// Rendered height of the "Today" header row.
+private struct ListHeaderHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
     }
 }
 

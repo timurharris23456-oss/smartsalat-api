@@ -261,7 +261,13 @@ struct TrackerPrayerRow: View {
     let hasArrived: Bool
     let done: Bool
     var isFriday: Bool = false
+    /// Resolved height for the row; its contents scale gently with it so taller
+    /// rows (on big phones) don't look empty.
+    var rowHeight: CGFloat = 46
     let onToggle: () -> Void
+
+    /// 1.0 at the minimum height, growing a little (capped) as the row grows.
+    private var scale: CGFloat { min(1.25, max(1.0, rowHeight / 48)) }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -269,12 +275,12 @@ struct TrackerPrayerRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 7) {
                     Text(prayer.displayName(friday: isFriday))
-                        .font(Theme.font(.headline))
+                        .font(Theme.font(size: 17 * scale, .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text(prayer.displayArabicName(friday: isFriday))
-                        .font(Theme.font(.subheadline))
+                        .font(Theme.font(size: 15 * scale))
                         .foregroundStyle(.white.opacity(0.7))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -284,7 +290,7 @@ struct TrackerPrayerRow: View {
                         Text("\(highlightLabel) · \(countdownPrefix) ")
                         LiveCountdown(to: countdownTo)
                     }
-                    .font(Theme.monoNumber(.caption2, .semibold))
+                    .font(Theme.monoNumber(size: 11 * scale, .semibold))
                     .foregroundStyle(SkyTone.orange)
                 }
             }
@@ -293,8 +299,7 @@ struct TrackerPrayerRow: View {
             check
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .frame(minHeight: 46)
+        .frame(height: rowHeight)
         .background(SkyTone.rowFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -311,10 +316,10 @@ struct TrackerPrayerRow: View {
 
     private var iconTile: some View {
         Image(systemName: trackerSymbol(for: prayer))
-            .font(.system(size: 16))
+            .font(.system(size: 16 * scale))
             .foregroundStyle(.white)
-            .frame(width: 38, height: 38)
-            .background(iconGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(width: 38 * scale, height: 38 * scale)
+            .background(iconGradient, in: RoundedRectangle(cornerRadius: 12 * scale, style: .continuous))
             .saturation(hasArrived ? 1 : 0.5)
             .opacity(hasArrived ? 1 : 0.85)
     }
@@ -323,11 +328,11 @@ struct TrackerPrayerRow: View {
         let parts = timeParts
         return HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text(parts.0)
-                .font(Theme.monoNumber(.callout, .semibold))
+                .font(Theme.monoNumber(size: 16 * scale, .semibold))
                 .foregroundStyle(hasArrived ? .white : .white.opacity(0.65))
             if !parts.1.isEmpty {
                 Text(parts.1)
-                    .font(Theme.monoNumber(size: 10, .semibold))
+                    .font(Theme.monoNumber(size: 10 * scale, .semibold))
                     .foregroundStyle(.white.opacity(0.65))
             }
         }
@@ -337,15 +342,15 @@ struct TrackerPrayerRow: View {
     private var check: some View {
         if done {
             Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 26))
+                .font(.system(size: 26 * scale))
                 .foregroundStyle(SkyTone.green)
         } else if highlighted {
             Image(systemName: "circle")
-                .font(.system(size: 26))
+                .font(.system(size: 26 * scale))
                 .foregroundStyle(SkyTone.orange)
         } else {
             Image(systemName: "circle")
-                .font(.system(size: 26))
+                .font(.system(size: 26 * scale))
                 .foregroundStyle(.white.opacity(hasArrived ? 0.35 : 0.18))
         }
     }
