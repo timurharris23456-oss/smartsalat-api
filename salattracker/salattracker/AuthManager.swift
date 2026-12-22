@@ -47,7 +47,6 @@ final class AuthManager: ObservableObject {
     private let store: PrayerStore
 
     private enum Keys {
-        static let token = "authToken"
         static let username = "authUsername"
     }
 
@@ -55,8 +54,15 @@ final class AuthManager: ObservableObject {
         self.store = store
         // The token lives in the shared Keychain; the username in the shared
         // App Group suite — both readable by the widget.
-        token = SharedKeychain.token
+        token = SharedMigration.unmovedToken() ?? SharedKeychain.token
         username = AppGroup.defaults.string(forKey: Keys.username)
+        // The Keychain outlives deleting the app; the username doesn't. A token
+        // alone would look signed in while saving nothing, so ask for a login.
+        if token != nil, username == nil {
+            token = nil
+            SharedKeychain.token = nil
+            SharedMigration.forgetLegacyToken()
+        }
         PushRegistrar.shared.onToken = { [weak self] deviceToken in
             Task { await self?.sendDeviceToken(deviceToken) }
         }
@@ -336,6 +342,7 @@ final class AuthManager: ObservableObject {
         profileLoaded = false
         avatarData = nil
         SharedKeychain.token = nil
+        SharedMigration.forgetLegacyToken()
         AppGroup.defaults.removeObject(forKey: Keys.username)
         AppGroup.defaults.removeObject(forKey: SharedKeys.displayName)
         SharedStore.saveLeaderboard([])
@@ -354,6 +361,7 @@ final class AuthManager: ObservableObject {
         self.displayName = displayName
         avatarData = nil   // cleared now; loaded fresh for this account via refreshMe
         SharedKeychain.token = token
+        SharedMigration.forgetLegacyToken()
         persistSharedIdentity()
         store.startSession(username: username, token: token)
         WidgetReloader.reload()

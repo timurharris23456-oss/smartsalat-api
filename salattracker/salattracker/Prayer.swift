@@ -99,7 +99,7 @@ enum IslamicDay {
     }
 }
 
-struct DayRecord: Codable {
+struct DayRecord: Codable, Equatable {
     var fard: Set<Prayer> = []
     var sunnah: Set<Prayer> = []
     /// Witr prayer, prayed after Isha.

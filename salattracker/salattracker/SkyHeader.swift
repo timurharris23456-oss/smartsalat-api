@@ -13,6 +13,11 @@ import SwiftUI
 
 /// Fixed palette for the sky-lit tracker surface (independent of appearance).
 enum SkyTone {
+    /// The tracker is always a dark screen, so its status bar, glass and tab bar
+    /// must be the dark variants even while the rest of the app is light.
+    static let colorScheme = ColorScheme.dark
+    /// Largest text size the packed header and tab bar can lay out in full.
+    static let largestType = DynamicTypeSize.accessibility1
     static let page = Color(hex: 0x0E0B08)          // dark page under the sky
     static let text = Color(hex: 0xF7F1E8)
     static let subtle = Color(hex: 0xB9AEA0)
@@ -32,6 +37,19 @@ func trackerSymbol(for prayer: Prayer) -> String {
 
 // MARK: - Live countdown
 
+/// A prayer time as shown on the tracker, split so AM/PM can be drawn smaller.
+/// (The separator is a narrow no-break space on current iOS, so match any space.)
+func trackerTime(_ time: Date?, in timeZone: TimeZone) -> (clock: String, period: String) {
+    guard let time else { return ("--:--", "") }
+    let text = time.formatted(
+        Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))
+    guard let space = text.lastIndex(where: \.isWhitespace) else { return (text, "") }
+    let period = text[text.index(after: space)...]
+    // Some languages put the period first ("上午 6:04"); leave those whole.
+    guard !period.contains(where: \.isNumber) else { return (text, "") }
+    return (String(text[..<space]), String(period))
+}
+
 /// A self-ticking "mm:ss" (or "h:mm:ss") countdown to `to`.
 struct LiveCountdown: View {
     let to: Date?
@@ -43,7 +61,7 @@ struct LiveCountdown: View {
                  showsHours: to.timeIntervalSince(now) >= 3600)
                 .monospacedDigit()
         } else {
-            Text("now")
+            Text(to == nil ? "--:--" : "now")
         }
     }
 }
@@ -70,12 +88,16 @@ struct SkyHeroView: View {
                     .lineLimit(1)
                     .padding(.vertical, -6)
             } else if let prayer = state.prayer {
-                Text(prayer.displayName(friday: isFriday))
-                    .font(Theme.font(size: 60, .bold))
+                // "Jumu'ah" alone on Fridays: the full "Jumu'ah / Dhuhr" would run
+                // under the sun. The Arabic line and the row below give both.
+                Text(prayer.shortDisplayName(friday: isFriday))
+                    .font(Theme.font(size: 68, .bold))
                     .foregroundStyle(nameGradient)
                     .minimumScaleFactor(0.45)
                     .lineLimit(1)
-                    .padding(.vertical, -8)
+                    // El Messiri has tall line spacing; pull its neighbours in.
+                    .padding(.top, -14)
+                    .padding(.bottom, -22)
                 Text(prayer.displayArabicName(friday: isFriday))
                     .font(Theme.font(.title3))
                     .foregroundStyle(.white.opacity(0.88))
@@ -110,17 +132,28 @@ struct SkyHeroView: View {
                 }
             }
         } else {
-            HStack(spacing: 10) {
-                glassPill {
-                    Image(systemName: "clock")
-                    Text(timeString(state.prayerTime))
-                }
-                glassPill {
-                    Image(systemName: "hourglass")
-                    Text(state.mode == .current ? "ends in " : "in ")
-                        .foregroundStyle(.white.opacity(0.85))
-                    LiveCountdown(to: state.countdownTo)
-                }
+            // Side by side, or stacked when large text makes them too wide.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { timePill; countdownPill }
+                VStack(spacing: 8) { timePill; countdownPill }
+            }
+        }
+    }
+
+    private var timePill: some View {
+        glassPill {
+            Image(systemName: "clock")
+            Text(timeString(state.prayerTime))
+        }
+    }
+
+    private var countdownPill: some View {
+        glassPill {
+            Image(systemName: "hourglass")
+            HStack(spacing: 4) {
+                Text(state.mode == .current ? "ends in" : "in")
+                    .foregroundStyle(.white.opacity(0.85))
+                LiveCountdown(to: state.countdownTo)
             }
         }
     }
@@ -129,8 +162,10 @@ struct SkyHeroView: View {
         HStack(spacing: 6) { content() }
             .font(Theme.monoNumber(.subheadline, .medium))
             .foregroundStyle(SkyTone.text)
+            .lineLimit(1)
             .padding(.horizontal, 14)
-            .frame(height: 36)
+            .padding(.vertical, 6)
+            .frame(minHeight: 36)
             .background(.ultraThinMaterial, in: Capsule())
             .overlay(Capsule().strokeBorder(SkyTone.glass, lineWidth: 1))
     }
@@ -147,13 +182,15 @@ struct SkyHeroView: View {
     }
 
     private var a11yLabel: String {
+        let name = state.prayer?.shortDisplayName(friday: isFriday) ?? ""
         switch state.mode {
         case .allDone:
-            return "All five prayers done today"
+            let fajr = state.tomorrowFajr.map { ". Fajr tomorrow at \(timeString($0))" } ?? ""
+            return "All five prayers done today\(fajr)"
         case .next:
-            return "Next prayer, \(state.prayer?.name ?? ""), at \(timeString(state.prayerTime))"
+            return "Next prayer, \(name), at \(timeString(state.prayerTime))"
         case .current:
-            return "Time for \(state.prayer?.name ?? "")"
+            return "Time for \(name), ends at \(timeString(state.countdownTo))"
         }
     }
 }
@@ -165,6 +202,8 @@ enum BubbleState { case prayed, featured, upcoming }
 struct PrayerBubble: View {
     let prayer: Prayer
     let state: BubbleState
+    /// The featured prayer's window is open ("now") rather than still ahead.
+    var isCurrent: Bool = false
     let time: Date?
     let timeZone: TimeZone
     let canMark: Bool
@@ -185,16 +224,18 @@ struct PrayerBubble: View {
                     .foregroundStyle(state == .featured ? .white : .white.opacity(0.88))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text(timeString)
+                Text(trackerTime(time, in: timeZone).clock)
                     .font(Theme.monoNumber(size: 11, .semibold))
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
         .disabled(!canMark)
-        .accessibilityLabel("\(prayer.name), \(a11yState)")
+        .accessibilityLabel("\(prayer.shortDisplayName(friday: isFriday)), \(a11yState)")
         .accessibilityHint(canMark ? "Double tap to \(state == .prayed ? "unmark" : "mark")" : "")
     }
 
@@ -231,16 +272,10 @@ struct PrayerBubble: View {
         }
     }
 
-    private var timeString: String {
-        guard let time else { return "--:--" }
-        return time.formatted(
-            Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))
-    }
-
     private var a11yState: String {
         switch state {
         case .prayed: "prayed"
-        case .featured: "next"
+        case .featured: isCurrent ? "now, not prayed" : "next"
         case .upcoming: canMark ? "not prayed" : "upcoming"
         }
     }
@@ -264,38 +299,46 @@ struct TrackerPrayerRow: View {
     /// Resolved height for the row; its contents scale gently with it so taller
     /// rows (on big phones) don't look empty.
     var rowHeight: CGFloat = 46
+    /// How much larger than default the user's text size is (1 = default).
+    var typeScale: CGFloat = 1
     let onToggle: () -> Void
 
     /// 1.0 at the minimum height, growing a little (capped) as the row grows.
-    private var scale: CGFloat { min(1.25, max(1.0, rowHeight / 48)) }
+    private var scale: CGFloat { min(1.25, max(1.0, rowHeight / typeScale / 48)) }
+    private var textScale: CGFloat { scale * typeScale }
 
     var body: some View {
         HStack(spacing: 12) {
             iconTile
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 7) {
-                    Text(prayer.displayName(friday: isFriday))
-                        .font(Theme.font(size: 17 * scale, .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    Text(prayer.displayArabicName(friday: isFriday))
-                        .font(Theme.font(size: 15 * scale))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                // The Arabic name shows when there's room for both; with large
+                // text, or Friday's longer name, the width goes to the name.
+                Group {
+                    if typeScale < 1.3 {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 7) { nameLabel; arabicLabel }
+                            nameLabel
+                        }
+                    } else {
+                        nameLabel
+                    }
                 }
+                // Never shrink to share the row's height with the countdown line.
+                .fixedSize(horizontal: false, vertical: true)
                 if highlighted {
-                    HStack(spacing: 4) {
-                        Text("\(highlightLabel) · \(countdownPrefix) ")
+                    HStack(spacing: 3) {
+                        Text("\(highlightLabel) · \(countdownPrefix)")
                         LiveCountdown(to: countdownTo)
                     }
-                    .font(Theme.monoNumber(size: 11 * scale, .semibold))
+                    .font(Theme.monoNumber(size: 11 * textScale, .semibold))
                     .foregroundStyle(SkyTone.orange)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                 }
             }
-            Spacer(minLength: 6)
-            time_
+            // Fills the row itself: a Spacer here would claim half the free width.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            timeLabel
             check
         }
         .padding(.horizontal, 14)
@@ -307,11 +350,26 @@ struct TrackerPrayerRow: View {
         )
         .shadow(color: highlighted ? SkyTone.orange.opacity(0.35) : .clear, radius: 10)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(prayer.name), \(timeAccessible)\(done ? ", prayed" : "")")
+        .accessibilityLabel(a11yLabel)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(hasArrived ? "Double tap to \(done ? "unmark" : "mark")" : "Not yet time")
         .contentShape(Rectangle())
         .onTapGesture { if hasArrived { onToggle() } }
+    }
+
+    private var nameLabel: some View {
+        Text(prayer.displayName(friday: isFriday))
+            .font(Theme.font(size: 17 * textScale, .semibold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+
+    private var arabicLabel: some View {
+        Text(prayer.displayArabicName(friday: isFriday))
+            .font(Theme.font(size: 15 * textScale))
+            .foregroundStyle(.white.opacity(0.7))
+            .lineLimit(1)
     }
 
     private var iconTile: some View {
@@ -324,18 +382,19 @@ struct TrackerPrayerRow: View {
             .opacity(hasArrived ? 1 : 0.85)
     }
 
-    private var time_: some View {
-        let parts = timeParts
+    private var timeLabel: some View {
+        let parts = trackerTime(time, in: timeZone)
         return HStack(alignment: .firstTextBaseline, spacing: 2) {
-            Text(parts.0)
-                .font(Theme.monoNumber(size: 16 * scale, .semibold))
+            Text(parts.clock)
+                .font(Theme.monoNumber(size: 16 * textScale, .semibold))
                 .foregroundStyle(hasArrived ? .white : .white.opacity(0.65))
-            if !parts.1.isEmpty {
-                Text(parts.1)
-                    .font(Theme.monoNumber(size: 10 * scale, .semibold))
+            if !parts.period.isEmpty {
+                Text(parts.period)
+                    .font(Theme.monoNumber(size: 10 * textScale, .semibold))
                     .foregroundStyle(.white.opacity(0.65))
             }
         }
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -355,20 +414,13 @@ struct TrackerPrayerRow: View {
         }
     }
 
-    private var timeParts: (String, String) {
-        guard let time else { return ("--:--", "") }
-        let s = time.formatted(
-            Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))
-        if let r = s.range(of: " ", options: .backwards) {
-            return (String(s[..<r.lowerBound]), String(s[r.upperBound...]))
-        }
-        return (s, "")
-    }
-
-    private var timeAccessible: String {
-        guard let time else { return "time unknown" }
-        return time.formatted(
-            Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone))
+    private var a11yLabel: String {
+        let clock = time?.formatted(
+            Date.FormatStyle(date: .omitted, time: .shortened, timeZone: timeZone)) ?? "time unknown"
+        let status = if done { "prayed" }
+            else if highlighted { highlightLabel == "NOW" ? "now, not prayed" : "next prayer" }
+            else { hasArrived ? "not prayed" : "upcoming" }
+        return "\(prayer.shortDisplayName(friday: isFriday)), \(clock), \(status)"
     }
 
     /// The same per-prayer gradient the app has always used for prayer icons.

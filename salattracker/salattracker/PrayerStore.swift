@@ -19,17 +19,20 @@ final class PrayerStore: ObservableObject {
     private enum Keys {
         static let latitude = "savedLatitude"
         static let longitude = "savedLongitude"
-        /// Records are cached per account so signed-in users never see each other's data.
-        static func records(for username: String) -> String { "prayerRecords_\(username)" }
     }
 
     private let service = PrayerTimeService()
     private let api = APIClient()
     private var coordinate: CLLocationCoordinate2D?
-    private var computedForDayKey = ""
+    private var computedForKey = ""
 
     /// The signed-in account this store is syncing for.
     private var session: (username: String, token: String)?
+
+    // Sync state (see syncUp / pullAndMerge).
+    private var isUploading = false
+    private var uploadAgain = false
+    private var pullsInFlight = 0
 
     /// Times are displayed in the selected city's local time zone,
     /// or the device's when following GPS.
@@ -71,35 +74,70 @@ final class PrayerStore: ObservableObject {
         records = [:]
     }
 
-    /// Pull the account's records from the server (server is source of truth on login).
+    /// Pull the account's records from the server and combine them with any marks
+    /// it hasn't received yet (see RecordMerge), then upload those.
     func syncDown() async {
+        await pullAndMerge()
+        await syncUp()
+    }
+
+    private func pullAndMerge() async {
         guard let session else { return }
-        do {
-            let remote = try await api.fetchRecords(token: session.token)
-            records = remote.mapValues { day in
+        pullsInFlight += 1
+        defer { pullsInFlight -= 1 }
+        // Offline / server down — keep the local cache.
+        guard let remote = try? await api.fetchRecords(token: session.token) else { return }
+        // Signed out or switched account while waiting: not ours to apply.
+        let username = session.username
+        guard self.session?.username == username else { return }
+
+        let keepBothKey = SharedKeys.keepBothOnSync(for: username)
+        let merged = RecordMerge.merge(
+            // The shared copy, not `records`: the widget may have marked since.
+            local: SharedStore.records(for: username),
+            remote: remote.mapValues { day in
                 DayRecord(
                     fard: Set(day.fard.compactMap(Prayer.init(rawValue:))),
                     sunnah: Set(day.sunnah.compactMap(Prayer.init(rawValue:))),
                     witr: day.witr
                 )
-            }
-            saveRecords()
-        } catch {
-            // Offline / server down — keep the local cache.
-        }
+            },
+            unsynced: SharedStore.unsyncedDays(for: username),
+            keepBoth: AppGroup.defaults.bool(forKey: keepBothKey))
+        SharedStore.markUnsynced(merged.toUpload, for: username)
+        records = merged.records
+        saveRecords()
+        AppGroup.defaults.removeObject(forKey: keepBothKey)
     }
 
-    /// Push local records up to the account.
+    /// Upload the days the server hasn't confirmed. One upload runs at a time, so
+    /// an older copy of a day can't land after a newer one; anything that fails
+    /// stays marked and is retried on the next mark or when the app opens.
     func syncUp() async {
-        guard let session else { return }
-        let remote = records.mapValues { rec in
-            APIClient.RemoteDay(
-                fard: rec.fard.map(\.rawValue),
-                sunnah: rec.sunnah.map(\.rawValue),
-                witr: rec.witr
-            )
-        }
-        try? await api.saveRecords(remote, token: session.token)
+        guard !isUploading else { uploadAgain = true; return }
+        isUploading = true
+        defer { isUploading = false }
+        repeat {
+            uploadAgain = false
+            guard let session else { return }
+            let username = session.username
+            let days = SharedStore.unsyncedDays(for: username)
+            let sent = records.filter { days.contains($0.key) }
+            guard !sent.isEmpty else { return }
+            let payload = sent.mapValues { rec in
+                APIClient.RemoteDay(
+                    fard: rec.fard.map(\.rawValue),
+                    sunnah: rec.sunnah.map(\.rawValue),
+                    witr: rec.witr
+                )
+            }
+            guard (try? await api.saveRecords(payload, token: session.token)) != nil else { continue }
+            // A pull that started before this upload may still bring the old
+            // version back, so leave the days marked until it has finished.
+            guard pullsInFlight == 0 else { continue }
+            let latest = SharedStore.records(for: username)
+            SharedStore.markSynced(Set(sent.filter { latest[$0.key] == $0.value }.keys), for: username)
+        } while uploadAgain
     }
 
     /// Re-reads the selected city and calculation settings (edited in
@@ -110,11 +148,18 @@ final class PrayerStore: ObservableObject {
         WidgetReloader.reload()
     }
 
-    /// Recomputes prayer times when the calendar day rolls over.
+    /// Recomputes prayer times when the calendar day rolls over — here or, with a
+    /// city in another time zone selected, there — or the time zone changes.
     func tick(now: Date) {
-        if Self.dayKey(for: now) != computedForDayKey {
+        if timesKey(for: now) != computedForKey {
             recomputeTimes(now: now)
         }
+    }
+
+    private func timesKey(for now: Date) -> String {
+        let zone = displayTimeZone
+        let cityDay = now.formatted(Date.ISO8601FormatStyle(timeZone: zone).year().month().day())
+        return "\(Self.dayKey(for: now))|\(cityDay)|\(zone.identifier)"
     }
 
     // MARK: - Daily records
@@ -134,8 +179,7 @@ final class PrayerStore: ObservableObject {
         } else {
             rec.fard.insert(prayer)
         }
-        records[Self.dayKey(for: date)] = rec
-        persist()
+        save(rec, on: date)
     }
 
     func toggleSunnah(_ prayer: Prayer, on date: Date = Date()) {
@@ -145,15 +189,13 @@ final class PrayerStore: ObservableObject {
         } else {
             rec.sunnah.insert(prayer)
         }
-        records[Self.dayKey(for: date)] = rec
-        persist()
+        save(rec, on: date)
     }
 
     func toggleWitr(on date: Date = Date()) {
         var rec = record(for: date)
         rec.witr.toggle()
-        records[Self.dayKey(for: date)] = rec
-        persist()
+        save(rec, on: date)
     }
 
     // MARK: - History
@@ -166,61 +208,37 @@ final class PrayerStore: ObservableObject {
             ?? calendar.startOfDay(for: Date())
     }
 
-    /// Days to show in history — from the start date up to today, but never
-    /// more than `maxDays` back. Newest first.
-    func historyDates(maxDays: Int = 30) -> [Date] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: Date())
-        let earliestAllowed = calendar.date(byAdding: .day, value: -(maxDays - 1), to: today) ?? today
-        let start = max(startDate, earliestAllowed)
-        var dates: [Date] = []
-        var day = today
-        while day >= start {
-            dates.append(day)
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
-            day = previous
-        }
-        return dates
-    }
-
     /// Consecutive days with at least one fard prayer completed. Today counts
     /// once its first prayer is marked; an untouched today doesn't break
     /// yesterday's run.
     var streak: Int { StreakMath.current(records: records) }
 
+    // Records live in the shared App Group suite, cached per account, so the
+    // widget can read them and its "tap to mark" intent can write them back.
     private func loadRecords(for username: String) {
-        // Records live in the shared App Group suite so the widget can read them
-        // and the "tap to mark" intent can write them back.
-        guard let data = AppGroup.defaults.data(forKey: Keys.records(for: username)),
-              let decoded = try? JSONDecoder().decode([String: DayRecord].self, from: data) else {
-            records = [:]
-            return
-        }
-        records = decoded
+        records = SharedStore.records(for: username)
     }
 
     private func saveRecords() {
-        guard let session,
-              let data = try? JSONEncoder().encode(records) else { return }
-        AppGroup.defaults.set(data, forKey: Keys.records(for: session.username))
+        guard let session else { return }
+        SharedStore.saveRecords(records, for: session.username)
         WidgetReloader.reload()
     }
 
-    /// Re-read records from the shared store (e.g. the widget's "tap to mark"
-    /// intent changed them while the app was backgrounded) and push up if they
-    /// differ from what's in memory.
+    /// When the app comes forward: pick up prayers the widget marked meanwhile,
+    /// and retry any upload that didn't get through.
     func adoptSharedRecords() {
         guard let session else { return }
         let shared = SharedStore.records(for: session.username)
-        let current = try? JSONEncoder().encode(records)
-        let incoming = try? JSONEncoder().encode(shared)
-        guard current != incoming else { return }
-        records = shared
+        if !shared.isEmpty, shared != records { records = shared }
         Task { await syncUp() }
     }
 
-    /// Save locally and push to the server (for user-initiated changes).
-    private func persist() {
+    /// Save a day the user changed locally, then push it to the server.
+    private func save(_ record: DayRecord, on date: Date) {
+        let day = Self.dayKey(for: date)
+        records[day] = record
+        if let session { SharedStore.markUnsynced([day], for: session.username) }
         saveRecords()
         Task { await syncUp() }
     }
@@ -253,7 +271,7 @@ final class PrayerStore: ObservableObject {
     /// a simulator default (e.g. Apple Park while the Mac is set to New
     /// York) — ignore it rather than show times for the wrong region. On
     /// real devices the time zone follows the location, so real fixes pass.
-    private static func isPlausible(_ coordinate: CLLocationCoordinate2D) -> Bool {
+    static func isPlausible(_ coordinate: CLLocationCoordinate2D) -> Bool {
         let zoneMeridian = Double(TimeZone.current.secondsFromGMT()) / 3600 * 15
         var delta = abs(coordinate.longitude - zoneMeridian)
         if delta > 180 { delta = 360 - delta }
@@ -269,7 +287,7 @@ final class PrayerStore: ObservableObject {
         if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) {
             tomorrowFajr = service.prayers(on: tomorrow, at: coordinate, timeZone: timeZone)?.fajr
         }
-        computedForDayKey = Self.dayKey(for: now)
+        computedForKey = timesKey(for: now)
         scheduleNotifications()
     }
 
@@ -330,3 +348,14 @@ final class PrayerStore: ObservableObject {
         return CLLocationCoordinate2D(latitude: 30, longitude: offsetHours * 15)
     }
 }
+
+#if DEBUG
+extension PrayerStore {
+    /// Sample-data store for the preview harness. It has no account, so nothing
+    /// it changes is saved or sent.
+    convenience init(sampleRecords: [String: DayRecord]) {
+        self.init()
+        records = sampleRecords
+    }
+}
+#endif

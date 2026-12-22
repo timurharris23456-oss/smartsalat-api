@@ -8,6 +8,7 @@
 import XCTest
 @testable import salattracker
 
+@MainActor
 final class SkyStateTests: XCTestCase {
 
     // A fixed day of prayer times, all on 2026-12-20, in UTC for stable math.
@@ -124,5 +125,38 @@ final class SkyStateTests: XCTestCase {
                                tomorrowFajr: nil, marked: [])
         XCTAssertEqual(s.phase, .fajr)
         XCTAssertEqual(s.mode, .next)
+    }
+
+    // Minutes after midnight a new day has begun: its Fajr is next, and nothing
+    // from yesterday (not even an unmarked Isha) is treated as current.
+    func testJustAfterMidnight() {
+        let s = state(now: at(0, 5))
+        XCTAssertEqual(s.mode, .next)
+        XCTAssertEqual(s.prayer, .fajr)
+        XCTAssertEqual(s.countdownTo, times[.fajr])
+    }
+
+    // On the exact minute a prayer starts, it is current.
+    func testExactlyAtAPrayerTime() {
+        let s = state(now: at(17), marked: [.fajr, .dhuhr, .asr])
+        XCTAssertEqual(s.mode, .current)
+        XCTAssertEqual(s.prayer, .maghrib)
+        XCTAssertEqual(s.countdownTo, times[.isha])
+    }
+
+    // After sunrise an unmarked Fajr is over: the hero looks ahead to Dhuhr.
+    func testMissedFajrAfterSunrise() {
+        let s = state(now: at(7, 15))
+        XCTAssertEqual(s.mode, .next)
+        XCTAssertEqual(s.prayer, .dhuhr)
+    }
+
+    // The rows draw AM/PM smaller, whatever kind of space the system puts there.
+    func testTrackerTimeSplitsOffThePeriod() {
+        let parts = trackerTime(at(17, 2), in: TimeZone(identifier: "UTC")!)
+        XCTAssertFalse(parts.clock.contains(where: \.isWhitespace))
+        XCTAssertTrue(parts.clock.hasSuffix("02"))
+        if parts.clock == "5:02" { XCTAssertEqual(parts.period, "PM") }   // 12-hour locales
+        XCTAssertEqual(trackerTime(nil, in: .current).clock, "--:--")
     }
 }

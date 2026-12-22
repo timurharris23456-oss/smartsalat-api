@@ -31,10 +31,13 @@ enum WidgetSchedule {
     }
 
     /// Timeline refresh points from `now` onward — each remaining prayer time
-    /// today plus tomorrow's Fajr — so "next prayer" flips exactly on time.
-    static func refreshDates(now: Date, today: [Prayer: Date], tomorrowFajr: Date?) -> [Date] {
-        var dates = order.compactMap { today[$0] }.filter { $0 > now }
-        if let fajr = tomorrowFajr, fajr > now { dates.append(fajr) }
-        return dates.sorted()
+    /// today, midnight (a new day starts with nothing marked) and tomorrow's
+    /// Fajr — so "next prayer" and the checks flip exactly on time.
+    static func refreshDates(now: Date, today: [Prayer: Date], tomorrowFajr: Date?,
+                             midnight: Date? = nil) -> [Date] {
+        var dates = order.compactMap { today[$0] }
+        if let midnight { dates.append(midnight) }
+        if let tomorrowFajr { dates.append(tomorrowFajr) }
+        return dates.filter { $0 > now }.sorted()
     }
 }

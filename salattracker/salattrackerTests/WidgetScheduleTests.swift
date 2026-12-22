@@ -60,4 +60,12 @@ final class WidgetScheduleTests: XCTestCase {
         let dates = WidgetSchedule.refreshDates(now: t(20), today: today, tomorrowFajr: tomorrowFajr)
         XCTAssertEqual(dates, [t(29)])
     }
+
+    // The new day starts at midnight, so the widgets need an entry there too —
+    // otherwise yesterday's checks stay up until Fajr.
+    func testRefreshDatesIncludeMidnight() {
+        let dates = WidgetSchedule.refreshDates(now: t(20), today: today, tomorrowFajr: tomorrowFajr,
+                                                midnight: t(24))
+        XCTAssertEqual(dates, [t(24), t(29)])
+    }
 }

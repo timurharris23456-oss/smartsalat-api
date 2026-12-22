@@ -43,12 +43,13 @@ final class LocationManager: NSObject, ObservableObject {
     /// Reverse-geocode a fix into a city name, throttled so we don't re-query for
     /// small movements. Keeps the last good name (and cache) if it fails.
     private func resolveLocality(for coordinate: CLLocationCoordinate2D) {
+        // Never name a place the prayer times aren't for.
+        guard PrayerStore.isPlausible(coordinate) else { return }
         if let last = lastGeocoded, localityName != nil {
             let a = CLLocation(latitude: last.latitude, longitude: last.longitude)
             let b = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
             if a.distance(from: b) < 3000 { return }   // < 3 km — same place
         }
-        lastGeocoded = coordinate
         let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
         geocoder.reverseGeocodeLocation(location) { [weak self] placemarks, _ in
             guard let placemark = placemarks?.first else { return }
@@ -56,7 +57,9 @@ final class LocationManager: NSObject, ObservableObject {
                 ?? placemark.subAdministrativeArea
                 ?? placemark.administrativeArea
             guard let name else { return }
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
+                // Only a successful lookup counts, so a failed one is retried.
+                self?.lastGeocoded = coordinate
                 self?.localityName = name
                 AppGroup.defaults.set(name, forKey: Self.localityCacheKey)
             }

@@ -21,7 +21,7 @@ enum APIBase {
 }
 
 enum WidgetSync {
-    /// Push the full records map to the backend (same payload as the app's PUT).
+    /// Push the given days to the backend (same payload as the app's PUT).
     static func saveRecords(_ records: [String: DayRecord], token: String) async throws {
         var request = URLRequest(url: APIBase.url.appendingPathComponent("records"))
         request.httpMethod = "PUT"
@@ -56,11 +56,14 @@ enum WidgetMarking {
             record.fard.insert(prayer)
         }
         records[key] = record
+        // Flag the day first: this upload is best effort (the widget gets little
+        // time), so the app confirms or retries it the next time it opens.
+        SharedStore.markUnsynced([key], for: user)
         SharedStore.saveRecords(records, for: user)
         WidgetReloader.reload()
 
         if let token = SharedKeychain.token {
-            try? await WidgetSync.saveRecords(records, token: token)
+            try? await WidgetSync.saveRecords([key: record], token: token)
         }
     }
 }

@@ -17,11 +17,12 @@ struct SkyBackground: View {
     var reduceMotion: Bool = false
 
     var body: some View {
+        // Only the current sky is in the tree (two during a crossfade), so
+        // scrolling and stretching never lay out the other phases.
         ZStack {
-            ForEach(SkyPhase.allCases, id: \.self) { p in
-                SkyLayer(phase: p)
-                    .opacity(p == phase ? 1 : 0)
-            }
+            SkyLayer(phase: phase)
+                .id(phase)
+                .transition(.opacity)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: phase)
         .clipped()
@@ -38,7 +39,7 @@ private struct SkyLayer: View {
             let w = geo.size.width
             let h = geo.size.height
             ZStack {
-                LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
+                LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
                 decoration(w: w, h: h)
             }
             .frame(width: w, height: h)
@@ -48,23 +49,25 @@ private struct SkyLayer: View {
 
     // MARK: Gradients
 
-    private var colors: [Color] {
-        switch phase {
+    /// Colours sampled from the mockup, by how far down the sky they sit.
+    private var stops: [Gradient.Stop] {
+        let sky: [(CGFloat, UInt)] = switch phase {
         case .fajr:
-            [Color(hex: 0x14214E), Color(hex: 0x3B3A6E),
-             Color(hex: 0x8C5A86), Color(hex: 0xD98A6B), Color(hex: 0xECAB79)]
+            [(0, 0x0B112F), (0.22, 0x161A40), (0.40, 0x282455),
+             (0.55, 0x3F3068), (0.70, 0x86596F), (1, 0xD08A68)]
         case .dhuhr:
-            [Color(hex: 0x2E79C9), Color(hex: 0x4F9BE0),
-             Color(hex: 0x8FC6F0), Color(hex: 0xC2E2F6)]
+            [(0, 0x134077), (0.22, 0x145895), (0.40, 0x216AB1),
+             (0.55, 0x4E88C4), (0.70, 0x7BA8D6), (1, 0x9CC3E6)]
         case .asr:
-            [Color(hex: 0x4E7CB0), Color(hex: 0x9E8A73),
-             Color(hex: 0xD9A866), Color(hex: 0xF0C77C)]
+            [(0, 0x26437A), (0.22, 0x445183), (0.40, 0x64668A),
+             (0.55, 0x977F7C), (0.70, 0xB07C62), (1, 0xC98F55)]
         case .maghrib:
-            [Color(hex: 0x2B1E54), Color(hex: 0x6B2E6E),
-             Color(hex: 0xB5456B), Color(hex: 0xE86B3F), Color(hex: 0xF4993D)]
+            [(0, 0x2B1E54), (0.25, 0x6B2E6E), (0.50, 0xB5456B),
+             (0.75, 0xE86B3F), (1, 0xF4993D)]
         case .isha, .allDone:
-            [Color(hex: 0x0A0F26), Color(hex: 0x111A3E), Color(hex: 0x1B2450)]
+            [(0, 0x0A0F26), (0.50, 0x111A3E), (1, 0x1B2450)]
         }
+        return sky.map { Gradient.Stop(color: Color(hex: $0.1), location: $0.0) }
     }
 
     // MARK: Decoration
@@ -75,22 +78,23 @@ private struct SkyLayer: View {
         case .fajr:
             Stars(count: 14, seed: 1, maxY: 0.4, opacity: 0.45, in: w, h)
         case .dhuhr:
-            SunDisc(color: Color(hex: 0xFFF4CE), at: CGPoint(x: w * 0.82, y: h * 0.13),
-                    radius: w * 0.10, glow: w * 0.30)
-            // Soft clouds sit between the top row and the name, never on either.
-            Cloud(tint: .white.opacity(0.5), scale: 1.0)
-                .frame(width: w * 0.44, height: h * 0.07)
-                .position(x: w * 0.26, y: h * 0.24)
-            Cloud(tint: .white.opacity(0.4), scale: 0.8)
+            // Beside the name, clear of the status bar, the buttons and the text.
+            SunDisc(color: Color(hex: 0xFFF4CE), at: CGPoint(x: w * 0.92, y: h * 0.36),
+                    radius: w * 0.09, glow: w * 0.28)
+            // Clouds flank the Arabic name, never behind any text.
+            Cloud(tint: .white.opacity(0.42), scale: 1.0)
+                .frame(width: w * 0.42, height: h * 0.075)
+                .position(x: w * 0.13, y: h * 0.57)
+            Cloud(tint: .white.opacity(0.28), scale: 0.8)
                 .frame(width: w * 0.32, height: h * 0.06)
-                .position(x: w * 0.76, y: h * 0.29)
+                .position(x: w * 0.90, y: h * 0.58)
         case .asr:
-            // A lower sun sitting just above a soft horizon band.
-            SunDisc(color: Color(hex: 0xFFE2A6), at: CGPoint(x: w * 0.78, y: h * 0.14),
-                    radius: w * 0.09, glow: w * 0.26)
-            Cloud(tint: Color(hex: 0xFBE6C4).opacity(0.45), scale: 1.0)
+            // A clearly lower, warmer sun than Dhuhr's.
+            SunDisc(color: Color(hex: 0xFFE2A6), at: CGPoint(x: w * 0.83, y: h * 0.56),
+                    radius: w * 0.085, glow: w * 0.28)
+            Cloud(tint: Color(hex: 0xFBE6C4).opacity(0.24), scale: 1.0)
                 .frame(width: w * 0.42, height: h * 0.07)
-                .position(x: w * 0.26, y: h * 0.24)
+                .position(x: w * 0.13, y: h * 0.56)
         case .maghrib:
             // Sunset: only a soft glow at the horizon, no hard-edged disc.
             RadialGradient(colors: [Color(hex: 0xFFD08A).opacity(0.9),
@@ -99,16 +103,18 @@ private struct SkyLayer: View {
                            center: .init(x: 0.5, y: 1.02),
                            startRadius: 0, endRadius: w * 0.72)
             Cloud(tint: Color(hex: 0xE9A77E).opacity(0.42), scale: 1.0)
-                .frame(width: w * 0.42, height: h * 0.06)
-                .position(x: w * 0.26, y: h * 0.22)
+                .frame(width: w * 0.44, height: h * 0.065)
+                .position(x: w * 0.13, y: h * 0.57)
             Cloud(tint: Color(hex: 0xD98A86).opacity(0.38), scale: 0.85)
-                .frame(width: w * 0.32, height: h * 0.055)
-                .position(x: w * 0.76, y: h * 0.28)
+                .frame(width: w * 0.40, height: h * 0.055)
+                .position(x: w * 0.88, y: h * 0.55)
         case .isha, .allDone:
             Stars(count: 26, seed: 7, maxY: 0.8, opacity: 0.85, in: w, h)
             CrescentMoon()
                 .frame(width: w * 0.10, height: w * 0.10)
-                .position(x: w * 0.82, y: h * 0.30)
+                // Between the streak chip and the name, or out to the side of the
+                // wider "All 5 prayed".
+                .position(x: w * (phase == .allDone ? 0.92 : 0.82), y: h * 0.34)
         }
     }
 }

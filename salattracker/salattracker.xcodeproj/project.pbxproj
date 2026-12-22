@@ -14,8 +14,10 @@
 		3380F97C3E981F4F84FEB1EA /* SmallWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 528A7C272AC21BF18F579606 /* SmallWidgets.swift */; };
 		36DB68A786AF35F1212865DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
 		3F21AA1E1640EAC4FFA78209 /* ElMessiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7A4040112CB4482DC7FADB36 /* ElMessiri-Regular.ttf */; };
+		4531954CC4EA91CABE07AA61 /* RecordSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 854EB5FAE1CBA079131B9661 /* RecordSyncTests.swift */; };
 		4A632228C4F5BBFDCD99E52B /* WidgetLeaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12FCF789877A9F94E4D17BDF /* WidgetLeaderboard.swift */; };
 		52A7EAD66D4B49CF5D5E3C38 /* WidgetSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96D583641780882960AD11F3 /* WidgetSync.swift */; };
+		564928F5BE3984FF33FE9A30 /* SharedMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B8BE39D86AF62AC647FB5C2 /* SharedMigrationTests.swift */; };
 		579FB6C2FA2E34C07E1307AF /* WidgetSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D00EEF88F3EB6838BFEAF68 /* WidgetSchedule.swift */; };
 		70DA0C855E154FDA45D723EF /* SalatProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FFA2FA845D412771A17D6E4 /* SalatProvider.swift */; };
 		78AC6941C6A772BCEC5922F2 /* LockScreenWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C7846EB748C087E479A86 /* LockScreenWidgets.swift */; };
@@ -98,9 +100,11 @@
 		701DA62165312A0B4A56940D /* StreakMath.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = StreakMath.swift; path = salattracker/Shared/StreakMath.swift; sourceTree = "<group>"; };
 		7A4040112CB4482DC7FADB36 /* ElMessiri-Regular.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "ElMessiri-Regular.ttf"; path = "salattracker/ElMessiri-Regular.ttf"; sourceTree = "<group>"; };
 		7A5C7846EB748C087E479A86 /* LockScreenWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockScreenWidgets.swift; sourceTree = "<group>"; };
+		7B8BE39D86AF62AC647FB5C2 /* SharedMigrationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SharedMigrationTests.swift; sourceTree = "<group>"; };
 		7D53F7C11263226D80904C25 /* SharedStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedStore.swift; path = salattracker/Shared/SharedStore.swift; sourceTree = "<group>"; };
 		82B9BECFE743EE49264DE8C9 /* LeaderboardCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LeaderboardCore.swift; path = salattracker/Shared/LeaderboardCore.swift; sourceTree = "<group>"; };
 		83558821D5EC266602170C78 /* LeaderboardTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LeaderboardTests.swift; sourceTree = "<group>"; };
+		854EB5FAE1CBA079131B9661 /* RecordSyncTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordSyncTests.swift; sourceTree = "<group>"; };
 		869AEBE1D5A05368F460E25C /* FullDayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FullDayWidget.swift; sourceTree = "<group>"; };
 		8D00EEF88F3EB6838BFEAF68 /* WidgetSchedule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WidgetSchedule.swift; path = salattracker/Shared/WidgetSchedule.swift; sourceTree = "<group>"; };
 		96D583641780882960AD11F3 /* WidgetSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSync.swift; sourceTree = "<group>"; };
@@ -238,6 +242,8 @@
 				F064F718E1C272EAC273C434 /* WidgetLeaderboardTests.swift */,
 				B1DB462437A503106DB50E21 /* WidgetScheduleTests.swift */,
 				4599403C35156F524133520D /* SkyStateTests.swift */,
+				7B8BE39D86AF62AC647FB5C2 /* SharedMigrationTests.swift */,
+				854EB5FAE1CBA079131B9661 /* RecordSyncTests.swift */,
 			);
 			path = salattrackerTests;
 			sourceTree = "<group>";
@@ -408,6 +414,8 @@
 				D213611FA68ED189D25CF19E /* WidgetLeaderboardTests.swift in Sources */,
 				D400983361F20251C65EC7BA /* WidgetScheduleTests.swift in Sources */,
 				F71798756229690C55841015 /* SkyStateTests.swift in Sources */,
+				564928F5BE3984FF33FE9A30 /* SharedMigrationTests.swift in Sources */,
+				4531954CC4EA91CABE07AA61 /* RecordSyncTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -686,7 +694,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = salattracker/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SmartSalat;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used to calculate accurate prayer times for your area.\n\nYour location is used to calculate accurate prayer times for your area.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used to calculate accurate prayer times for your area.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -723,7 +731,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = salattracker/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SmartSalat;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used to calculate accurate prayer times for your area.\n\nYour location is used to calculate accurate prayer times for your area.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used to calculate accurate prayer times for your area.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

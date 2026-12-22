@@ -53,4 +53,8 @@ enum SharedKeys {
     static let displayName = "widgetDisplayName"
     static let leaderboard = "widgetLeaderboard"
     static func records(for username: String) -> String { "prayerRecords_\(username)" }
+    /// Days changed on this device that the server hasn't confirmed.
+    static func unsyncedDays(for username: String) -> String { "unsyncedDays_\(username)" }
+    /// Set when records arrive from v1.3; cleared by the first successful sync.
+    static func keepBothOnSync(for username: String) -> String { "keepBothOnSync_\(username)" }
 }

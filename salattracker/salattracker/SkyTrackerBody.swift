@@ -41,6 +41,12 @@ struct SkyTrackerBody: View {
     private let rowGap: CGFloat = 6
     private let bottomGap: CGFloat = 12
     private let minRowHeight: CGFloat = 46
+    /// Keeps rows sensible on an iPad; every iPhone stays well below it.
+    private let maxRowHeight: CGFloat = 84
+    /// Follows the user's text size (1 = default), capped so rows stay usable.
+    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 1
+    private var typeScale: CGFloat { min(1.7, max(1, textSize)) }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     // Measured once per layout so the rows can grow to fill the leftover space.
     @State private var skyHeaderHeight: CGFloat = 0
@@ -64,7 +70,6 @@ struct SkyTrackerBody: View {
                     }
                 }
                 .coordinateSpace(name: Self.scrollSpace)
-                .scrollBounceBehavior(.basedOnSize)
                 .ignoresSafeArea(edges: .top)
                 .background(SkyTone.page.ignoresSafeArea())
                 .onPreferenceChange(SkyHeaderHeightKey.self) { skyHeaderHeight = $0 }
@@ -73,17 +78,19 @@ struct SkyTrackerBody: View {
                 .onAppear { scrollTo(scrollTarget, proxy) }
             }
         }
+        .dynamicTypeSize(...SkyTone.largestType)
     }
 
     /// Height for each of the five prayer rows. On tall phones the rows grow so
     /// the list fills the space, leaving only `bottomGap` above the tab bar; on
     /// short phones they stay at `minRowHeight` and the page scrolls as before.
     private func resolvedRowHeight(fillable: CGFloat) -> CGFloat {
-        guard fillable > 0, skyHeaderHeight > 0, listHeaderHeight > 0 else { return minRowHeight }
+        let shortest = minRowHeight * typeScale
+        guard fillable > 0, skyHeaderHeight > 0, listHeaderHeight > 0 else { return shortest }
         let count = CGFloat(Prayer.allCases.count)
         let fixed = skyHeaderHeight + listTopPad + listHeaderHeight + todaySpacing
             + rowGap * (count - 1) + bottomGap
-        return max(minRowHeight, (fillable - fixed) / count)
+        return max(shortest, min(maxRowHeight, (fillable - fixed) / count))
     }
 
     private func scrollTo(_ target: TrackerScroll?, _ proxy: ScrollViewProxy) {
@@ -129,7 +136,9 @@ struct SkyTrackerBody: View {
             Text("SmartSalat")
                 .font(Theme.font(.title3, .bold))
                 .foregroundStyle(.white)
-            Spacer()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Spacer(minLength: 0)
             streakChip.tourAnchor(.streak)
             glassIconButton("gearshape.fill", label: "Settings", action: onSettings)
                 .tourAnchor(.settings)
@@ -158,8 +167,10 @@ struct SkyTrackerBody: View {
                 .foregroundStyle(.white)
                 .contentTransition(.numericText())
         }
+        .lineLimit(1)
+        .fixedSize()
         .padding(.horizontal, 12)
-        .frame(height: 34)
+        .frame(minHeight: 34)
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(SkyTone.glass, lineWidth: 1))
         .accessibilityElement(children: .combine)
@@ -181,23 +192,31 @@ struct SkyTrackerBody: View {
     }
 
     private var locationDateLine: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "location.fill").font(.system(size: 10))
-            Text("\(data.locationName) · \(data.dateString)")
-        }
-        .font(Theme.font(.footnote, .medium))
-        .foregroundStyle(.white.opacity(0.9))
+        // The pin is part of the text, so it stays with the first line if it wraps.
+        Text("\(Image(systemName: "location.fill")) \(data.locationName) · \(data.dateString)")
+            .font(Theme.font(.footnote, .medium))
+            .foregroundStyle(.white.opacity(0.9))
+            .multilineTextAlignment(.center)
+            .accessibilityLabel("\(data.locationName), \(data.dateString)")
+    }
+
+    /// The bubble and row to highlight. None once the next prayer is tomorrow's
+    /// Fajr: these show today's, so today's (perhaps missed) Fajr isn't "next".
+    private var featured: Prayer? {
+        guard let prayer = data.sky.prayer,
+              data.sky.prayerTime == data.times[prayer] else { return nil }
+        return prayer
     }
 
     private var bubbleRow: some View {
-        let featured = data.sky.mode == .allDone ? nil : data.sky.prayer
-        return HStack(spacing: 6) {
+        HStack(spacing: 6) {
             ForEach(Prayer.allCases) { prayer in
                 let done = data.marked.contains(prayer)
                 let hasArrived = data.times[prayer].map { $0 <= data.now } ?? false
                 PrayerBubble(
                     prayer: prayer,
                     state: done ? .prayed : (featured == prayer ? .featured : .upcoming),
+                    isCurrent: data.sky.mode == .current,
                     time: data.times[prayer],
                     timeZone: data.timeZone,
                     canMark: hasArrived,
@@ -218,13 +237,18 @@ struct SkyTrackerBody: View {
                 Text("Today")
                     .font(Theme.font(.title3, .bold))
                     .foregroundStyle(.white)
-                progressDots(done: done, total: total)
+                Spacer(minLength: 0)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    progressDots(done: done, total: total)
+                }
                 Text("\(done) of \(total)")
                     .font(Theme.monoNumber(.subheadline, .semibold))
                     .foregroundStyle(.white.opacity(0.7))
-                Spacer()
+                    .accessibilityLabel("\(done) of \(total) prayed")
                 historyButton
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .background(
                 GeometryReader { geo in
                     Color.clear.preference(key: ListHeaderHeightKey.self, value: geo.size.height)
@@ -233,19 +257,20 @@ struct SkyTrackerBody: View {
 
             VStack(spacing: rowGap) {
                 ForEach(Array(Prayer.allCases.enumerated()), id: \.element.id) { index, prayer in
-                    let featured = data.sky.mode != .allDone && data.sky.prayer == prayer
+                    let isFeatured = featured == prayer
                     TrackerPrayerRow(
                         prayer: prayer,
                         time: data.times[prayer],
                         timeZone: data.timeZone,
-                        highlighted: featured,
+                        highlighted: isFeatured,
                         highlightLabel: data.sky.mode == .current ? "NOW" : "NEXT",
                         countdownPrefix: data.sky.mode == .current ? "ends in" : "in",
-                        countdownTo: featured ? data.sky.countdownTo : nil,
+                        countdownTo: isFeatured ? data.sky.countdownTo : nil,
                         hasArrived: data.times[prayer].map { $0 <= data.now } ?? false,
                         done: data.marked.contains(prayer),
                         isFriday: data.isFriday,
                         rowHeight: rowHeight,
+                        typeScale: typeScale,
                         onToggle: { onToggleFard(prayer) }
                     )
                     .opacity(appeared ? 1 : 0)
@@ -277,7 +302,8 @@ struct SkyTrackerBody: View {
             }
             .foregroundStyle(SkyTone.orange)
             .padding(.horizontal, 12)
-            .frame(height: 32)
+            .padding(.vertical, 4)
+            .frame(minHeight: 32)
             .background(SkyTone.orange.opacity(0.16), in: Capsule())
         }
         .buttonStyle(PressableStyle())
@@ -289,7 +315,7 @@ struct SkyTrackerBody: View {
 
 /// Rendered height of the sky header, used to size the rows to fill the page.
 private struct SkyHeaderHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
+    static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
     }
@@ -297,7 +323,7 @@ private struct SkyHeaderHeightKey: PreferenceKey {
 
 /// Rendered height of the "Today" header row.
 private struct ListHeaderHeightKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
+    static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
     }

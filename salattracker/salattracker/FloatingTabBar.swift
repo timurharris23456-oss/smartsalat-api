@@ -40,6 +40,7 @@ struct FloatingTabBar: View {
         .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
         .padding(.horizontal, 26)
         .padding(.bottom, 4)
+        .dynamicTypeSize(...SkyTone.largestType)
     }
 
     private func tabButton<Icon: View>(_ tab: AppTab, label: String,

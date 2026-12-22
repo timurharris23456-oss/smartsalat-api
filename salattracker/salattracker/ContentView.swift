@@ -141,6 +141,9 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                // Don't show the time (or day) from when the app was last open.
+                now = Date()
+                store.tick(now: now)
                 if store.selectedCity == nil { locationManager.requestLocation() }
                 Task { await announcements.refresh() }
             }
@@ -169,7 +172,7 @@ struct ContentView: View {
                     .zIndex(1)
             }
         }
-        .preferredColorScheme(resolvedColorScheme)
+        .preferredColorScheme(showsTracker ? SkyTone.colorScheme : resolvedColorScheme)
         // Close any open sheet when onboarding takes over the screen.
         .onChange(of: onboarding.phase) { _, phase in
             if phase != .inactive {
@@ -329,6 +332,12 @@ struct ContentView: View {
         }
     }
 
+    /// Whether the (always dark) tracker is what's on screen, rather than another
+    /// tab or a full-screen onboarding page.
+    private var showsTracker: Bool {
+        selectedTab == .tracker && (!onboarding.isActive || onboarding.phase == .tour)
+    }
+
     private func dismissCelebration() {
         guard showCelebration else { return }
         withAnimation(.easeInOut(duration: 0.35)) { showCelebration = false }
@@ -342,11 +351,18 @@ struct ContentView: View {
             reduceMotion: reduceMotion,
             appeared: appeared,
             scrollTarget: tourScrollTarget,
-            onToggleFard: { store.toggleFard($0) },
+            // Mark the day on screen, even if midnight passed a moment ago.
+            onToggleFard: { store.toggleFard($0, on: now) },
             onSettings: { showSettings = true },
             onHistory: { showHistory = true }
         )
         .onAppear { appeared = true }
+        // Move on the moment the countdown runs out, not at the next clock tick.
+        .task(id: sky.countdownTo) {
+            guard let wait = sky.countdownTo?.timeIntervalSinceNow, wait > 0 else { return }
+            try? await Task.sleep(for: .seconds(wait))
+            if !Task.isCancelled { now = Date() }
+        }
     }
 
     private var trackerData: TrackerData {

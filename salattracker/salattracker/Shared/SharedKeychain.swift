@@ -23,6 +23,12 @@ enum SharedKeychain {
         }
     }
 
+    /// Store `token` and read it back; true only if it's really there.
+    static func save(_ token: String) -> Bool {
+        write(token)
+        return read() == token
+    }
+
     private static func baseQuery() -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

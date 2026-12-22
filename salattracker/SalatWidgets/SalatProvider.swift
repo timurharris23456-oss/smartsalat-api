@@ -4,8 +4,7 @@
 //
 //  One timeline provider feeds every widget. Each entry carries the full
 //  snapshot; the views render the slice they need. Entries are placed at each
-//  remaining prayer time so "next prayer" flips exactly on time, and live
-//  countdowns use Text(timerInterval:).
+//  remaining prayer time so "next prayer" flips exactly on time, plus midnight.
 //
 
 import WidgetKit
@@ -30,9 +29,15 @@ struct SalatProvider: TimelineProvider {
         let now = Date()
         let data = WidgetData.load(now: now)
         var entries = [SalatEntry(date: now, data: data)]
+        let calendar = Calendar.current
+        let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+        // From midnight on, show the new day instead of yesterday's checks.
+        let nextDay = midnight.map { WidgetData.load(now: $0) }
         for boundary in WidgetSchedule.refreshDates(now: now, today: data.todayTimes,
-                                                     tomorrowFajr: data.tomorrowFajr) {
-            entries.append(SalatEntry(date: boundary, data: data))
+                                                     tomorrowFajr: data.tomorrowFajr,
+                                                     midnight: midnight) {
+            let isNextDay = midnight.map { boundary >= $0 } ?? false
+            entries.append(SalatEntry(date: boundary, data: isNextDay ? nextDay ?? data : data))
         }
         // Reload after the last boundary (tomorrow's Fajr) to recompute the new day.
         completion(Timeline(entries: entries, policy: .atEnd))

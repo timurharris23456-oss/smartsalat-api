@@ -38,6 +38,26 @@ enum SharedStore {
         AppGroup.defaults.set(data, forKey: SharedKeys.records(for: username))
     }
 
+    // MARK: - Unsynced days
+
+    /// Days changed on this device that the server hasn't confirmed yet. Kept so
+    /// a failed upload is retried instead of being overwritten by the next sync.
+    static func unsyncedDays(for username: String) -> Set<String> {
+        Set(AppGroup.defaults.stringArray(forKey: SharedKeys.unsyncedDays(for: username)) ?? [])
+    }
+
+    static func markUnsynced(_ days: Set<String>, for username: String) {
+        saveUnsynced(unsyncedDays(for: username).union(days), for: username)
+    }
+
+    static func markSynced(_ days: Set<String>, for username: String) {
+        saveUnsynced(unsyncedDays(for: username).subtracting(days), for: username)
+    }
+
+    private static func saveUnsynced(_ days: Set<String>, for username: String) {
+        AppGroup.defaults.set(days.sorted(), forKey: SharedKeys.unsyncedDays(for: username))
+    }
+
     // MARK: - Leaderboard snapshot
 
     static func saveLeaderboard(_ entries: [LeaderEntry]) {

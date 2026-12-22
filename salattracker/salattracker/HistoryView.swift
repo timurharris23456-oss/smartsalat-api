@@ -11,6 +11,10 @@
 
 import SwiftUI
 
+/// Text on a coloured fill (day cells, Save): dark mode's fills are bright, so
+/// white would be unreadable there. The mockup uses dark text too.
+private let onFill = Color.adaptive(light: 0xFFFFFF, dark: 0x1A1510)
+
 struct HistoryView: View {
     @ObservedObject var store: PrayerStore
 
@@ -44,15 +48,16 @@ struct HistoryView: View {
             }
         }
         .animation(Theme.motion, value: editingDay)
+        // Seven columns can't fit the very largest sizes.
+        .dynamicTypeSize(...SkyTone.largestType)
     }
 
     // MARK: - Month header
 
     private var monthHeader: some View {
         HStack {
-            Button { changeMonth(-1) } label: {
-                Image(systemName: "chevron.left").font(.headline)
-            }
+            Button { changeMonth(-1) } label: { ChevronLabel("chevron.left") }
+            .accessibilityLabel("Previous month")
             .disabled(!canGoBackMonth)
             .opacity(canGoBackMonth ? 1 : 0.3)
             Spacer()
@@ -60,9 +65,8 @@ struct HistoryView: View {
                 .font(Theme.font(.headline))
                 .foregroundStyle(Theme.text)
             Spacer()
-            Button { changeMonth(1) } label: {
-                Image(systemName: "chevron.right").font(.headline)
-            }
+            Button { changeMonth(1) } label: { ChevronLabel("chevron.right") }
+            .accessibilityLabel("Next month")
             .disabled(!canGoForwardMonth)
             .opacity(canGoForwardMonth ? 1 : 0.3)
         }
@@ -79,6 +83,7 @@ struct HistoryView: View {
                     .frame(maxWidth: .infinity)
             }
         }
+        .accessibilityHidden(true)   // each day reads out its own weekday
     }
 
     // MARK: - Calendar grid
@@ -104,6 +109,8 @@ struct HistoryView: View {
             Text("\(cal.component(.day, from: date))")
                 .font(Theme.monoNumber(.subheadline, .semibold))
                 .foregroundStyle(style.textColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
                 .background(style.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -137,7 +144,7 @@ struct HistoryView: View {
         // Today: orange ring (matches the legend), filled green only when done.
         if cal.isDate(day, inSameDayAs: today) {
             return CellStyle(fill: count == 5 ? Theme.accent : Theme.subtle.opacity(0.14),
-                             textColor: count == 5 ? .white : Theme.text,
+                             textColor: count == 5 ? onFill : Theme.text,
                              ring: Theme.primary, tappable: true)
         }
         // Before the user started: not tracked — no colour, but still fixable.
@@ -147,9 +154,9 @@ struct HistoryView: View {
         }
         // Days since the user started are coloured by how complete they were.
         switch count {
-        case 5:  return CellStyle(fill: Theme.accent, textColor: .white, ring: .clear, tappable: true)
-        case 4:  return CellStyle(fill: Theme.primary, textColor: .white, ring: .clear, tappable: true)
-        default: return CellStyle(fill: missedRed, textColor: .white, ring: .clear, tappable: true)
+        case 5:  return CellStyle(fill: Theme.accent, textColor: onFill, ring: .clear, tappable: true)
+        case 4:  return CellStyle(fill: Theme.primary, textColor: onFill, ring: .clear, tappable: true)
+        default: return CellStyle(fill: missedRed, textColor: onFill, ring: .clear, tappable: true)
         }
     }
 
@@ -174,6 +181,8 @@ struct HistoryView: View {
                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(ring, lineWidth: 2))
                 .frame(width: 14, height: 14)
             Text(label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
         }
     }
 
@@ -206,6 +215,7 @@ struct HistoryView: View {
             Color.black.opacity(0.45)
                 .ignoresSafeArea()
                 .onTapGesture { editingDay = nil }
+                .accessibilityHidden(true)
             DayEditorCard(
                 store: store,
                 day: day,
@@ -217,6 +227,9 @@ struct HistoryView: View {
             )
             .padding(.horizontal, 16)
             .transition(.move(edge: .bottom).combined(with: .opacity))
+            // VoiceOver stays inside the editor; the escape gesture closes it.
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) { editingDay = nil }
         }
     }
 
@@ -249,24 +262,19 @@ struct HistoryView: View {
         cal.isDate(month, equalTo: Date(), toGranularity: .month)
     }
 
-    private var daysElapsedInMonth: Int {
-        if isCurrentMonth { return cal.component(.day, from: Date()) }
-        return cal.range(of: .day, in: .month, for: month)?.count ?? 30
+    /// The month's days that count: from the day the user started, up to today —
+    /// the same days the calendar colours.
+    private var trackedDays: [Date] {
+        let today = cal.startOfDay(for: Date())
+        let start = cal.startOfDay(for: store.startDate)
+        return gridDays.compactMap { $0 }.filter { $0 >= start && $0 <= today }
     }
 
     private var monthDone: Int {
-        guard let firstOfMonth = cal.date(from: cal.dateComponents([.year, .month], from: month))
-        else { return 0 }
-        var total = 0
-        for i in 0..<daysElapsedInMonth {
-            if let d = cal.date(byAdding: .day, value: i, to: firstOfMonth) {
-                total += store.record(for: d).fard.count
-            }
-        }
-        return total
+        trackedDays.reduce(0) { $0 + store.record(for: $1).fard.count }
     }
 
-    private var monthPossible: Int { daysElapsedInMonth * 5 }
+    private var monthPossible: Int { trackedDays.count * 5 }
 
     private var canGoBackMonth: Bool { month > startMonth }
 
@@ -291,9 +299,22 @@ struct HistoryView: View {
 
     private func accessibilityLabel(for date: Date, style: CellStyle) -> String {
         let count = store.record(for: date).fard.count
-        let dayNum = cal.component(.day, from: date)
-        if !style.tappable { return "Day \(dayNum), upcoming" }
-        return "Day \(dayNum), \(count) of 5 prayed"
+        let day = date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+        if !style.tappable { return "\(day), upcoming" }
+        return "\(cal.isDateInToday(date) ? "Today, " : "")\(day), \(count) of 5 prayed"
+    }
+}
+
+/// A ‹ or › with a finger-sized tap area.
+private struct ChevronLabel: View {
+    let symbol: String
+    init(_ symbol: String) { self.symbol = symbol }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.headline)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 }
 
@@ -308,20 +329,11 @@ private struct DayEditorCard: View {
     let onNext: () -> Void
     let onClose: () -> Void
 
-    @State private var pending: Set<Prayer>
+    /// Unsaved changes by day, so moving with ‹ › doesn't throw them away.
+    @State private var edits: [Date: Set<Prayer>] = [:]
     private let service = PrayerTimeService()
 
-    init(store: PrayerStore, day: Date, canGoPrev: Bool, canGoNext: Bool,
-         onPrev: @escaping () -> Void, onNext: @escaping () -> Void, onClose: @escaping () -> Void) {
-        self.store = store
-        self.day = day
-        self.canGoPrev = canGoPrev
-        self.canGoNext = canGoNext
-        self.onPrev = onPrev
-        self.onNext = onNext
-        self.onClose = onClose
-        _pending = State(initialValue: store.record(for: day).fard)
-    }
+    private var pending: Set<Prayer> { edits[day] ?? store.record(for: day).fard }
 
     private var isFriday: Bool { IslamicDay.isFriday(day, in: .current) }
 
@@ -333,17 +345,18 @@ private struct DayEditorCard: View {
     }
 
     var body: some View {
+        let times = times
         VStack(spacing: 14) {
             header
             VStack(spacing: 8) {
                 ForEach(Prayer.allCases) { prayer in
-                    row(prayer)
+                    row(prayer, time: times[prayer])
                 }
             }
             Button(action: save) {
                 Text("Save")
                     .font(Theme.font(.headline))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(onFill)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
                     .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -356,17 +369,14 @@ private struct DayEditorCard: View {
                 .fill(Theme.surface)
                 .shadow(color: Theme.shadow.opacity(0.25), radius: 24, y: 10)
         )
-        // Re-seed pending whenever the ‹ › navigation swaps the day.
-        .onChange(of: day) { _, newDay in
-            pending = store.record(for: newDay).fard
-        }
     }
 
     private var header: some View {
         HStack {
-            Button(action: onPrev) { Image(systemName: "chevron.left") }
+            Button(action: onPrev) { ChevronLabel("chevron.left") }
+                .accessibilityLabel("Previous day")
                 .disabled(!canGoPrev).opacity(canGoPrev ? 1 : 0.3)
-            Spacer()
+            Spacer(minLength: 0)
             VStack(spacing: 2) {
                 Text(day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                     .font(Theme.font(.headline))
@@ -375,56 +385,72 @@ private struct DayEditorCard: View {
                     .font(Theme.font(.caption))
                     .foregroundStyle(Theme.subtle)
             }
-            Spacer()
-            Button(action: onNext) { Image(systemName: "chevron.right") }
+            .multilineTextAlignment(.center)
+            Spacer(minLength: 0)
+            Button(action: onNext) { ChevronLabel("chevron.right") }
+                .accessibilityLabel("Next day")
                 .disabled(!canGoNext).opacity(canGoNext ? 1 : 0.3)
         }
-        .font(.headline)
         .foregroundStyle(Theme.primary)
     }
 
-    private func row(_ prayer: Prayer) -> some View {
+    private func row(_ prayer: Prayer, time: Date?) -> some View {
         let on = pending.contains(prayer)
+        // Same rule as the tracker: today's later prayers can't be marked yet.
+        let isUpcoming = time.map { $0 > Date() } ?? false
         return Button {
-            if on { pending.remove(prayer) } else { pending.insert(prayer) }
+            edits[day] = pending.symmetricDifference([prayer])
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: prayer.symbolName)
+                Image(systemName: trackerSymbol(for: prayer))
                     .font(.system(size: 15))
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
                     .background(iconGradient(prayer), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                Text(prayer.displayName(friday: isFriday))
+                let name = Text(prayer.displayName(friday: isFriday))
                     .font(Theme.font(.subheadline, .semibold))
                     .foregroundStyle(Theme.text)
-                Text(prayer.displayArabicName(friday: isFriday))
-                    .font(Theme.font(.caption))
-                    .foregroundStyle(Theme.subtle)
-                Spacer()
-                if let t = times[prayer] {
+                // As on the tracker: the Arabic name shows when both fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        name
+                        Text(prayer.displayArabicName(friday: isFriday))
+                            .font(Theme.font(.caption))
+                            .foregroundStyle(Theme.subtle)
+                    }
+                    name
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let t = time {
                     Text(t.formatted(Date.FormatStyle(date: .omitted, time: .shortened,
                                                       timeZone: store.displayTimeZone)))
                         .font(Theme.monoNumber(.caption, .medium))
                         .foregroundStyle(Theme.subtle)
+                        .fixedSize()
                 }
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 26))
                     .foregroundStyle(on ? Theme.accent : Theme.subtle.opacity(0.4))
                     .contentTransition(.symbolEffect(.replace))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(isUpcoming && !on)
+        .opacity(isUpcoming && !on ? 0.45 : 1)
         .sensoryFeedback(.impact(weight: .light), trigger: on)
-        .accessibilityLabel("\(prayer.name), \(on ? "prayed" : "not prayed")")
+        .accessibilityLabel("\(prayer.shortDisplayName(friday: isFriday)), \(on ? "prayed" : isUpcoming ? "upcoming" : "not prayed")")
     }
 
     /// Apply only the prayers that changed, via the normal marking path.
     private func save() {
-        let original = store.record(for: day).fard
-        for prayer in Prayer.allCases where pending.contains(prayer) != original.contains(prayer) {
-            store.toggleFard(prayer, on: day)
+        for (day, marks) in edits {
+            for prayer in marks.symmetricDifference(store.record(for: day).fard) {
+                store.toggleFard(prayer, on: day)
+            }
         }
         onClose()
     }
