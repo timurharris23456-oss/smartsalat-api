@@ -6,6 +6,8 @@
 //  its own gradient plus light celestial decoration (stars, sun, moon, clouds).
 //  Phases crossfade; nothing animates continuously, so it stays easy on the GPU
 //  and respects Reduce Motion (the crossfade is dropped, the look is unchanged).
+//  Everything is clipped to the sky's own bounds so no sun or cloud spills into
+//  the list below.
 //
 
 import SwiftUI
@@ -22,6 +24,7 @@ struct SkyBackground: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.8), value: phase)
+        .clipped()
         .accessibilityHidden(true)
     }
 }
@@ -38,6 +41,8 @@ private struct SkyLayer: View {
                 LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
                 decoration(w: w, h: h)
             }
+            .frame(width: w, height: h)
+            .clipped()
         }
     }
 
@@ -68,32 +73,50 @@ private struct SkyLayer: View {
     private func decoration(w: CGFloat, h: CGFloat) -> some View {
         switch phase {
         case .fajr:
-            Stars(count: 14, seed: 1, maxY: 0.45, opacity: 0.5, in: w, h)
+            Stars(count: 14, seed: 1, maxY: 0.4, opacity: 0.45, in: w, h)
         case .dhuhr:
-            Sun(color: Color(hex: 0xFFF4CE), at: CGPoint(x: w * 0.78, y: h * 0.26),
-                radius: w * 0.14, glow: w * 0.30)
-            Clouds(in: w, h, tint: .white.opacity(0.8))
+            SunDisc(color: Color(hex: 0xFFF4CE), at: CGPoint(x: w * 0.82, y: h * 0.13),
+                    radius: w * 0.10, glow: w * 0.30)
+            // Soft clouds sit between the top row and the name, never on either.
+            Cloud(tint: .white.opacity(0.5), scale: 1.0)
+                .frame(width: w * 0.44, height: h * 0.07)
+                .position(x: w * 0.26, y: h * 0.24)
+            Cloud(tint: .white.opacity(0.4), scale: 0.8)
+                .frame(width: w * 0.32, height: h * 0.06)
+                .position(x: w * 0.76, y: h * 0.29)
         case .asr:
-            Sun(color: Color(hex: 0xFFE2A6), at: CGPoint(x: w * 0.74, y: h * 0.42),
-                radius: w * 0.13, glow: w * 0.34)
-            Clouds(in: w, h, tint: Color(hex: 0xFBE6C4).opacity(0.75))
+            // A lower sun sitting just above a soft horizon band.
+            SunDisc(color: Color(hex: 0xFFE2A6), at: CGPoint(x: w * 0.78, y: h * 0.14),
+                    radius: w * 0.09, glow: w * 0.26)
+            Cloud(tint: Color(hex: 0xFBE6C4).opacity(0.45), scale: 1.0)
+                .frame(width: w * 0.42, height: h * 0.07)
+                .position(x: w * 0.26, y: h * 0.24)
         case .maghrib:
-            Sun(color: Color(hex: 0xFFC773), at: CGPoint(x: w * 0.5, y: h * 0.96),
-                radius: w * 0.22, glow: w * 0.5)
-            Clouds(in: w, h, tint: Color(hex: 0xE9A77E).opacity(0.65))
+            // Sunset: only a soft glow at the horizon, no hard-edged disc.
+            RadialGradient(colors: [Color(hex: 0xFFD08A).opacity(0.9),
+                                    Color(hex: 0xF4993D).opacity(0.35),
+                                    .clear],
+                           center: .init(x: 0.5, y: 1.02),
+                           startRadius: 0, endRadius: w * 0.72)
+            Cloud(tint: Color(hex: 0xE9A77E).opacity(0.42), scale: 1.0)
+                .frame(width: w * 0.42, height: h * 0.06)
+                .position(x: w * 0.26, y: h * 0.22)
+            Cloud(tint: Color(hex: 0xD98A86).opacity(0.38), scale: 0.85)
+                .frame(width: w * 0.32, height: h * 0.055)
+                .position(x: w * 0.76, y: h * 0.28)
         case .isha, .allDone:
             Stars(count: 26, seed: 7, maxY: 0.8, opacity: 0.85, in: w, h)
             CrescentMoon(skyColor: Color(hex: 0x0E1636))
-                .frame(width: w * 0.16, height: w * 0.16)
-                .position(x: w * 0.76, y: h * 0.26)
+                .frame(width: w * 0.10, height: w * 0.10)
+                .position(x: w * 0.82, y: h * 0.30)
         }
     }
 }
 
 // MARK: - Pieces
 
-/// A soft sun disc with a radial glow halo.
-private struct Sun: View {
+/// A soft sun disc with a radial glow halo (noon / afternoon).
+private struct SunDisc: View {
     let color: Color
     let at: CGPoint
     let radius: CGFloat
@@ -102,42 +125,42 @@ private struct Sun: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(RadialGradient(colors: [color.opacity(0.9), color.opacity(0)],
+                .fill(RadialGradient(colors: [color.opacity(0.85), color.opacity(0)],
                                      center: .center, startRadius: 0, endRadius: glow))
                 .frame(width: glow * 2, height: glow * 2)
             Circle()
                 .fill(color)
                 .frame(width: radius * 2, height: radius * 2)
-                .blur(radius: 2)
+                .blur(radius: 3)
         }
         .position(at)
     }
 }
 
-/// A couple of soft, blurred clouds.
-private struct Clouds: View {
-    let w: CGFloat
-    let h: CGFloat
+/// A cloud built from several overlapping, wide-and-thin blurred ellipses.
+private struct Cloud: View {
     let tint: Color
-
-    init(in w: CGFloat, _ h: CGFloat, tint: Color) {
-        self.w = w; self.h = h; self.tint = tint
-    }
+    var scale: CGFloat = 1.0
 
     var body: some View {
-        ZStack {
-            cloud(width: w * 0.42, height: h * 0.10)
-                .position(x: w * 0.30, y: h * 0.40)
-            cloud(width: w * 0.32, height: h * 0.08)
-                .position(x: w * 0.68, y: h * 0.58)
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            ZStack {
+                puff(w * 0.62, h * 0.9, x: w * 0.34, y: h * 0.58)
+                puff(w * 0.5, h * 0.75, x: w * 0.58, y: h * 0.48)
+                puff(w * 0.7, h * 0.55, x: w * 0.5, y: h * 0.7)
+                puff(w * 0.42, h * 0.62, x: w * 0.74, y: h * 0.62)
+            }
+            .blur(radius: 7 * scale)
         }
     }
 
-    private func cloud(width: CGFloat, height: CGFloat) -> some View {
-        Capsule()
+    private func puff(_ w: CGFloat, _ h: CGFloat, x: CGFloat, y: CGFloat) -> some View {
+        Ellipse()
             .fill(tint)
-            .frame(width: width, height: height)
-            .blur(radius: 10)
+            .frame(width: w, height: h)
+            .position(x: x, y: y)
     }
 }
 

@@ -18,9 +18,16 @@ enum SkyTone {
     static let subtle = Color(hex: 0xB9AEA0)
     static let orange = Color(hex: 0xF7A21B)
     static let green = Color(hex: 0x37C85A)
-    static let rowFill = Color.white.opacity(0.055)
-    static let glass = Color.white.opacity(0.14)
+    static let rowFill = Color.white.opacity(0.07)
+    static let glass = Color.white.opacity(0.16)
     static let hairline = Color.white.opacity(0.10)
+}
+
+/// Tracker-only icon tweaks. Asr gets a lower sun over a horizon so it reads
+/// differently from Dhuhr's full sun. Prayer.symbolName is left untouched so the
+/// widgets and notifications keep their icons.
+func trackerSymbol(for prayer: Prayer) -> String {
+    prayer == .asr ? "sun.horizon.fill" : prayer.symbolName
 }
 
 // MARK: - Live countdown
@@ -49,31 +56,34 @@ struct SkyHeroView: View {
     var isFriday: Bool = false
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 4) {
             Text(label)
                 .font(Theme.font(.caption, .semibold))
                 .tracking(2.5)
-                .foregroundStyle(SkyTone.text.opacity(0.75))
+                .foregroundStyle(.white.opacity(0.85))
 
             if state.mode == .allDone {
                 Text("All 5 prayed")
-                    .font(Theme.font(size: 46, .bold))
-                    .foregroundStyle(nameGradient)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-            } else if let prayer = state.prayer {
-                Text(prayer.displayName(friday: isFriday))
                     .font(Theme.font(size: 52, .bold))
                     .foregroundStyle(nameGradient)
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
+                    .padding(.vertical, -6)
+            } else if let prayer = state.prayer {
+                Text(prayer.displayName(friday: isFriday))
+                    .font(Theme.font(size: 60, .bold))
+                    .foregroundStyle(nameGradient)
+                    .minimumScaleFactor(0.45)
+                    .lineLimit(1)
+                    .padding(.vertical, -8)
                 Text(prayer.displayArabicName(friday: isFriday))
                     .font(Theme.font(.title3))
-                    .foregroundStyle(SkyTone.text.opacity(0.85))
+                    .foregroundStyle(.white.opacity(0.88))
+                    .padding(.top, 4)
             }
 
             pills
-                .padding(.top, 2)
+                .padding(.top, 6)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -107,8 +117,8 @@ struct SkyHeroView: View {
                 }
                 glassPill {
                     Image(systemName: "hourglass")
-                    Text(state.mode == .current ? "ends " : "in ")
-                        .foregroundStyle(SkyTone.subtle)
+                    Text(state.mode == .current ? "ends in " : "in ")
+                        .foregroundStyle(.white.opacity(0.85))
                     LiveCountdown(to: state.countdownTo)
                 }
             }
@@ -163,21 +173,21 @@ struct PrayerBubble: View {
 
     var body: some View {
         Button(action: onTap) {
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
                 ZStack {
                     circle
                     symbol
                 }
-                .frame(width: 46, height: 46)
+                .frame(width: 44, height: 44)
 
                 Text(prayer.shortDisplayName(friday: isFriday))
-                    .font(Theme.font(.caption2, .medium))
-                    .foregroundStyle(state == .featured ? SkyTone.text : SkyTone.subtle)
+                    .font(Theme.font(.caption2, .semibold))
+                    .foregroundStyle(state == .featured ? .white : .white.opacity(0.88))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(timeString)
-                    .font(Theme.monoNumber(size: 10, .medium))
-                    .foregroundStyle(SkyTone.subtle.opacity(0.9))
+                    .font(Theme.monoNumber(size: 11, .semibold))
+                    .foregroundStyle(.white.opacity(0.8))
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -211,13 +221,13 @@ struct PrayerBubble: View {
                 .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(.white)
         case .featured:
-            Image(systemName: prayer.symbolName)
+            Image(systemName: trackerSymbol(for: prayer))
                 .font(.system(size: 20))
                 .foregroundStyle(SkyTone.orange)
         case .upcoming:
-            Image(systemName: prayer.symbolName)
+            Image(systemName: trackerSymbol(for: prayer))
                 .font(.system(size: 18))
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(.white.opacity(0.8))
         }
     }
 
@@ -245,6 +255,8 @@ struct TrackerPrayerRow: View {
     /// Highlighted as the featured prayer; `highlightLabel` is "NEXT" or "NOW".
     let highlighted: Bool
     let highlightLabel: String
+    /// "in" for the next prayer, "ends in" for the current one.
+    var countdownPrefix: String = "in"
     let countdownTo: Date?
     let hasArrived: Bool
     let done: Bool
@@ -252,25 +264,24 @@ struct TrackerPrayerRow: View {
     let onToggle: () -> Void
 
     var body: some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 12) {
             iconTile
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 7) {
                     Text(prayer.displayName(friday: isFriday))
                         .font(Theme.font(.headline))
-                        .foregroundStyle(SkyTone.text)
+                        .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                     Text(prayer.displayArabicName(friday: isFriday))
                         .font(Theme.font(.subheadline))
-                        .foregroundStyle(SkyTone.subtle)
+                        .foregroundStyle(.white.opacity(0.7))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
                 if highlighted {
                     HStack(spacing: 4) {
-                        Text("\(highlightLabel) ·")
-                        Text("in ")
+                        Text("\(highlightLabel) · \(countdownPrefix) ")
                         LiveCountdown(to: countdownTo)
                     }
                     .font(Theme.monoNumber(.caption2, .semibold))
@@ -282,10 +293,11 @@ struct TrackerPrayerRow: View {
             check
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(SkyTone.rowFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.vertical, 6)
+        .frame(minHeight: 46)
+        .background(SkyTone.rowFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(highlighted ? SkyTone.orange.opacity(0.9) : .clear, lineWidth: 1.5)
         )
         .shadow(color: highlighted ? SkyTone.orange.opacity(0.35) : .clear, radius: 10)
@@ -298,13 +310,13 @@ struct TrackerPrayerRow: View {
     }
 
     private var iconTile: some View {
-        Image(systemName: prayer.symbolName)
-            .font(.system(size: 17))
+        Image(systemName: trackerSymbol(for: prayer))
+            .font(.system(size: 16))
             .foregroundStyle(.white)
-            .frame(width: 42, height: 42)
-            .background(iconGradient, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .frame(width: 38, height: 38)
+            .background(iconGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .saturation(hasArrived ? 1 : 0.5)
-            .opacity(hasArrived ? 1 : 0.8)
+            .opacity(hasArrived ? 1 : 0.85)
     }
 
     private var time_: some View {
@@ -312,11 +324,11 @@ struct TrackerPrayerRow: View {
         return HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text(parts.0)
                 .font(Theme.monoNumber(.callout, .semibold))
-                .foregroundStyle(hasArrived ? SkyTone.text : SkyTone.subtle)
+                .foregroundStyle(hasArrived ? .white : .white.opacity(0.65))
             if !parts.1.isEmpty {
                 Text(parts.1)
                     .font(Theme.monoNumber(size: 10, .semibold))
-                    .foregroundStyle(SkyTone.subtle)
+                    .foregroundStyle(.white.opacity(0.65))
             }
         }
     }

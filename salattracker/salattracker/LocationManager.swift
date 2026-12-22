@@ -15,6 +15,9 @@ final class LocationManager: NSObject, ObservableObject {
     @Published private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
     /// Device compass heading in degrees from true north (0–360), or nil if unavailable.
     @Published private(set) var heading: CLLocationDirection?
+    /// Reverse-geocoded city name for the current location, cached across
+    /// launches. nil until resolved (callers fall back to "Your location").
+    @Published private(set) var localityName: String?
 
     var isDenied: Bool {
         authorizationStatus == .denied || authorizationStatus == .restricted
@@ -23,6 +26,9 @@ final class LocationManager: NSObject, ObservableObject {
     var headingAvailable: Bool { CLLocationManager.headingAvailable() }
 
     private let manager = CLLocationManager()
+    private let geocoder = CLGeocoder()
+    private var lastGeocoded: CLLocationCoordinate2D?
+    private static let localityCacheKey = "cachedLocalityName"
 
     override init() {
         super.init()
@@ -30,6 +36,31 @@ final class LocationManager: NSObject, ObservableObject {
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         manager.headingFilter = 1
         authorizationStatus = manager.authorizationStatus
+        // Show the last known city immediately on launch.
+        localityName = AppGroup.defaults.string(forKey: Self.localityCacheKey)
+    }
+
+    /// Reverse-geocode a fix into a city name, throttled so we don't re-query for
+    /// small movements. Keeps the last good name (and cache) if it fails.
+    private func resolveLocality(for coordinate: CLLocationCoordinate2D) {
+        if let last = lastGeocoded, localityName != nil {
+            let a = CLLocation(latitude: last.latitude, longitude: last.longitude)
+            let b = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+            if a.distance(from: b) < 3000 { return }   // < 3 km — same place
+        }
+        lastGeocoded = coordinate
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        geocoder.reverseGeocodeLocation(location) { [weak self] placemarks, _ in
+            guard let placemark = placemarks?.first else { return }
+            let name = placemark.locality
+                ?? placemark.subAdministrativeArea
+                ?? placemark.administrativeArea
+            guard let name else { return }
+            Task { @MainActor in
+                self?.localityName = name
+                AppGroup.defaults.set(name, forKey: Self.localityCacheKey)
+            }
+        }
     }
 
     func startHeading() {
@@ -71,6 +102,7 @@ extension LocationManager: CLLocationManagerDelegate {
         guard let coordinate = locations.last?.coordinate else { return }
         Task { @MainActor in
             self.coordinate = coordinate
+            self.resolveLocality(for: coordinate)
         }
     }
 

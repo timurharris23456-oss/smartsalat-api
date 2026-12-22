@@ -129,21 +129,23 @@ struct HistoryView: View {
         let day = cal.startOfDay(for: date)
         let count = store.record(for: day).fard.count
 
+        // Future days: not tracked yet, faint, not tappable.
         if day > today {
-            return CellStyle(fill: Theme.subtle.opacity(0.08),
-                             textColor: Theme.subtle.opacity(0.5),
+            return CellStyle(fill: .clear, textColor: Theme.subtle.opacity(0.4),
                              ring: .clear, tappable: false)
         }
+        // Today: orange ring (matches the legend), filled green only when done.
         if cal.isDate(day, inSameDayAs: today) {
-            return CellStyle(fill: count == 5 ? Theme.accent : Theme.subtle.opacity(0.12),
+            return CellStyle(fill: count == 5 ? Theme.accent : Theme.subtle.opacity(0.14),
                              textColor: count == 5 ? .white : Theme.text,
                              ring: Theme.primary, tappable: true)
         }
-        // Days before the user had any record: neutral, still fixable.
+        // Before the user started: not tracked — no colour, but still fixable.
         if day < cal.startOfDay(for: store.startDate) {
-            return CellStyle(fill: Theme.subtle.opacity(0.10),
-                             textColor: Theme.subtle, ring: .clear, tappable: true)
+            return CellStyle(fill: .clear, textColor: Theme.subtle.opacity(0.55),
+                             ring: .clear, tappable: true)
         }
+        // Days since the user started are coloured by how complete they were.
         switch count {
         case 5:  return CellStyle(fill: Theme.accent, textColor: .white, ring: .clear, tappable: true)
         case 4:  return CellStyle(fill: Theme.primary, textColor: .white, ring: .clear, tappable: true)

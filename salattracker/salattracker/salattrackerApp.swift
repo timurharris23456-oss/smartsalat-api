@@ -59,7 +59,7 @@ struct salattrackerApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AppRootView()
+            rootContent
                 .environmentObject(store)
                 .environmentObject(auth)
                 .environmentObject(onboarding)
@@ -77,6 +77,21 @@ struct salattrackerApp: App {
                     }
                 }
         }
+    }
+
+    /// The real app root, or — in DEBUG only, when launched with `-SKY_PREVIEW 1`
+    /// — the sign-in-free sky-header preview harness.
+    @ViewBuilder
+    private var rootContent: some View {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "SKY_PREVIEW") {
+            SkyPreviewHarness()
+        } else {
+            AppRootView()
+        }
+        #else
+        AppRootView()
+        #endif
     }
 }
 
