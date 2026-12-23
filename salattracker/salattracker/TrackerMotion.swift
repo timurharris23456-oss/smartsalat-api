@@ -20,6 +20,8 @@ enum TrackerMotion {
     static let undo = Animation.easeOut(duration: 0.2)
     /// What a mark leads to: the highlight and hero moving on.
     static let follow = Animation.spring(response: 0.55, dampingFraction: 0.90).delay(0.22)
+    /// The streak's number rolling over.
+    static let roll = Animation.spring(response: 0.26, dampingFraction: 0.84)
     /// Everything, when Reduce Motion is on: a short fade.
     static let fade = Animation.easeInOut(duration: 0.25)
 }

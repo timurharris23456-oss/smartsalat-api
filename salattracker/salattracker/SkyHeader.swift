@@ -257,6 +257,8 @@ struct PrayerBubble: View {
     let canMark: Bool
     var isFriday: Bool = false
     var reduceMotion: Bool = false
+    /// The streak's spark starts from this one.
+    var launches: Bool = false
     let onTap: () -> Void
 
     var body: some View {
@@ -315,6 +317,7 @@ struct PrayerBubble: View {
             PrayerCheck(isOn: state == .prayed, size: 44, reduceMotion: reduceMotion)
         }
         .frame(width: 44, height: 44)
+        .sparkEnd(.check, active: launches)
         // Marked: at once. Becoming the next one: a beat after the mark.
         .animation(reduceMotion || state != .featured ? TrackerMotion.fade : TrackerMotion.follow,
                    value: state)
@@ -350,6 +353,8 @@ struct TrackerPrayerRow: View {
     /// How much larger than default the user's text size is (1 = default).
     var typeScale: CGFloat = 1
     var reduceMotion: Bool = false
+    /// The streak's spark starts from this one.
+    var launches: Bool = false
     let onToggle: () -> Void
 
     /// 1.0 at the minimum height, growing a little (capped) as the row grows.
@@ -482,6 +487,7 @@ struct TrackerPrayerRow: View {
             PrayerCheck(isOn: done, size: size, reduceMotion: reduceMotion)
         }
         .frame(width: size, height: size)
+        .sparkEnd(.check, active: launches)
     }
 
     private var a11yLabel: String {

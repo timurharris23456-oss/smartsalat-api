@@ -15,6 +15,9 @@
 //    -SKY_LEFT 1             the last sky starts with one prayer (Isha) left
 //    -SKY_SECONDS 3605       the countdown starts with this many seconds left
 //    -SKY_CALM 1             as with Reduce Motion on
+//    -SKY_EMPTY 1            nothing marked yet, so the first mark raises the streak
+//    -SKY_STREAK 42          the streak before today's first prayer
+//    -SKY_CLOCK 1513         the time of day, instead of the sky's own
 //
 //  Marking works as in the app (on the sample day; nothing is saved), and the
 //  gear moves on to the next sky.
@@ -29,9 +32,14 @@ struct SkyPreviewHarness: View {
     @State private var showHistory = UserDefaults.standard.bool(forKey: "SKY_HISTORY")
     @StateObject private var store = PrayerStore(sampleRecords: SkyPreviewSamples.records)
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var historyCovers = false
     /// What has been marked in each sky, once something has.
-    @State private var marked: [Int: Set<Prayer>] =
-        UserDefaults.standard.bool(forKey: "SKY_LEFT") ? [5: [.fajr, .dhuhr, .asr, .maghrib]] : [:]
+    @State private var marked: [Int: Set<Prayer>] = {
+        if UserDefaults.standard.bool(forKey: "SKY_EMPTY") {
+            return Dictionary(uniqueKeysWithValues: (0...5).map { ($0, []) })
+        }
+        return UserDefaults.standard.bool(forKey: "SKY_LEFT") ? [5: [.fajr, .dhuhr, .asr, .maghrib]] : [:]
+    }()
 
     private var reduceMotion: Bool {
         systemReduceMotion || UserDefaults.standard.bool(forKey: "SKY_CALM")
@@ -43,7 +51,8 @@ struct SkyPreviewHarness: View {
 
     private var data: TrackerData {
         let sample = samples[index]
-        var data = SkyPreviewSamples.data(now: sample.now, marked: marked[index] ?? sample.marked)
+        var data = SkyPreviewSamples.data(now: SkyPreviewSamples.clock ?? sample.now,
+                                          marked: marked[index] ?? sample.marked)
         data.streak = store.streak   // live, so a History fix shows up here
         return data
     }
@@ -52,6 +61,9 @@ struct SkyPreviewHarness: View {
         var set = marked[index] ?? samples[index].marked
         if set.remove(prayer) == nil { set.insert(prayer) }
         marked[index] = set
+        // The streak is the real one, worked out from the sample records: today
+        // counts while anything is marked.
+        if store.record(for: Date()).countsForStreak == set.isEmpty { store.toggleFard(.fajr) }
     }
 
     var body: some View {
@@ -59,6 +71,7 @@ struct SkyPreviewHarness: View {
             data: data,
             reduceMotion: reduceMotion,
             isUncovered: !showHistory,
+            holdsStreak: historyCovers,
             onToggleFard: toggle,
             onSettings: { index = (index + 1) % samples.count },   // the gear cycles skies here
             onHistory: { showHistory = true }
@@ -66,7 +79,8 @@ struct SkyPreviewHarness: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             FloatingTabBar(selectedTab: $selectedTab)
         }
-        .sheet(isPresented: $showHistory) {
+        .onChange(of: showHistory) { _, isShowing in if isShowing { historyCovers = true } }
+        .sheet(isPresented: $showHistory, onDismiss: { historyCovers = false }) {
             NavigationStack {
                 HistoryView(store: store)
                     .toolbar {
@@ -94,16 +108,24 @@ enum SkyPreviewSamples {
 
     static let tz = TimeZone.current
 
+    static var clock: Date? {
+        let time = UserDefaults.standard.integer(forKey: "SKY_CLOCK")
+        return time > 0 ? at(time / 100, time % 100) : nil
+    }
+
     /// 46 days ending today. The day three days back has nothing marked, so the
     /// streak reads 3 until it is fixed in History, then 46.
     static var records: [String: DayRecord] {
         let all = Set(Prayer.allCases)
-        let marks: [Int: Set<Prayer>] = [
+        var marks: [Int: Set<Prayer>] = [
             0: [.fajr], 1: all, 2: all.subtracting([.isha]), 3: [],
             6: [.fajr, .dhuhr], 11: all.subtracting([.fajr]),
         ]
+        let streak = UserDefaults.standard.integer(forKey: "SKY_STREAK")
+        if streak > 0 { marks = [streak + 1: []] }
+        if UserDefaults.standard.bool(forKey: "SKY_EMPTY") { marks[0] = [] }
         var records: [String: DayRecord] = [:]
-        for back in 0..<46 {
+        for back in 0..<max(46, streak + 5) {
             guard let date = Calendar.current.date(byAdding: .day, value: -back, to: Date()) else { continue }
             records[PrayerStore.dayKey(for: date)] = DayRecord(fard: marks[back] ?? all)
         }

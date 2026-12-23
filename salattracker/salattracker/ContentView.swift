@@ -24,8 +24,8 @@ struct ContentView: View {
     @State private var now = Date()
     @State private var showSettings = false
     @State private var showHistory = false
-    @State private var showCelebration = false
-    @State private var celebrationTask: Task<Void, Never>?
+    /// From opening History until it has fully closed.
+    @State private var historyCovers = false
     @State private var selectedTab: AppTab = .tracker
     @State private var shareItem: ShareableImage?
     @State private var milestonePrompt: Int?
@@ -133,7 +133,8 @@ struct ContentView: View {
             .environmentObject(store)
             .preferredColorScheme(resolvedColorScheme)
         }
-        .sheet(isPresented: $showHistory) {
+        .onChange(of: showHistory) { _, isShowing in if isShowing { historyCovers = true } }
+        .sheet(isPresented: $showHistory, onDismiss: { historyCovers = false }) {
             NavigationStack {
                 HistoryView(store: store)
                     .toolbar {
@@ -160,28 +161,8 @@ struct ContentView: View {
                 Task { await announcements.refresh() }
             }
         }
-        .onChange(of: store.record(for: now).countsForStreak) { wasCounting, isCounting in
-            celebrationTask?.cancel()
-            if isCounting && !wasCounting { celebrateFirstPrayer() }
-        }
         .sensoryFeedback(.success, trigger: store.record(for: now).isComplete) { _, isComplete in
             isComplete
-        }
-        .sensoryFeedback(.impact(flexibility: .solid, intensity: 1), trigger: showCelebration) { _, shown in
-            shown
-        }
-        .overlay {
-            if showCelebration {
-                StreakCelebrationView(streak: store.streak)
-                    .contentShape(Rectangle())
-                    .onTapGesture { dismissCelebration() }
-                    .task {
-                        try? await Task.sleep(for: .seconds(3))
-                        dismissCelebration()
-                    }
-                    .transition(.opacity)
-                    .zIndex(1)
-            }
         }
         .preferredColorScheme(showsTracker ? SkyTone.colorScheme : resolvedColorScheme)
         // Close any open sheet when onboarding takes over the screen.
@@ -244,8 +225,9 @@ struct ContentView: View {
             StreakSharePreview(image: item.image)
                 .preferredColorScheme(resolvedColorScheme)
         }
-        .onChange(of: store.streak) { _, newStreak in
-            checkMilestone(newStreak)
+        // On the tracker the streak chip says when it is time (onStreakSettled).
+        .onChange(of: selectedTab) { _, tab in
+            if tab == .tracker { checkMilestone(store.streak) }
         }
     }
 
@@ -349,34 +331,21 @@ struct ContentView: View {
         selectedTab == .tracker && (!onboarding.isActive || onboarding.phase == .tour)
     }
 
-    /// Once the check has drawn and the streak has ticked up, so it doesn't cover
-    /// them. Taking the mark back in that moment calls it off.
-    private func celebrateFirstPrayer() {
-        celebrationTask = Task {
-            try? await Task.sleep(for: .seconds(1.1))
-            guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.3)) { showCelebration = true }
-        }
-    }
-
-    private func dismissCelebration() {
-        guard showCelebration else { return }
-        withAnimation(.easeInOut(duration: 0.35)) { showCelebration = false }
-    }
-
     // MARK: - Tracker screen
 
     private var trackerScreen: some View {
         SkyTrackerBody(
             data: trackerData,
             reduceMotion: reduceMotion,
-            isUncovered: !showSettings && !showHistory && !showCelebration
+            isUncovered: !showSettings && !showHistory
                 && (!onboarding.isActive || onboarding.phase == .tour),
+            holdsStreak: historyCovers,
             scrollTarget: tourScrollTarget,
             // Mark the day on screen, even if midnight passed a moment ago.
             onToggleFard: { store.toggleFard($0, on: now) },
             onSettings: { showSettings = true },
-            onHistory: { showHistory = true }
+            onHistory: { showHistory = true },
+            onStreakSettled: checkMilestone
         )
         // Move on the moment the countdown runs out, not at the next clock tick.
         .task(id: sky.countdownTo) {

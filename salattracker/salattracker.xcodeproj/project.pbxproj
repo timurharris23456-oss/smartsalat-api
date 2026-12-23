@@ -39,6 +39,7 @@
 		D36FBF1DF1C3E02E5BB4C9F1 /* NudgeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F16D805E93FE800A8035296 /* NudgeStateTests.swift */; };
 		D400983361F20251C65EC7BA /* WidgetScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1DB462437A503106DB50E21 /* WidgetScheduleTests.swift */; };
 		D44BA607595B9FB83CC3E73C /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D53F7C11263226D80904C25 /* SharedStore.swift */; };
+		D94EABDB5BF50FA5485F37FF /* StreakCounterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7D2AF100F98D4E0E5B96989 /* StreakCounterTests.swift */; };
 		DF7FFFFD1CD81E902A075CC1 /* LeaderboardWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AFA2DCC75478203085017A3 /* LeaderboardWidget.swift */; };
 		E06235F88080B5D680CF691F /* ElMessiri-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = CB9023D6E8ECB4F6229AF89E /* ElMessiri-SemiBold.ttf */; };
 		E50915D48044010FF4EF09BD /* SharedAppGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEEC50245F82BB1D989FACBF /* SharedAppGroup.swift */; };
@@ -114,6 +115,7 @@
 		AD1534334591A3545139A5D8 /* SharedKeychain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedKeychain.swift; path = salattracker/Shared/SharedKeychain.swift; sourceTree = "<group>"; };
 		B1DB462437A503106DB50E21 /* WidgetScheduleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetScheduleTests.swift; sourceTree = "<group>"; };
 		C4D26373C2D69CBC917769A1 /* PrayerTimeService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PrayerTimeService.swift; path = salattracker/PrayerTimeService.swift; sourceTree = "<group>"; };
+		C7D2AF100F98D4E0E5B96989 /* StreakCounterTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StreakCounterTests.swift; sourceTree = "<group>"; };
 		CB9023D6E8ECB4F6229AF89E /* ElMessiri-SemiBold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; name = "ElMessiri-SemiBold.ttf"; path = "salattracker/ElMessiri-SemiBold.ttf"; sourceTree = "<group>"; };
 		CEEC50245F82BB1D989FACBF /* SharedAppGroup.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedAppGroup.swift; path = salattracker/Shared/SharedAppGroup.swift; sourceTree = "<group>"; };
 		D0DADC047EE623717E5B1EFD /* City.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = City.swift; path = salattracker/City.swift; sourceTree = "<group>"; };
@@ -247,6 +249,7 @@
 				7B8BE39D86AF62AC647FB5C2 /* SharedMigrationTests.swift */,
 				854EB5FAE1CBA079131B9661 /* RecordSyncTests.swift */,
 				07CB694D6750CB39B3D407C6 /* TrackerMotionTests.swift */,
+				C7D2AF100F98D4E0E5B96989 /* StreakCounterTests.swift */,
 			);
 			path = salattrackerTests;
 			sourceTree = "<group>";
@@ -420,6 +423,7 @@
 				564928F5BE3984FF33FE9A30 /* SharedMigrationTests.swift in Sources */,
 				4531954CC4EA91CABE07AA61 /* RecordSyncTests.swift in Sources */,
 				99622E8094477C0B8F81BAFF /* TrackerMotionTests.swift in Sources */,
+				D94EABDB5BF50FA5485F37FF /* StreakCounterTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -29,11 +29,16 @@ struct SkyTrackerBody: View {
     var reduceMotion: Bool = false
     /// False while something covers the page, so the sky can rest.
     var isUncovered: Bool = true
+    /// True from opening History until it has closed again: a day fixed there
+    /// changes the streak's number only once the chip can be seen.
+    var holdsStreak: Bool = false
     /// Tour auto-scroll target (nil in the preview harness).
     var scrollTarget: TrackerScroll? = nil
     let onToggleFard: (Prayer) -> Void
     let onSettings: () -> Void
     let onHistory: () -> Void
+    /// The streak chip has come to rest on a new number.
+    var onStreakSettled: (Int) -> Void = { _ in }
 
     private static let scrollSpace = "skyScroll"
 
@@ -57,9 +62,35 @@ struct SkyTrackerBody: View {
     @State private var marks = 0
     @State private var celebration = 0
 
+    /// The number on the streak chip, which waits for the spark to land.
+    @State private var counter: StreakCounter
+    /// The tap being applied, so the change it causes knows where it came from.
+    @State private var tapped: SparkSource?
+    @State private var chipIsVisible = true
+    /// Briefly true once the page has settled in, to get the spark ready.
+    @State private var isWarmingUp = false
+
     // Measured once per layout so the rows can grow to fill the leftover space.
     @State private var skyHeaderHeight: CGFloat = 0
     @State private var listHeaderHeight: CGFloat = 0
+
+    init(data: TrackerData, reduceMotion: Bool = false, isUncovered: Bool = true,
+         holdsStreak: Bool = false, scrollTarget: TrackerScroll? = nil,
+         onToggleFard: @escaping (Prayer) -> Void,
+         onSettings: @escaping () -> Void,
+         onHistory: @escaping () -> Void,
+         onStreakSettled: @escaping (Int) -> Void = { _ in }) {
+        self.data = data
+        self.reduceMotion = reduceMotion
+        self.isUncovered = isUncovered
+        self.holdsStreak = holdsStreak
+        self.scrollTarget = scrollTarget
+        self.onToggleFard = onToggleFard
+        self.onSettings = onSettings
+        self.onHistory = onHistory
+        self.onStreakSettled = onStreakSettled
+        _counter = State(initialValue: StreakCounter(data.streak))
+    }
 
     var body: some View {
         GeometryReader { outer in
@@ -77,6 +108,8 @@ struct SkyTrackerBody: View {
                             .padding(.top, listTopPad)
                         Color.clear.frame(height: bottomGap)
                     }
+                    .overlayPreferenceValue(SparkEndsKey.self) { spark(between: $0) }
+                    .overlay(alignment: .top) { if isWarmingUp { SparkWarmUp() } }
                 }
                 .coordinateSpace(name: Self.scrollSpace)
                 .ignoresSafeArea(edges: .top)
@@ -89,6 +122,12 @@ struct SkyTrackerBody: View {
         }
         .dynamicTypeSize(...SkyTone.largestType)
         .sensoryFeedback(.impact(weight: .light), trigger: marks)
+        .sensoryFeedback(.impact(weight: .medium), trigger: counter.landings)
+        .task { await warmUp() }
+        .modifier(StreakEvents(counter: $counter, tapped: $tapped, data: data,
+                               style: raiseStyle, chipIsVisible: chipIsVisible,
+                               isUncovered: isUncovered, holdsStreak: holdsStreak,
+                               onSettled: onStreakSettled))
         .onReceive(NotificationCenter.default
             .publisher(for: .NSProcessInfoPowerStateDidChange)
             .receive(on: DispatchQueue.main)) { _ in
@@ -100,8 +139,44 @@ struct SkyTrackerBody: View {
     /// all when the phone is saving power.
     private var skyIsLive: Bool { isUncovered && scenePhase == .active && !isLowPower }
 
+    /// How a streak raised right now would be shown.
+    private var raiseStyle: StreakCounter.Style {
+        guard chipIsVisible, isUncovered else { return .plain }
+        return reduceMotion ? .calm : .spark
+    }
+
+    /// The spark on its way from the tapped check to the flame, if there is one.
+    /// It is only drawn: touches and scrolling go straight through.
+    private func spark(between ends: [SparkEnd: Anchor<CGPoint>]) -> some View {
+        GeometryReader { geo in
+            if let play = counter.play, play.hasSpark, !reduceMotion,
+               let check = ends[.check], let flame = ends[.flame] {
+                SparkView(flight: SparkFlight(from: geo[check], to: geo[flame]), tapped: play.start)
+                    .id(play.id)
+                    // Called off half way, it goes out rather than vanishing.
+                    .transition(.opacity.animation(.easeOut(duration: 0.12)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Only on a day that still has its first prayer, and so its spark, to come.
+    private func warmUp() async {
+        guard data.marked.isEmpty, !reduceMotion else { return }
+        try? await Task.sleep(for: .seconds(0.6))
+        isWarmingUp = !Task.isCancelled
+        try? await Task.sleep(for: .seconds(0.5))
+        isWarmingUp = false
+    }
+
+    private func launches(_ prayer: Prayer, _ place: SparkSource.Place) -> Bool {
+        counter.play?.source == SparkSource(prayer: prayer, place: place)
+    }
+
     /// One tap, wherever it lands (bubble or row): answer it, then apply it.
-    private func tap(_ prayer: Prayer) {
+    private func tap(_ prayer: Prayer, in place: SparkSource.Place) {
+        tapped = SparkSource(prayer: prayer, place: place)
         switch MarkMoment.tapping(prayer, marked: data.marked) {
         case .mark: marks += 1
         // The day's own success haptic comes with the store's change.
@@ -195,27 +270,38 @@ struct SkyTrackerBody: View {
         HStack(spacing: 5) {
             Text("🔥").font(.system(size: 15))
                 .modifier(FlamePop(trigger: celebration, reduceMotion: reduceMotion))
-            Text("\(data.streak)")
+                .modifier(FlameFlare(trigger: counter.landings))
+                .sparkEnd(.flame, active: counter.play != nil)
+            RollingNumber(counter.shown)
                 .font(Theme.monoNumber(.subheadline, .bold))
                 .foregroundStyle(.white)
-                .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(data.streak)))
                 // Completing the day rolls the number into place again.
                 .id(celebration)
                 .transition(reduceMotion ? .opacity : .push(from: .bottom))
         }
-        .animation(reduceMotion ? TrackerMotion.fade : .spring(response: 0.5, dampingFraction: 0.8).delay(0.15),
-                   value: data.streak)
+        .animation(TrackerMotion.roll, value: counter.shown)
         .animation(reduceMotion ? TrackerMotion.fade : .spring(response: 0.6, dampingFraction: 0.75).delay(0.7),
                    value: celebration)
         .lineLimit(1)
         .fixedSize()
         .padding(.horizontal, 12)
         .frame(minHeight: 34)
-        .clipShape(Capsule())
+        .background(chipGlow(.fill))
         .background(.ultraThinMaterial, in: Capsule())
         .overlay(Capsule().strokeBorder(SkyTone.glass, lineWidth: 1))
-        .accessibilityElement(children: .combine)
+        .onGeometryChange(for: Bool.self) { [space = Self.scrollSpace] proxy in
+            proxy.frame(in: .named(space)).midY > 0
+        } action: { chipIsVisible = $0 }
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Streak \(data.streak) days")
+        .accessibilityAddTraits(.isStaticText)
+        // Outside the element, so VoiceOver's frame stays the size of the chip.
+        .overlay(chipGlow(.edge))
+        .background(chipGlow(.halo))
+    }
+
+    private func chipGlow(_ layer: ChipGlow.Layer) -> some View {
+        ChipGlow(layer: layer, trigger: counter.glows, isCalm: reduceMotion)
     }
 
     private func glassIconButton(_ systemName: String, label: String,
@@ -263,7 +349,8 @@ struct SkyTrackerBody: View {
                     canMark: hasArrived,
                     isFriday: data.isFriday,
                     reduceMotion: reduceMotion,
-                    onTap: { tap(prayer) }
+                    launches: launches(prayer, .bubble),
+                    onTap: { tap(prayer, in: .bubble) }
                 )
                 .modifier(BubbleWave(trigger: reduceMotion ? 0 : celebration, index: index))
             }
@@ -318,7 +405,8 @@ struct SkyTrackerBody: View {
                         rowHeight: rowHeight,
                         typeScale: typeScale,
                         reduceMotion: reduceMotion,
-                        onToggle: { tap(prayer) }
+                        launches: launches(prayer, .row),
+                        onToggle: { tap(prayer, in: .row) }
                     )
                     .tourAnchor(.prayer, active: index == 0)
                 }
@@ -390,6 +478,90 @@ private struct ListHeaderHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
+    }
+}
+
+// MARK: - The streak chip's number
+
+/// Everything that moves the streak chip along: the saved streak changing, the
+/// spark landing, and whatever cuts it short.
+private struct StreakEvents: ViewModifier {
+    @Binding var counter: StreakCounter
+    @Binding var tapped: SparkSource?
+    let data: TrackerData
+    let style: StreakCounter.Style
+    let chipIsVisible: Bool
+    let isUncovered: Bool
+    let holdsStreak: Bool
+    let onSettled: (Int) -> Void
+
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// Watched together, so a tap is matched with exactly the change it caused.
+    private struct Saved: Equatable {
+        let streak: Int
+        let marked: Set<Prayer>
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: Saved(streak: data.streak, marked: data.marked)) { old, new in
+                let source = tapped.flatMap {
+                    new.marked.contains($0.prayer) && !old.marked.contains($0.prayer) ? $0 : nil
+                }
+                tapped = nil
+                apply(instantly: scenePhase != .active) {
+                    $0.update(to: new.streak, tapped: source, style: style)
+                }
+            }
+            .task(id: counter.play?.id) { await run() }
+            .onChange(of: counter.raises) { announce() }
+            .onChange(of: counter.settled) { _, streak in if let streak { onSettled(streak) } }
+            // Cut short: the new number is there at once.
+            .onChange(of: chipIsVisible) { _, isVisible in if !isVisible { interrupt() } }
+            .onChange(of: isUncovered) { _, isUncovered in if !isUncovered { interrupt() } }
+            .onChange(of: scenePhase) { _, phase in if phase != .active { interrupt() } }
+            .onDisappear { interrupt() }
+            .onChange(of: holdsStreak) { _, holds in
+                if holds { apply(instantly: true) { $0.hold() } } else { counter.release() }
+            }
+    }
+
+    /// Follows one flight by the clock, so it lands on time even if frames drop.
+    private func run() async {
+        guard let play = counter.play else { return }
+        let landing = play.start.addingTimeInterval(SparkTiming.landing)
+        if play.stage == .flying {
+            guard await wait(until: landing) else { return }
+            counter.land(play.id)
+            guard await wait(until: landing.addingTimeInterval(SparkTiming.embers)) else { return }
+            counter.burnOut(play.id)
+            guard await wait(until: landing.addingTimeInterval(SparkTiming.glow)) else { return }
+        } else {
+            guard await wait(until: play.start.addingTimeInterval(SparkTiming.glow)) else { return }
+        }
+        counter.finish(play.id)
+    }
+
+    private func wait(until date: Date) async -> Bool {
+        try? await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow)), tolerance: .zero)
+        return !Task.isCancelled
+    }
+
+    private func interrupt() { apply(instantly: true) { $0.interrupt() } }
+
+    private func apply(instantly: Bool, _ change: (inout StreakCounter) -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = instantly
+        withTransaction(transaction) { change(&counter) }
+    }
+
+    private func announce() {
+        guard scenePhase == .active else { return }
+        var words = AttributedString("\(counter.shown) day streak")
+        // Not cut off by VoiceOver reading out the prayer that was just marked.
+        words.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(words).post()
     }
 }
 
