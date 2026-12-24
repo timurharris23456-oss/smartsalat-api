@@ -45,6 +45,12 @@ struct StreakCounter: Equatable {
         let liftOff: Date
     }
 
+    /// The heartbeat of a raise, and when it is felt.
+    struct Pulse: Equatable {
+        let id: Int
+        let moment: Date
+    }
+
     /// The real streak, always up to date.
     private(set) var actual: Int
     /// The number on the chip.
@@ -54,7 +60,7 @@ struct StreakCounter: Equatable {
     private(set) var isHeld = false
 
     // Each goes up by one when its moment comes, to set off what belongs to it.
-    private(set) var landings = 0   // the haptic, the flare, the ring
+    private(set) var landings = 0   // the flare, the ring
     private(set) var glows = 0      // the chip's glow, also with Reduce Motion
     private(set) var raises = 0     // the VoiceOver announcement, however it was shown
 
@@ -73,6 +79,13 @@ struct StreakCounter: Equatable {
     var flight: Flight? {
         guard let play, play.flies else { return nil }
         return Flight(id: play.id, liftOff: play.start.addingTimeInterval(SparkTiming.liftOff))
+    }
+
+    /// There as long as `play` is, so it is gone at once if a spark is called off.
+    /// Felt as the spark lands or, with Reduce Motion, as the number rolls.
+    var pulse: Pulse? {
+        guard let play else { return nil }
+        return Pulse(id: play.id, moment: play.start.addingTimeInterval(play.flies ? SparkTiming.landing : 0))
     }
 
     /// The saved streak changed. `source` is the mark that did it, if it was a tap

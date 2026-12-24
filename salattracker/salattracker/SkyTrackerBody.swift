@@ -122,7 +122,6 @@ struct SkyTrackerBody: View {
         }
         .dynamicTypeSize(...SkyTone.largestType)
         .sensoryFeedback(.impact(weight: .light), trigger: marks)
-        .sensoryFeedback(.impact(weight: .medium), trigger: counter.landings)
         .task { await warmUp() }
         .modifier(StreakEvents(counter: $counter, tapped: $tapped, data: data,
                                style: raiseStyle, chipIsVisible: chipIsVisible,
@@ -503,6 +502,11 @@ private struct StreakEvents: ViewModifier {
         data.marked.isEmpty && style == .spark && scenePhase == .active && soundEffects
     }
 
+    /// The next mark, or the spark in the air, ends in a heartbeat.
+    private var awaitsBeat: Bool {
+        (data.marked.isEmpty || counter.play != nil) && style != .plain && scenePhase == .active
+    }
+
     /// Watched together, so a tap is matched with exactly the change it caused.
     private struct Saved: Equatable {
         let streak: Int
@@ -527,8 +531,17 @@ private struct StreakEvents: ViewModifier {
                 try? await Task.sleep(for: .seconds(0.6))
                 if !Task.isCancelled { SparkSound.shared.prepare() }
             }
+            .task(id: awaitsBeat) { [awaitsBeat] in
+                // Let the page open first, or let the second beat finish.
+                try? await Task.sleep(for: .seconds(awaitsBeat ? 0.6 : 1))
+                guard !Task.isCancelled else { return }
+                if awaitsBeat { Heartbeat.shared.prepare() } else { Heartbeat.shared.rest() }
+            }
             .onChange(of: counter.flight) { _, flight in
                 if let flight { SparkSound.shared.play(at: flight.liftOff) } else { SparkSound.shared.end() }
+            }
+            .onChange(of: counter.pulse) { _, pulse in
+                if let pulse { Heartbeat.shared.beat(at: pulse.moment) } else { Heartbeat.shared.callOff() }
             }
             .onChange(of: counter.raises) { announce() }
             .onChange(of: counter.settled) { _, streak in if let streak { onSettled(streak) } }
@@ -540,6 +553,7 @@ private struct StreakEvents: ViewModifier {
                 interrupt()
                 // Off screen, the change above may never be noticed.
                 SparkSound.shared.end()
+                Heartbeat.shared.rest()
             }
             .onChange(of: holdsStreak) { _, holds in
                 if holds { apply(instantly: true) { $0.hold() } } else { counter.release() }
