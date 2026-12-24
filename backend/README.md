@@ -13,6 +13,9 @@ records live on the server, not the phone.
 | GET    | `/records`  | Bearer | The account's prayer records             |
 | PUT    | `/records`  | Bearer | Upsert the account's records             |
 | GET    | `/health`   | —      | Liveness check                           |
+| POST   | `/auth/apple/nonce` | — | One-time number for one sign-in with Apple |
+| POST   | `/auth/apple` | —    | Log in or sign up with Apple's identity token |
+| POST   | `/auth/apple/delete-account` | Bearer | Delete the account after confirming with Apple |
 
 Collections used in the `smartsalat` DB: `users`, `sessions`, `prayer_records`.
 
@@ -35,3 +38,26 @@ the app's `APIClient`).
 - Hardening still to do: HTTPS/TLS (required off-simulator), token expiry,
   rate-limiting on `/login`, and storing the app's token in the Keychain
   (currently UserDefaults for the demo).
+
+## Continue with Apple
+Logging in needs no settings: the server checks Apple's token against Apple's public
+keys. Three environment variables let it also tell Apple to end the link when an
+account is deleted. Set them on the host, never in this repo:
+
+| Variable            | What it is                                                     |
+|---------------------|----------------------------------------------------------------|
+| `APPLE_TEAM_ID`     | The 10-character Team ID                                       |
+| `APPLE_KEY_ID`      | The 10-character ID of a key with Sign in with Apple turned on |
+| `APPLE_PRIVATE_KEY` | The whole text of that key's `.p8` file                        |
+
+`/health` then says `"appleKey": "ready"`. It says `"missing"` while they aren't set,
+and `"unreadable"` if the key wasn't pasted completely. Everything else works either way.
+
+## Tests
+They run the real server on an in-memory database, with a stand-in for Apple. Nothing
+goes online.
+
+```bash
+pip3 install -r tests/requirements.txt
+cd tests && python3 -m unittest
+```

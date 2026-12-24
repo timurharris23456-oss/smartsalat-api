@@ -2,92 +2,135 @@
 //  PrivacyPolicy.swift
 //  salattracker
 //
-//  The in-app privacy policy content. Keep the hosted copy (served at
-//  /privacy by the backend, which App Store Connect requires as a public URL)
-//  in sync with any edits here.
+//  The in-app privacy policy content. The hosted copy (served at /privacy by the
+//  backend, which App Store Connect requires as a public URL) must say the same,
+//  word for word; backend/tests/test_privacy.py checks that.
 //
 
 import Foundation
 
 enum PrivacyPolicy {
     /// Bump this when the policy materially changes to force users to re-accept.
-    static let currentVersion = 1
-    static let effectiveDate = "July 11, 2026"
+    static let currentVersion = 2
+    static let effectiveDate = "December 24, 2026"
 
     static let sections: [(title: String, body: String)] = [
         ("Overview",
          """
-         SmartSalat ("the App", "we", "us") helps you track your daily prayers, \
-         view prayer times, find the Qibla direction, and share prayer streaks \
-         with friends. This Privacy Policy explains what information the App \
-         collects, how it is used, and the choices you have. By creating an \
-         account or using the App, you agree to this policy. The App is operated \
-         by Roya Qaemi.
+         SmartSalat ("the App", "we", "us") helps you track your daily prayers, see \
+         prayer times, find the Qibla and share prayer streaks with friends. This \
+         policy explains what we collect, why, who handles it and what you can do \
+         about it. By creating an account or using the App, you agree to it. The \
+         App is operated by Roya Qaemi.
          """),
 
-        ("Information You Provide",
+        ("Information You Give Us",
          """
-         • Account details: a username and password you choose when you create an \
-         account. Your password is stored only as a secure cryptographic hash \
-         (bcrypt) — we never store or see your actual password.
-         • Prayer activity: the prayers you mark as completed (Fard, Sunnah, and \
-         Witr) and the streaks calculated from them.
-         • Friends: a friend code generated for your account, and the friend \
-         connections and friend requests you create.
+         • Email address: used to log you in, to check that the address is yours \
+         and to reset your password. If you use Continue with Apple, we get the \
+         address Apple shares with us. That can be a private Hide My Email address, \
+         or none at all.
+         • Password: only if you sign up with email or set one later. We store a \
+         secure hash of it (bcrypt), never the password itself.
+         • Continue with Apple: we get a user ID that Apple creates for us, your \
+         email address as described above and, the first time, your name. The name \
+         fills in your display name on your device, and you can change it before it \
+         is sent to us. We also keep a token from Apple for one purpose: to end the \
+         link between your Apple ID and SmartSalat when you delete your account. We \
+         never see your Apple ID password.
+         • Display name and photo: the name your friends see, and a profile photo \
+         if you add one. The App only gets the photo you pick, not your photo \
+         library, and we store a small copy of it. Older accounts also have a \
+         username.
+         • Prayer activity: the prayers you mark as done (Fard, Sunnah and Witr), \
+         their dates, and the streaks worked out from them. This can reveal your \
+         religion, so we use it only to run the App.
+         • Friends: your friend code, your friends and friend requests, the nudges \
+         you send and your Friend Privacy choice.
+         • Reports: if you report a friend's photo, we store who reported whom and \
+         when, so we can look into it.
          """),
 
         ("Information Collected Automatically",
          """
-         • Location: with your permission, the App uses your device's location to \
-         calculate accurate prayer times and the Qibla direction. Your location is \
-         used on your device and stored only on your device — it is NOT sent to or \
-         stored on our servers. You may instead choose a city manually, or decline \
-         location access (times will then be approximate).
-         • Notifications: if you allow them, prayer-time reminders are scheduled \
-         locally on your device. No data is sent to us to deliver them.
-         • Session token: when you sign in, a session token is stored on your \
-         device so you stay signed in.
+         • Location: if you allow it, your location is used on your device to \
+         calculate prayer times and the Qibla direction. It is saved only on your \
+         device and never sent to our servers. To show the name of your city, or \
+         when you search for a city, your iPhone asks Apple's map service, which \
+         receives that location or the text you typed. You can pick a city yourself \
+         or say no to location; times may then be approximate.
+         • Time zone: when you log in, your phone's time difference from UTC, so \
+         that "today" is right for you and your friends.
+         • Notifications: prayer reminders are scheduled on your device. If you \
+         allow notifications, we also store a device token from Apple so that your \
+         friends' nudges can reach you.
+         • Login session: a random token keeps you logged in. It is kept in your \
+         device's Keychain and stops working after 180 days.
+         • Technical data: our server uses your IP address for a short time to \
+         limit repeated attempts, and our hosting provider may process it whenever \
+         the App connects, as with any online service.
          """),
 
         ("How We Use Your Information",
          """
-         We use your information only to provide the App's features: to track your \
-         prayers and streaks, sync your data across your devices through your \
-         account, calculate prayer times and Qibla direction, send the prayer-time \
-         notifications you enable, and let your friends see your streak. We do not \
-         use your information for advertising.
+         We use this information only to run the App: to log you in, keep your \
+         prayers and streaks in sync, calculate prayer times and the Qibla \
+         direction, send you codes, reminders and nudges, show your friends what \
+         you share with them, and keep accounts safe. We do not sell it, we do not \
+         use it for advertising, and the App contains no advertising or analytics \
+         trackers.
          """),
 
-        ("How Your Information Is Shared",
+        ("Who Can See It",
          """
-         • With friends: people you connect with can see your username, your \
-         current streak, and which prayers you have completed today.
-         • Service providers: your account and prayer data are stored using \
-         MongoDB Atlas (database) and our server is hosted on Render. These \
-         providers process data solely on our behalf to operate the App.
-         • We do NOT sell your data, and the App contains no third-party \
-         advertising or analytics trackers.
-         • We may disclose information if required by law.
+         • Friends: people you are friends with see your display name, photo and \
+         streak. If Friend Privacy is Full, which it is until you choose, they also \
+         see which prayers you marked today and how many you prayed on each day, \
+         and they can nudge you. With Streak only, they see none of that. Your name \
+         is shown when you send a friend request or a nudge. Your email address is \
+         never shown to other users.
+         • Render: hosts our server.
+         • MongoDB Atlas: stores our database, with your account, prayer activity \
+         and friends.
+         • Resend: sends our emails. It receives your email address and the code we \
+         send you.
+         • Apple: provides Continue with Apple, delivers nudges and looks up \
+         places, as described above.
+         • These companies handle data to provide their service to us, and may do \
+         so in the United States or other countries.
+         • When you share a picture of your streak or your friend code, it goes \
+         only where you send it.
+         • We may disclose information if the law requires it.
          """),
 
-        ("Data Storage & Security",
+        ("Storage & Security",
          """
-         Your account and prayer data are stored on our backend; other data (such \
-         as your saved location and session token) is stored locally on your \
-         device. Passwords are hashed with bcrypt, and data is transmitted over \
-         encrypted HTTPS connections. No method of storage or transmission is \
-         100% secure, but we take reasonable measures to protect your information.
+         Your account and prayer data are stored in our database. Your location, \
+         your settings and a copy of your prayer records are stored on your device. \
+         Data travels over encrypted connections (HTTPS), passwords are hashed, and \
+         login tokens are kept in the Keychain. No system is 100% secure, but we \
+         take reasonable measures to protect your information.
          """),
 
         ("Your Choices & Data Deletion",
          """
-         • You can turn location and notification permissions on or off at any \
-         time in iOS Settings.
-         • You can permanently delete your account and all associated data at any \
-         time from within the App: open Settings and tap "Delete Account". This \
-         immediately removes your account, prayer records, friend connections, and \
-         session from our servers.
-         • You may also request deletion by contacting us at \
+         • Delete your account at any time in the App: open Settings and tap Delete \
+         Account. This immediately and permanently removes your account, email \
+         address, name, photo, prayer records, friend connections, device token and \
+         login sessions from our database. If you use Continue with Apple, we also \
+         ask Apple to end the link.
+         • A few things go a little later: nudges are deleted after about 2 days, \
+         emailed codes after about 10 minutes, and a username you gave up can stay \
+         reserved for 30 days. Reports are kept for as long as we need them to deal \
+         with the problem.
+         • The copy of your records on your device is removed when you delete the \
+         App.
+         • Change your name, photo and Friend Privacy at any time in the App's \
+         Settings.
+         • Turn location and notifications on or off in iPhone Settings. You can \
+         also stop using your Apple ID with SmartSalat there. That signs you out \
+         but does not delete your account.
+         • To ask for a copy of your data, a correction or deletion, email us at \
          timurharris23456@gmail.com.
          """),
 
@@ -95,20 +138,20 @@ enum PrivacyPolicy {
          """
          The App is not directed to children under 13, and we do not knowingly \
          collect personal information from children under 13. If you believe a \
-         child has provided us information, please contact us and we will delete it.
+         child has given us information, please contact us and we will delete it.
          """),
 
         ("Changes to This Policy",
          """
-         We may update this Privacy Policy from time to time. Changes take effect \
-         when posted in the App, and material changes will require you to accept \
-         the updated policy before continuing to use the App.
+         We may update this policy from time to time. The date at the top shows the \
+         latest version. If something important changes, the App asks you to accept \
+         the new version before you go on.
          """),
 
         ("Contact",
          """
-         If you have any questions about this Privacy Policy or your data, contact \
-         us at timurharris23456@gmail.com.
+         If you have questions about this policy or your data, email us at \
+         timurharris23456@gmail.com.
          """),
     ]
 }

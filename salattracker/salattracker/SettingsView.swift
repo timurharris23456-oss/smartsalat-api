@@ -210,9 +210,15 @@ struct SettingsView: View {
                             .foregroundStyle(.green)
                     }
                 }
-                Button("Change Password") { showChangePassword = true }
-                    .font(Theme.font(.subheadline, .semibold))
-                    .foregroundStyle(Theme.primary)
+                if auth.isAppleOnly {
+                    // No password to change.
+                    Label("You log in with Apple", systemImage: "apple.logo")
+                        .foregroundStyle(Theme.text)
+                } else {
+                    Button("Change Password") { showChangePassword = true }
+                        .font(Theme.font(.subheadline, .semibold))
+                        .foregroundStyle(Theme.primary)
+                }
             } header: {
                 Text("Account")
             }

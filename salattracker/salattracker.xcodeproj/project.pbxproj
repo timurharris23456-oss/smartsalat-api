@@ -37,6 +37,7 @@
 		AE50B55F20FE6E33087D1F19 /* SalatWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6E8258931C03CF51033D15EB /* SalatWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C51EC49958FCF23FA188CAC9 /* StreakMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 701DA62165312A0B4A56940D /* StreakMath.swift */; };
 		CC2A805A3E19BA91030BF14B /* HeartbeatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66DF88C41AD8821D91D963AE /* HeartbeatTests.swift */; };
+		CE0082B690A361E183EDC649 /* AppleSignInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCB7DA69271BDCBA4CFC3E2A /* AppleSignInTests.swift */; };
 		CF28529F9342CFB965CEF0A3 /* SparkSoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF449D20792DEF6B99B4D86C /* SparkSoundTests.swift */; };
 		D213611FA68ED189D25CF19E /* WidgetLeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F064F718E1C272EAC273C434 /* WidgetLeaderboardTests.swift */; };
 		D36FBF1DF1C3E02E5BB4C9F1 /* NudgeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F16D805E93FE800A8035296 /* NudgeStateTests.swift */; };
@@ -134,6 +135,7 @@
 		E96AE2733D2A66CF3085F0AD /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		EBE26929B26842D5A25730F7 /* WidgetTheme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetTheme.swift; sourceTree = "<group>"; };
 		F064F718E1C272EAC273C434 /* WidgetLeaderboardTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetLeaderboardTests.swift; sourceTree = "<group>"; };
+		FCB7DA69271BDCBA4CFC3E2A /* AppleSignInTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AppleSignInTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -262,6 +264,7 @@
 				66DF88C41AD8821D91D963AE /* HeartbeatTests.swift */,
 				C9D94128B5CEFA77AB060C9A /* DarkOnlyTests.swift */,
 				9CBF4E2FCD6808F5B3693CE7 /* AuthFlowTests.swift */,
+				FCB7DA69271BDCBA4CFC3E2A /* AppleSignInTests.swift */,
 			);
 			path = salattrackerTests;
 			sourceTree = "<group>";
@@ -440,6 +443,7 @@
 				CC2A805A3E19BA91030BF14B /* HeartbeatTests.swift in Sources */,
 				F673751FAB6C1F4B5BBCA6B0 /* DarkOnlyTests.swift in Sources */,
 				91D0F164F483DF5DBC85BC48 /* AuthFlowTests.swift in Sources */,
+				CE0082B690A361E183EDC649 /* AppleSignInTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

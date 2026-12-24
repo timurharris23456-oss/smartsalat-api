@@ -56,6 +56,21 @@ struct APIClient {
         let emailVerified: Bool
         /// What other users see; nil until the user has picked one.
         let displayName: String?
+        /// How they can log in. Nil from a server that doesn't know Apple yet.
+        let hasPassword: Bool?
+        let usesApple: Bool?
+    }
+
+    /// Response from Continue with Apple (/auth/apple).
+    struct AppleLoginResponse: Codable {
+        let token: String
+        let username: String            // hidden internal id
+        let friendCode: String?
+        let email: String?
+        let emailVerified: Bool
+        let displayName: String?
+        let needsDisplayName: Bool
+        let hasPassword: Bool
     }
 
     struct RemoteFriend: Codable {
@@ -135,6 +150,26 @@ struct APIClient {
         return try JSONDecoder().decode(AuthLoginResponse.self, from: data)
     }
 
+    /// A one-time number from the server, for one sign-in with Apple.
+    func appleNonce() async throws -> String {
+        let data = try await send("/auth/apple/nonce", method: "POST", body: nil)
+        struct R: Codable { let nonce: String }
+        return try JSONDecoder().decode(R.self, from: data).nonce
+    }
+
+    /// Log in or sign up with Apple. Who it is, the server reads from the signed
+    /// token alone.
+    func appleLogin(_ proof: AppleProof) async throws -> AppleLoginResponse {
+        let data = try await send("/auth/apple", method: "POST",
+                                  body: Self.body(of: proof, adding: ["tzOffset": tzOffsetMinutes]))
+        return try JSONDecoder().decode(AppleLoginResponse.self, from: data)
+    }
+
+    private static func body(of proof: AppleProof, adding more: [String: Any] = [:]) -> [String: Any] {
+        ["identityToken": proof.identityToken, "nonce": proof.nonce,
+         "authorizationCode": proof.authorizationCode].merging(more) { old, _ in old }
+    }
+
     /// Set the signed-in user's display name (what other users see).
     func setDisplayName(_ name: String, token: String) async throws -> String {
         let data = try await send("/display-name", method: "POST",
@@ -180,6 +215,13 @@ struct APIClient {
     /// Permanently delete the signed-in account and all its data on the server.
     func deleteAccount(token: String) async throws {
         _ = try await send("/account", method: "DELETE", body: nil, token: token)
+    }
+
+    /// The same for an account without a password, once its owner confirmed with
+    /// Apple. The server also tells Apple to forget the link.
+    func deleteAccount(confirmedBy proof: AppleProof, token: String) async throws {
+        _ = try await send("/auth/apple/delete-account", method: "POST",
+                           body: Self.body(of: proof), token: token)
     }
 
     // MARK: - App config (update gate)

@@ -7,6 +7,7 @@
 //  fields, the main button, the six code boxes and the small links.
 //
 
+import AuthenticationServices
 import SwiftUI
 
 // MARK: - Look
@@ -498,6 +499,24 @@ struct AuthProblemText: View {
     }
 }
 
+/// Something to know that isn't a problem.
+struct AuthNote: View {
+    let icon: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            Image(systemName: icon).foregroundStyle(AuthTone.good).accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .foregroundStyle(.white.opacity(0.92))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// A rule with a check that turns green once it is met. After a try that broke it,
 /// it reads as the problem.
 struct AuthRule: View {
@@ -699,6 +718,72 @@ private struct AuthButtonStyle: ButtonStyle {
             .brightness(configuration.isPressed ? -0.05 : 0)
             .animation(Theme.quickMotion, value: configuration.isPressed)
     }
+}
+
+// MARK: - Continue with Apple
+
+/// Apple's own button, as tall and round as ours. While waiting it makes room for a
+/// spinner: Apple's button has none, and may not be drawn over.
+struct AppleButton: View {
+    let isWorking: Bool
+    let action: () -> Void
+    /// A line of our buttons' text, so both grow together with larger text.
+    @ScaledMetric(relativeTo: .headline) private var line: CGFloat = 22
+
+    var body: some View {
+        // Apple's button only draws itself: as a UIKit control it would lose its taps
+        // to the page, where a tap closes the keyboard.
+        Button(action: action) {
+            ZStack {
+                if isWorking {
+                    RoundedRectangle(cornerRadius: AuthTone.corner, style: .continuous)
+                        .fill(.white)
+                        .overlay { ProgressView().tint(.black) }
+                } else {
+                    OfficialAppleButton().allowsHitTesting(false)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: max(56, line + 20))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AuthButtonStyle())
+        .disabled(isWorking)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Continue with Apple")
+        .accessibilityValue(isWorking ? "Loading" : "")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if !isWorking { action() } }
+    }
+}
+
+private struct OfficialAppleButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> ASAuthorizationAppleIDButton {
+        let button = ASAuthorizationAppleIDButton(type: .continue, style: .white)
+        button.cornerRadius = AuthTone.corner
+        return button
+    }
+
+    func updateUIView(_ button: ASAuthorizationAppleIDButton, context: Context) {}
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ASAuthorizationAppleIDButton,
+                      context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions(by: uiView.intrinsicContentSize)
+    }
+}
+
+/// "or", between two ways to log in.
+struct AuthOr: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            line
+            Text("or").font(.footnote).foregroundStyle(AuthTone.subtle)
+            line
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var line: some View { Rectangle().fill(.white.opacity(0.22)).frame(height: 1) }
 }
 
 /// A small amber link, with a plain question before it if it has one.

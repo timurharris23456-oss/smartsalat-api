@@ -24,6 +24,28 @@ enum DisplayName {
     static func isValid(_ raw: String) -> Bool {
         normalized(raw).range(of: "^[A-Za-z0-9 ]{2,20}$", options: .regularExpression) != nil
     }
+
+    /// The name from someone's Apple ID, made to fit the rule: "Zoë O'Brien-Lee"
+    /// becomes "Zoe OBrien Lee". Nil if nothing sensible is left, and then they
+    /// simply type one.
+    static func suggestion(from name: PersonNameComponents) -> String? {
+        let given = fitted(name.givenName ?? ""), family = fitted(name.familyName ?? "")
+        let full = normalized(given + " " + family)
+        return [full, given, normalized(String(given.prefix(20)))].first { isValid($0) }
+    }
+
+    private static func fitted(_ raw: String) -> String {
+        // Arabic letters written in Latin ones lose their vowels ("mhmd"), which is
+        // no way to write someone's name.
+        guard raw.range(of: #"[\p{Arabic}\p{Hebrew}]"#, options: .regularExpression) == nil else { return "" }
+        let latin = raw.applyingTransform(.toLatin, reverse: false)?
+            .applyingTransform(.stripDiacritics, reverse: false) ?? raw
+        let allowed = latin.compactMap { letter -> Character? in
+            if letter.isASCII, letter.isLetter || letter.isNumber { return letter }
+            return letter.isWhitespace || "-‐–._".contains(letter) ? " " : nil
+        }
+        return normalized(String(allowed))
+    }
 }
 
 enum EmailAddress {

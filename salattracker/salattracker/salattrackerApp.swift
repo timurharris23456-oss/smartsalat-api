@@ -5,6 +5,8 @@
 //  Created by Timur Harris on 7/3/26.
 //
 
+import AuthenticationServices
+import Combine
 import SwiftUI
 import UIKit
 
@@ -75,8 +77,14 @@ struct salattrackerApp: App {
                         // Pick up any prayers marked from the widget while away.
                         store.adoptSharedRecords()
                         WidgetReloader.reload()
+                        Task { await auth.checkAppleID() }
                     }
                 }
+                .onReceive(NotificationCenter.default.publisher(
+                    for: ASAuthorizationAppleIDProvider.credentialRevokedNotification)
+                    .receive(on: RunLoop.main)) { _ in
+                        Task { await auth.checkAppleID(wasTold: true) }
+                    }
         }
     }
 

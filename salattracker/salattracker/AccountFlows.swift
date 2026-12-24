@@ -17,9 +17,12 @@ protocol AccountService: AnyObject {
     func signupStart(email: String, password: String) async throws
     func signupVerify(email: String, code: String)
         async throws -> (token: String, username: String, friendCode: String?, email: String?)
-    func completeSignup(token: String, username: String, friendCode: String?,
-                        email: String?, displayName: String, photo: Data?) async throws
+    func completeSignup(token: String, username: String, friendCode: String?, email: String?,
+                        usesApple: Bool, displayName: String, photo: Data?) async throws
     func discardSignupSession(token: String)
+    func appleNonce() async throws -> String
+    func continueWithApple(_ proof: AppleProof)
+        async throws -> (token: String, username: String, friendCode: String?, email: String?)?
     func resendSignupCode(email: String) async throws
     func forgotPassword(email: String) async throws
     func resetPassword(email: String, code: String, newPassword: String) async throws
@@ -127,6 +130,72 @@ final class LogInFlow: AccountFlow {
     override fileprivate func forgetPasswords() { password = "" }
 }
 
+// MARK: - Continue with Apple
+
+@MainActor
+final class AppleFlow: AccountFlow {
+    /// Someone new: their account is there, and the name step comes next.
+    @Published private(set) var newAccount: PendingAuth?
+
+    private let apple: AppleIDProviding
+    /// The server's one-time number, fetched ahead so Apple's sheet opens at once.
+    /// The server takes it back for 15 minutes; after 10 a new one is safer.
+    private var ready: (nonce: String, at: Date)?
+    private var fetching: Task<Void, Never>?
+    private static let nonceLasts: TimeInterval = 10 * 60
+
+    init(service: AccountService, apple: AppleIDProviding) {
+        self.apple = apple
+        super.init(service: service)
+    }
+
+    /// The page with the button is there. If this fails, the tap tries again.
+    func prepare() {
+        guard fetching == nil, !isReady(at: Date()) else { return }
+        fetching = Task {
+            if let nonce = try? await service.appleNonce() { ready = (nonce, Date()) }
+            fetching = nil
+        }
+    }
+
+    private func isReady(at now: Date) -> Bool {
+        ready.map { abs(now.timeIntervalSince($0.at)) < Self.nonceLasts } ?? false
+    }
+
+    private func takeNonce() async throws -> String {
+        await fetching?.value
+        defer { ready = nil }   // each is good for one try
+        if let ready, isReady(at: Date()) { return ready.nonce }
+        return try await service.appleNonce()
+    }
+
+    func submit() {
+        run(.apple) { [self] in
+            let nonce = try await takeNonce()
+            try Task.checkCancellation()   // they left the page while the server woke up
+            // Closed: back to the page, as if nothing happened.
+            guard let proof = try await apple.ask(nonce: nonce, wantsNameAndEmail: true) else {
+                return prepare()
+            }
+            // Before anything else can go wrong: Apple won't say it again.
+            if let name = proof.name.flatMap(DisplayName.suggestion) { AppleName.save(name, for: proof.userID) }
+            guard let new = try await service.continueWithApple(proof) else { return }
+            try Task.checkCancellation()
+            SharedKeychain.pendingSignupToken = new.token
+            let account = PendingAuth(step: .signupName, email: new.email ?? "", codeSentAt: Date(),
+                                      username: new.username, friendCode: new.friendCode,
+                                      usesApple: true, name: AppleName.load(for: proof.userID))
+            account.save()
+            newAccount = account
+        }
+    }
+
+    override func fail(_ problem: AuthProblem) {
+        super.fail(problem)
+        prepare()   // for another try
+    }
+}
+
 // MARK: - Sign up
 
 @MainActor
@@ -146,12 +215,15 @@ final class SignUpFlow: AccountFlow {
     private var asked: (email: String, password: String)?
     /// The new account, until the name step signs it in.
     private var session: (token: String, username: String, friendCode: String?, email: String?)?
+    /// Made with Apple: only the name step is left.
+    let usesApple: Bool
 
     private var address: String { EmailAddress.normalized(email) }
 
     init(service: AccountService, email: String = "", resuming pending: PendingAuth? = nil,
          token: String? = nil) {
         self.email = pending?.email ?? email
+        usesApple = pending?.usesApple ?? false
         super.init(service: service)
         guard let pending else { return }
         codeSentAt = pending.codeSentAt
@@ -160,7 +232,8 @@ final class SignUpFlow: AccountFlow {
             step = .code
         case .signupName:
             guard let token, let username = pending.username else { return }
-            session = (token, username, pending.friendCode, pending.email)
+            session = (token, username, pending.friendCode, pending.email.isEmpty ? nil : pending.email)
+            name = pending.name ?? ""
             step = .name
         default: break
         }
@@ -237,6 +310,7 @@ final class SignUpFlow: AccountFlow {
         run(.saveName) { [self] in
             try await service.completeSignup(token: session.token, username: session.username,
                                              friendCode: session.friendCode, email: session.email,
+                                             usesApple: usesApple,
                                              displayName: DisplayName.normalized(name), photo: photo)
         }
     }

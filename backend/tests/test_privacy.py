@@ -1,0 +1,38 @@
+"""The policy on the website and the one in the app must say the same."""
+
+import re
+import unittest
+from pathlib import Path
+
+from server import ServerTest
+
+SWIFT = Path(__file__).resolve().parents[2] / "salattracker/salattracker/PrivacyPolicy.swift"
+
+
+class Privacy(ServerTest):
+    apple_settings = False
+
+    def test_website_and_app_say_the_same(self):
+        swift = SWIFT.read_text()
+        date = re.search(r'effectiveDate = "(.*?)"', swift).group(1)
+        self.assertEqual(self.app.PRIVACY_EFFECTIVE, date)
+        sections = []
+        for title, body in re.findall(r'\("([^"]+)",\n\s+"""\n(.*?)\n\s+"""\)', swift, re.S):
+            text = "\n".join(line.strip() for line in body.replace("\\\n", "\x00").split("\n"))
+            sections.append((title, re.sub(r"\x00\s*", "", text)))
+        self.assertGreater(len(sections), 8)
+        self.assertEqual(self.app.PRIVACY_SECTIONS, sections)
+
+    def test_the_page(self):
+        page = self.ask("GET", "/privacy")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("<li><strong>Email address:</strong> used to log you in", page.text)
+        self.assertIn(f'<a href="mailto:{self.app.SUPPORT_EMAIL}">', page.text)
+        self.assertIn(self.app.OPERATOR_NAME, self.app.PRIVACY_SECTIONS[0][1])
+        self.assertNotIn("•", page.text)
+        for service in ("Render", "MongoDB Atlas", "Resend", "Apple"):
+            self.assertIn(f"<strong>{service}:</strong>", page.text)
+
+
+if __name__ == "__main__":
+    unittest.main()

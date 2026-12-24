@@ -100,6 +100,7 @@ struct SignUpView: View {
         AuthNamePage(title: "What should friends call you?",
                      detail: "This is how you'll show up in SalatStreaks.",
                      button: "Start my streak", name: $flow.name, photo: $flow.photo, streak: 0,
+                     step: flow.usesApple ? nil : 3,
                      isWorking: flow.isWorking, problem: flow.problem, focus: $focus,
                      back: ("Finish later", { focus = nil; asksToLeave = true }), onLogIn: leaveForLogIn,
                      onSubmit: flow.finish) { EmptyView() }
@@ -107,13 +108,14 @@ struct SignUpView: View {
                 Button("Finish later", action: leaveForLogIn)
                 Button("Keep going", role: .cancel) {}
             } message: {
-                Text("Your account is ready. Log in any time to choose your name and start your streak.")
+                Text("Your account is ready. \(flow.usesApple ? "Continue with Apple" : "Log in") any time to choose your name and start your streak.")
             }
     }
 
     private func leaveForLogIn() {
         flow.finishLater()
-        email = flow.email
+        // Someone who came with Apple has no password to go with their email.
+        if !flow.usesApple { email = flow.email }
         onLogIn()
     }
 

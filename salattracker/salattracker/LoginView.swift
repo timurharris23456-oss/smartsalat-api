@@ -42,9 +42,12 @@ struct LoginView: View {
             Group {
                 switch screen {
                 case .welcome:
-                    WelcomePage(onSignUp: { agree(); go(.signUp) }, onLogIn: { agree(); go(.logIn) })
+                    WelcomePage(service: auth, apple: auth.apple, appleWasStopped: auth.appleWasStopped,
+                                onContinue: agree, onNewAccount: nameStep,
+                                onSignUp: { go(.signUp) }, onLogIn: { go(.logIn) })
                 case .logIn:
-                    LogInPage(service: auth, email: $email, passwordWasReset: passwordWasReset,
+                    LogInPage(service: auth, apple: auth.apple, email: $email,
+                              passwordWasReset: passwordWasReset, onNewAccount: nameStep,
                               onForgot: { go(.forgot) }, onSignUp: { go(.signUp) })
                 case .signUp:
                     SignUpView(service: auth, email: $email, step: $signUpStep, resuming: pending,
@@ -70,12 +73,15 @@ struct LoginView: View {
         }
     }
 
-    private func go(_ next: Screen) {
-        pending = nil
+    private func go(_ next: Screen, resuming step: PendingAuth? = nil) {
+        pending = step   // before the page opens: it reads this once
         if next != .logIn { passwordWasReset = false }
         if next != .signUp { signUpStep = 1 }
         withAnimation(.easeInOut(duration: 0.35)) { screen = next }
     }
+
+    /// Someone new came in with Apple: only their name and photo are left.
+    private func nameStep(_ account: PendingAuth) { go(.signUp, resuming: account) }
 
     /// "By continuing you agree to our Privacy Policy."
     private func agree() { acceptedPrivacyVersion = PrivacyPolicy.currentVersion }
@@ -84,12 +90,34 @@ struct LoginView: View {
 // MARK: - Welcome
 
 private struct WelcomePage: View {
+    let appleWasStopped: Bool
+    /// Any of the three ways on agrees to the privacy policy.
+    let onContinue: () -> Void
+    let onNewAccount: (PendingAuth) -> Void
     let onSignUp: () -> Void
     let onLogIn: () -> Void
 
+    @StateObject private var apple: AppleFlow
     @State private var showPrivacy = false
     @FocusState private var focus: AuthField?
     @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 54
+
+    init(service: AccountService, apple: AppleIDProviding, appleWasStopped: Bool,
+         onContinue: @escaping () -> Void, onNewAccount: @escaping (PendingAuth) -> Void,
+         onSignUp: @escaping () -> Void, onLogIn: @escaping () -> Void) {
+        _apple = StateObject(wrappedValue: AppleFlow(service: service, apple: apple))
+        self.appleWasStopped = appleWasStopped
+        self.onContinue = onContinue
+        self.onNewAccount = onNewAccount
+        self.onSignUp = onSignUp
+        self.onLogIn = onLogIn
+    }
+
+    private func leave(_ next: () -> Void) {
+        apple.cancel()
+        onContinue()
+        next()
+    }
 
     var body: some View {
         AuthPage(hasTopBar: false, focus: $focus) {
@@ -115,17 +143,27 @@ private struct WelcomePage: View {
             .frame(maxHeight: .infinity)
         } footer: {
             VStack(spacing: 0) {
-                // Part 2: "Continue with Apple" goes here. Its room is already kept,
-                // so nothing above moves when it arrives.
-                Color.clear.frame(maxHeight: 48)
-                AuthButton(title: "Sign up with email", action: onSignUp)
+                if let problem = apple.problem {
+                    AuthProblemText(problem: problem).padding(.bottom, 14)
+                } else if appleWasStopped {
+                    AuthNote(icon: "checkmark.shield.fill",
+                             text: "You're signed out, because SmartSalat no longer has access to your Apple ID. Your streak, friends and history are safe. Log in again any time.")
+                        .padding(.bottom, 16)
+                }
+                AppleButton(isWorking: apple.isWorking) { onContinue(); apple.submit() }
+                    .padding(.bottom, 12)
+                AuthButton(title: "Sign up with email") { leave(onSignUp) }
                     .padding(.bottom, 8)
-                AuthLink("Log in", after: "Already have an account?", action: onLogIn)
+                AuthLink("Log in", after: "Already have an account?") { leave(onLogIn) }
                 AuthLink("Privacy Policy", after: "By continuing you agree to our", font: .caption) {
                     showPrivacy = true
                 }
             }
         }
+        .animation(.easeOut(duration: 0.2), value: apple.problem)
+        .onAppear(perform: apple.prepare)
+        .onChange(of: apple.newAccount) { _, new in if let new { onNewAccount(new) } }
+        .reports(apple.problem, $focus)
         .sheet(isPresented: $showPrivacy) {
             NavigationStack {
                 PrivacyPolicyView()
@@ -140,17 +178,22 @@ private struct WelcomePage: View {
 
 private struct LogInPage: View {
     @StateObject private var flow: LogInFlow
+    @StateObject private var apple: AppleFlow
     @Binding var email: String
     let passwordWasReset: Bool
+    let onNewAccount: (PendingAuth) -> Void
     let onForgot: () -> Void
     let onSignUp: () -> Void
     @FocusState private var focus: AuthField?
 
-    init(service: AccountService, email: Binding<String>, passwordWasReset: Bool,
+    init(service: AccountService, apple: AppleIDProviding, email: Binding<String>, passwordWasReset: Bool,
+         onNewAccount: @escaping (PendingAuth) -> Void,
          onForgot: @escaping () -> Void, onSignUp: @escaping () -> Void) {
         _flow = StateObject(wrappedValue: LogInFlow(service: service, email: email.wrappedValue))
+        _apple = StateObject(wrappedValue: AppleFlow(service: service, apple: apple))
         _email = email
         self.passwordWasReset = passwordWasReset
+        self.onNewAccount = onNewAccount
         self.onForgot = onForgot
         self.onSignUp = onSignUp
     }
@@ -195,16 +238,37 @@ private struct LogInPage: View {
                     AuthProblemText(problem: problem).padding(.bottom, 12)
                 }
 
+                // One way in at a time.
                 AuthButton(title: "Log in", isWorking: flow.isWorking, action: flow.submit)
-                // Part 2: "or" and "Continue with Apple" go here.
+                    .disabled(apple.isWorking)
+                AuthOr().padding(.vertical, 18)
+                AppleButton(isWorking: apple.isWorking, action: continueWithApple)
+                    .disabled(flow.isWorking)
+                if let problem = apple.problem {
+                    AuthProblemText(problem: problem).padding(.top, 12)
+                }
             }
         } footer: {
             AuthLink("Create an account", after: "New here?") { leave(onSignUp) }
         }
+        .animation(.easeOut(duration: 0.2), value: apple.problem)
+        .onAppear(perform: apple.prepare)
+        .onChange(of: apple.newAccount) { _, new in
+            // Emptied first, or iOS would offer to save a password that was never used.
+            if let new { flow.abandon { onNewAccount(new) } }
+        }
         .reports(flow.problem, $focus)
+        .reports(apple.problem, $focus)
+    }
+
+    private func continueWithApple() {
+        focus = nil
+        flow.problem = nil
+        apple.submit()
     }
 
     private func leave(_ next: @escaping () -> Void) {
+        apple.cancel()
         flow.abandon {
             email = flow.email
             next()

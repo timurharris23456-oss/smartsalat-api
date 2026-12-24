@@ -5,6 +5,7 @@
 //  Owns the signed-in session and drives the PrayerStore's account sync.
 //
 
+import AuthenticationServices
 import Foundation
 import Combine
 import UIKit
@@ -25,33 +26,44 @@ final class AuthManager: ObservableObject {
     /// True once /me has returned, so callers can tell "not loaded yet" from
     /// "loaded and unset".
     @Published private(set) var profileLoaded = false
+    /// How this account can log in: with a password, with Apple, or both.
+    @Published private(set) var hasPassword = true
+    @Published private(set) var usesApple = false
+    /// Signed out because they stopped using their Apple ID with SmartSalat.
+    @Published private(set) var appleWasStopped = false
     @Published var errorMessage: String?
     @Published var isWorking = false
 
     var isSignedIn: Bool { token != nil }
 
+    /// Made with Apple: no password to change or to be asked for.
+    var isAppleOnly: Bool { usesApple && !hasPassword }
+
     /// An older (username-only) account that hasn't attached a verified email —
-    /// prompt them once to add + verify one (and pick a display name).
+    /// prompt them once to add + verify one (and pick a display name). Not someone
+    /// who logs in with Apple: they need no email, and Apple may not give one.
     var needsEmailSetup: Bool {
-        isSignedIn && profileLoaded && (email == nil || !emailVerified)
+        isSignedIn && profileLoaded && !usesApple && (email == nil || !emailVerified)
     }
 
-    /// Signed in with a verified email but no display name yet (e.g. sign-up was
-    /// interrupted before the name step) — prompt for just the name.
+    /// Signed in with a verified email (or Apple) but no display name yet (e.g.
+    /// sign-up was interrupted before the name step) — prompt for just the name.
     var needsDisplayName: Bool {
-        isSignedIn && profileLoaded && emailVerified && (displayName?.isEmpty ?? true)
+        isSignedIn && profileLoaded && (emailVerified || usesApple) && (displayName?.isEmpty ?? true)
     }
 
     private var token: String?
     private let api = APIClient()
+    let apple: AppleIDProviding
     private let store: PrayerStore
 
     private enum Keys {
         static let username = "authUsername"
     }
 
-    init(store: PrayerStore) {
+    init(store: PrayerStore, apple: AppleIDProviding? = nil) {
         self.store = store
+        self.apple = apple ?? AppleID.provider()
         // The token lives in the shared Keychain; the username in the shared
         // App Group suite — both readable by the widget.
         token = SharedMigration.unmovedToken() ?? SharedKeychain.token
@@ -61,6 +73,7 @@ final class AuthManager: ObservableObject {
         if token != nil, username == nil {
             token = nil
             SharedKeychain.token = nil
+            SharedKeychain.appleUserID = nil
             SharedMigration.forgetLegacyToken()
         }
         PushRegistrar.shared.onToken = { [weak self] deviceToken in
@@ -87,6 +100,8 @@ final class AuthManager: ObservableObject {
             email = me.email
             emailVerified = me.emailVerified
             displayName = me.displayName
+            hasPassword = me.hasPassword ?? true
+            usesApple = me.usesApple ?? false
             profileLoaded = true
             persistSharedIdentity()
         }
@@ -223,18 +238,21 @@ final class AuthManager: ObservableObject {
 
     /// Step 3: set the display name (and photo) on the fresh session and commit it
     /// (sign in).
-    func completeSignup(token: String, username: String, friendCode: String?,
-                        email: String?, displayName: String, photo: Data?) async throws {
+    func completeSignup(token: String, username: String, friendCode: String?, email: String?,
+                        usesApple: Bool, displayName: String, photo: Data?) async throws {
         let saved = try await api.setDisplayName(displayName, token: token)
         let savedPhoto = await upload(photo, token: token)
         commitSession(token: token, username: username, friendCode: friendCode,
-                      email: email, emailVerified: true, displayName: saved)
+                      email: email, emailVerified: !usesApple || email != nil, displayName: saved,
+                      hasPassword: !usesApple, usesApple: usesApple)
+        AppleName.clear()
         avatarData = savedPhoto
     }
 
     /// Leave sign-up at the last step. The account stays; logging in later asks for
     /// the name again.
     func discardSignupSession(token: String) {
+        SharedKeychain.appleUserID = nil
         Task { await api.logout(token: token) }
     }
 
@@ -248,6 +266,39 @@ final class AuthManager: ObservableObject {
     private func upload(_ photo: Data?, token: String) async -> Data? {
         guard let photo, (try? await api.setAvatar(jpeg: photo, token: token)) != nil else { return nil }
         return photo
+    }
+
+    // MARK: - Continue with Apple
+
+    func appleNonce() async throws -> String { try await api.appleNonce() }
+
+    /// Log a returning person straight in, and answer nil. For someone new, answer
+    /// with their account, which still needs a name.
+    func continueWithApple(_ proof: AppleProof)
+        async throws -> (token: String, username: String, friendCode: String?, email: String?)? {
+        let r = try await api.appleLogin(proof)
+        try Task.checkCancellation()   // they went back in the meantime
+        SharedKeychain.appleUserID = proof.userID
+        guard !r.needsDisplayName else { return (r.token, r.username, r.friendCode, r.email) }
+        AppleName.clear()
+        commitSession(token: r.token, username: r.username, friendCode: r.friendCode,
+                      email: r.email, emailVerified: r.emailVerified, displayName: r.displayName,
+                      hasPassword: r.hasPassword, usesApple: true)
+        await refreshMe()
+        return nil
+    }
+
+    /// Whoever logged in with Apple on this phone may have stopped using their Apple
+    /// ID with SmartSalat in Settings. Then they are signed out; the account and
+    /// everything in it stays. `wasTold` is iOS saying so while the app is open.
+    func checkAppleID(wasTold: Bool = false) async {
+        guard isSignedIn, !isWorking, let userID = SharedKeychain.appleUserID else { return }
+        let state = await apple.state(of: userID)
+        // "Not found" alone isn't enough: it's also the answer when iOS can't look.
+        guard state == .revoked || (wasTold && state == .notFound),
+              isSignedIn, !isWorking, SharedKeychain.appleUserID == userID else { return }
+        signOut()
+        appleWasStopped = true
     }
 
     // MARK: - Password reset
@@ -325,6 +376,7 @@ final class AuthManager: ObservableObject {
     /// Log in with an email address (or an old account's username), plus the password.
     func signIn(identifier: String, password: String) async throws {
         let r = try await api.authLogin(identifier: identifier, password: password)
+        SharedKeychain.appleUserID = nil
         commitSession(token: r.token, username: r.username, friendCode: r.friendCode,
                       email: r.email, emailVerified: r.emailVerified ?? false,
                       displayName: r.displayName)
@@ -341,10 +393,19 @@ final class AuthManager: ObservableObject {
 
     /// Permanently delete the account and all its data on the server, then
     /// return to the signed-out state. Leaves the session intact on failure.
+    /// An account without a password is confirmed with Apple first; closing
+    /// Apple's sheet changes nothing.
     func deleteAccount() async {
         guard let token else { return }
         await perform {
-            try await api.deleteAccount(token: token)
+            if !profileLoaded { await refreshMe() }
+            if isAppleOnly {
+                let nonce = try await api.appleNonce()
+                guard let proof = try await apple.ask(nonce: nonce, wantsNameAndEmail: false) else { return }
+                try await api.deleteAccount(confirmedBy: proof, token: token)
+            } else {
+                try await api.deleteAccount(token: token)
+            }
             clearSession()
         }
     }
@@ -360,7 +421,10 @@ final class AuthManager: ObservableObject {
         friendPrivacy = nil
         profileLoaded = false
         avatarData = nil
+        hasPassword = true
+        usesApple = false
         SharedKeychain.token = nil
+        SharedKeychain.appleUserID = nil
         SharedMigration.forgetLegacyToken()
         AppGroup.defaults.removeObject(forKey: Keys.username)
         AppGroup.defaults.removeObject(forKey: SharedKeys.displayName)
@@ -371,8 +435,12 @@ final class AuthManager: ObservableObject {
 
     /// Adopt a session (from login or completed sign-up) and start syncing.
     private func commitSession(token: String, username: String, friendCode: String?,
-                               email: String?, emailVerified: Bool, displayName: String?) {
+                               email: String?, emailVerified: Bool, displayName: String?,
+                               hasPassword: Bool = true, usesApple: Bool = false) {
         PendingAuth.clear()
+        self.hasPassword = hasPassword
+        self.usesApple = usesApple
+        appleWasStopped = false
         self.token = token
         self.username = username
         self.friendCode = friendCode

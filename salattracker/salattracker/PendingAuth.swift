@@ -25,6 +25,9 @@ struct PendingAuth: Codable, Equatable {
     // The new account, once its code has been accepted.
     var username: String?
     var friendCode: String?
+    // An account made with Apple, and the name Apple gave for it.
+    var usesApple: Bool?
+    var name: String?
 
     static let key = "pendingAuth"
     /// A code lasts 10 minutes. After an hour it's a fresh visit, not a return.

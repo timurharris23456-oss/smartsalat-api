@@ -9,6 +9,8 @@ Run:
 """
 
 import hashlib
+import html
+import logging
 import os
 import random
 import re
@@ -20,10 +22,10 @@ from datetime import date, datetime, timedelta, timezone
 import bcrypt
 import httpx
 import jwt
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
-from pymongo import MongoClient, ReplaceOne
+from pymongo import MongoClient, ReplaceOne, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
 SUPPORT_EMAIL = "timurharris23456@gmail.com"
@@ -72,6 +74,8 @@ nudges_col = db["nudges"]
 reservations = db["username_reservations"]
 # Pending email-verification codes (sign-up, password reset, add-email).
 verifications = db["verifications"]
+# One-time numbers handed out for Sign in with Apple, kept only as hashes.
+apple_nonces = db["apple_nonces"]
 
 # Friend codes must be unique among users that have one.
 users.create_index(
@@ -85,6 +89,12 @@ users.create_index(
     unique=True,
     partialFilterExpression={"email": {"$type": "string"}},
 )
+# One account per Apple ID, whatever happens at the same moment (double taps).
+users.create_index(
+    "appleUserId",
+    unique=True,
+    partialFilterExpression={"appleUserId": {"$type": "string"}},
+)
 # Bearer tokens expire so a leaked session can't be used forever.
 sessions.create_index("createdAt", expireAfterSeconds=SESSION_TTL_DAYS * 24 * 60 * 60)
 # Nudges are only needed for same-day de-duplication; expire them after 2 days.
@@ -93,6 +103,7 @@ nudges_col.create_index("createdAt", expireAfterSeconds=2 * 24 * 60 * 60)
 reservations.create_index("expiresAt", expireAfterSeconds=0)
 # Verification codes expire automatically once past their expiry.
 verifications.create_index("expiresAt", expireAfterSeconds=0)
+apple_nonces.create_index("expiresAt", expireAfterSeconds=0)
 
 
 # -------------------------------------------------------- Push notifications
@@ -154,6 +165,166 @@ def send_push(tokens: list[str], title: str, body: str) -> int:
     if dead:
         users.update_many({}, {"$pull": {"deviceTokens": {"$in": dead}}})
     return delivered
+
+
+# ------------------------------------------------------- Sign in with Apple
+#
+# Logging in only needs Apple's public keys. The three settings below are for one
+# more thing: telling Apple to forget someone who deletes their account. They live
+# in Render env vars, never in the repo; without them everything else still works.
+
+APPLE_TEAM_ID = os.environ.get("APPLE_TEAM_ID", "").strip()
+APPLE_KEY_ID = os.environ.get("APPLE_KEY_ID", "").strip()
+APPLE_PRIVATE_KEY = os.environ.get("APPLE_PRIVATE_KEY", "").replace("\\n", "\n").strip()
+
+APPLE_ISSUER = "https://appleid.apple.com"
+APPLE_CLIENT_ID = "timurmirabi.salattracker"    # our bundle id: who the token must be for
+APPLE_HOST = "https://appleid.apple.com"        # where we ask; the tests use a stand-in
+APPLE_NONCE_MINUTES = 15
+APPLE_KEYS_LAST = 24 * 60 * 60                  # seconds to keep Apple's public keys
+APPLE_KEYS_RETRY = 60                           # at most one extra look per minute
+
+log = logging.getLogger("smartsalat")
+_apple_keys: dict = {"keys": {}, "at": None}
+
+
+def _fetch_apple_keys() -> None:
+    with httpx.Client(timeout=10) as http:
+        r = http.get(f"{APPLE_HOST}/auth/keys")
+    r.raise_for_status()
+    keys = {k["kid"]: jwt.PyJWK(k, algorithm="RS256").key
+            for k in r.json()["keys"] if k.get("kty") == "RSA"}
+    _apple_keys.update(keys=keys, at=time.monotonic())
+
+
+def apple_public_key(kid: str):
+    """Apple's public key with this id, or None if Apple has no such key."""
+    at = _apple_keys["at"]
+    age = None if at is None else time.monotonic() - at
+    known = _apple_keys["keys"].get(kid)
+    if age is None or age > APPLE_KEYS_LAST or (known is None and age > APPLE_KEYS_RETRY):
+        try:
+            _fetch_apple_keys()
+        except Exception as error:
+            log.warning("Couldn't fetch Apple's public keys (%s)", type(error).__name__)
+            if known is None:
+                raise HTTPException(status_code=503, detail="Couldn't reach Apple. Please try again in a moment.")
+        known = _apple_keys["keys"].get(kid) or known
+    return known
+
+
+def apple_identity(identity_token: str, nonce: str) -> dict:
+    """Who Apple says this is. Checks the signature, issuer, audience, expiry and
+    our one-time nonce, and only then believes what the token says."""
+    refused = HTTPException(status_code=401, detail="Apple sign-in couldn't be verified. Please try again.")
+    try:
+        kid = jwt.get_unverified_header(identity_token).get("kid")
+        key = apple_public_key(kid) if isinstance(kid, str) else None
+        if key is None:
+            raise refused
+        claims = jwt.decode(
+            identity_token, key, algorithms=["RS256"],
+            audience=APPLE_CLIENT_ID, issuer=APPLE_ISSUER, leeway=30,
+            options={"require": ["iss", "aud", "exp", "iat", "sub"]},
+        )
+    except jwt.PyJWTError:
+        raise refused
+    subject = claims.get("sub")
+    expected = hashlib.sha256(nonce.encode()).hexdigest()
+    if not isinstance(subject, str) or not subject or claims.get("nonce") != expected:
+        raise refused
+    # Taken out as it is checked, so the same token can't be used a second time.
+    used = apple_nonces.find_one_and_delete(
+        {"_id": expected, "expiresAt": {"$gt": datetime.now(timezone.utc)}})
+    if not used:
+        raise refused
+    return claims
+
+
+def apple_verified_email(claims: dict) -> str | None:
+    """The email in Apple's token, if Apple has verified it. Hide My Email
+    addresses count too: Apple passes their mail on."""
+    email, verified = claims.get("email"), claims.get("email_verified")
+    if not isinstance(email, str) or not (verified is True or verified == "true"):
+        return None
+    email = normalize_email(email)
+    return email if EMAIL_RE.match(email) else None
+
+
+def apple_configured() -> bool:
+    return bool(APPLE_TEAM_ID and APPLE_KEY_ID and APPLE_PRIVATE_KEY)
+
+
+def _apple_client_secret() -> str:
+    """Proof for Apple that it's really us asking: a short-lived ES256 JWT."""
+    now = int(time.time())
+    return jwt.encode(
+        {"iss": APPLE_TEAM_ID, "iat": now, "exp": now + 300,
+         "aud": APPLE_ISSUER, "sub": APPLE_CLIENT_ID},
+        APPLE_PRIVATE_KEY,
+        algorithm="ES256",
+        headers={"kid": APPLE_KEY_ID},
+    )
+
+
+def apple_key_status() -> str:
+    """For /health: is the key there, and can it be used? Never says what it is."""
+    if not apple_configured():
+        return "missing"
+    try:
+        _apple_client_secret()
+        return "ready"
+    except Exception:
+        return "unreadable"
+
+
+def _ask_apple(path: str, form: dict) -> dict | None:
+    """POST to Apple as ourselves. None if that wasn't possible: nothing a person
+    is doing ever fails because of it. Tokens and keys are never logged."""
+    if not apple_configured():
+        return None
+    try:
+        with httpx.Client(timeout=5) as http:
+            r = http.post(f"{APPLE_HOST}{path}", data={
+                "client_id": APPLE_CLIENT_ID, "client_secret": _apple_client_secret(), **form})
+        body = r.json() if r.content else {}
+        if r.status_code == 200:
+            return body
+        log.warning("Apple answered %s to %s: %s", r.status_code, path, str(body.get("error", ""))[:40])
+    except Exception as error:
+        log.warning("Couldn't ask Apple for %s (%s)", path, type(error).__name__)
+    return None
+
+
+def apple_refresh_token(code: str, subject: str) -> str | None:
+    """Trade the app's one-time code for the token that can be revoked later."""
+    if not code:
+        return None
+    answer = _ask_apple("/auth/token", {"code": code, "grant_type": "authorization_code"})
+    if not answer or not answer.get("refresh_token"):
+        return None
+    try:
+        # Straight from Apple over HTTPS; only checking that it's the same person.
+        who = jwt.decode(answer.get("id_token", ""), options={"verify_signature": False}).get("sub")
+    except jwt.PyJWTError:
+        who = None
+    return answer["refresh_token"] if who == subject else None
+
+
+def remember_apple_token(username: str, subject: str, code: str) -> None:
+    token = apple_refresh_token(code, subject)
+    if token:
+        users.update_one({"_id": username, "appleUserId": subject},
+                         {"$set": {"appleRefreshToken": token}})
+
+
+def revoke_apple_token(token: str | None) -> bool:
+    """Ask Apple to forget this person's link to SmartSalat, trying twice."""
+    if not token:
+        return False
+    form = {"token": token, "token_type_hint": "refresh_token"}
+    return any(_ask_apple("/auth/revoke", form) is not None for _ in range(2))
+
 
 app = FastAPI(title="SmartSalat API")
 
@@ -256,6 +427,19 @@ class EmailVerifyBody(BaseModel):
     code: str
 
 
+class AppleLoginBody(BaseModel):
+    identityToken: str              # signed by Apple; the only thing believed about who this is
+    nonce: str                      # the one-time number from /auth/apple/nonce
+    authorizationCode: str = ""     # lets the account be un-linked at Apple when it's deleted
+    tzOffset: int = 0
+
+
+class AppleDeleteBody(BaseModel):
+    identityToken: str
+    nonce: str
+    authorizationCode: str = ""
+
+
 # Friend-privacy modes. "full" = friends see today's prayers, profile calendar,
 # and can nudge (the original behavior). "streak_only" = friends see only the
 # streak number. Absence of the field is treated as "full".
@@ -352,6 +536,21 @@ def new_username() -> str:
         if not users.find_one({"_id": candidate}):
             return candidate
     raise HTTPException(status_code=500, detail="Could not allocate an account id")
+
+
+def password_matches(user: dict, password: str) -> bool:
+    """False for an account without a password (one made with Apple)."""
+    stored = user.get("passwordHash")
+    return bool(stored) and bcrypt.checkpw(password.encode(), stored)
+
+
+def ensure_friend_code(user: dict) -> str:
+    """The account's friend code, made now for accounts older than friend codes."""
+    code = user.get("friendCode")
+    if not code:
+        code = new_friend_code()
+        users.update_one({"_id": user["_id"]}, {"$set": {"friendCode": code}})
+    return code
 
 
 def issue_session(username: str) -> str:
@@ -468,7 +667,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "16-announcement"}
+    return {"ok": True, "version": "17-apple", "appleKey": apple_key_status()}
 
 
 @app.get("/app-config")
@@ -577,69 +776,136 @@ def support():
     return _html_page("SmartSalat — Support", SUPPORT_BODY)
 
 
-PRIVACY_EFFECTIVE = "July 11, 2026"
+PRIVACY_EFFECTIVE = "December 24, 2026"
 
+# Word for word what the app shows (PrivacyPolicy.swift); tests/test_privacy.py checks.
 PRIVACY_SECTIONS = [
-    ("Overview",
-     'SmartSalat ("the App", "we", "us") helps you track your daily prayers, view '
-     "prayer times, find the Qibla direction, and share prayer streaks with friends. "
-     "This Privacy Policy explains what information the App collects, how it is used, "
-     "and the choices you have. By creating an account or using the App, you agree to "
-     f"this policy. The App is operated by {OPERATOR_NAME}."),
-    ("Information You Provide",
-     "<ul><li><strong>Account details:</strong> a username and password you choose. Your "
-     "password is stored only as a secure cryptographic hash (bcrypt) — we never store or "
-     "see your actual password.</li>"
-     "<li><strong>Prayer activity:</strong> the prayers you mark as completed (Fard, Sunnah, "
-     "and Witr) and the streaks calculated from them.</li>"
-     "<li><strong>Friends:</strong> a friend code generated for your account, and the friend "
-     "connections and friend requests you create.</li></ul>"),
-    ("Information Collected Automatically",
-     "<ul><li><strong>Location:</strong> with your permission, the App uses your device's "
-     "location to calculate accurate prayer times and the Qibla direction. Your location is "
-     "used and stored only on your device — it is NOT sent to or stored on our servers. You "
-     "may instead choose a city manually, or decline location access.</li>"
-     "<li><strong>Notifications:</strong> if you allow them, prayer-time reminders are "
-     "scheduled locally on your device. No data is sent to us to deliver them.</li>"
-     "<li><strong>Session token:</strong> when you sign in, a session token is stored on your "
-     "device so you stay signed in.</li></ul>"),
-    ("How We Use Your Information",
-     "We use your information only to provide the App's features: to track your prayers and "
-     "streaks, sync your data across your devices through your account, calculate prayer times "
-     "and Qibla direction, send the prayer-time notifications you enable, and let your friends "
-     "see your streak. We do not use your information for advertising."),
-    ("How Your Information Is Shared",
-     "<ul><li><strong>With friends:</strong> people you connect with can see your username, "
-     "your current streak, and which prayers you have completed today.</li>"
-     "<li><strong>Service providers:</strong> your account and prayer data are stored using "
-     "MongoDB Atlas (database) and our server is hosted on Render. These providers process data "
-     "solely on our behalf to operate the App.</li>"
-     "<li>We do NOT sell your data, and the App contains no third-party advertising or analytics "
-     "trackers.</li>"
-     "<li>We may disclose information if required by law.</li></ul>"),
-    ("Data Storage & Security",
-     "Your account and prayer data are stored on our backend; other data (such as your saved "
-     "location and session token) is stored locally on your device. Passwords are hashed with "
-     "bcrypt, and data is transmitted over encrypted HTTPS connections. No method of storage or "
-     "transmission is 100% secure, but we take reasonable measures to protect your information."),
-    ("Your Choices & Data Deletion",
-     "<ul><li>You can turn location and notification permissions on or off at any time in iOS "
-     "Settings.</li>"
-     "<li>You can permanently delete your account and all associated data at any time from within "
-     'the App: open Settings and tap "Delete Account". This immediately removes your account, '
-     "prayer records, friend connections, and session from our servers.</li>"
-     f'<li>You may also request deletion by contacting us at <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.</li></ul>'),
-    ("Children's Privacy",
-     "The App is not directed to children under 13, and we do not knowingly collect personal "
-     "information from children under 13. If you believe a child has provided us information, "
-     "please contact us and we will delete it."),
-    ("Changes to This Policy",
-     "We may update this Privacy Policy from time to time. Changes take effect when posted, and "
-     "material changes will require you to accept the updated policy before continuing to use the App."),
-    ("Contact",
-     "If you have any questions about this Privacy Policy or your data, contact us at "
-     f'<a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.'),
+    ("Overview", """\
+SmartSalat ("the App", "we", "us") helps you track your daily prayers, see \
+prayer times, find the Qibla and share prayer streaks with friends. This \
+policy explains what we collect, why, who handles it and what you can do \
+about it. By creating an account or using the App, you agree to it. The \
+App is operated by Roya Qaemi."""),
+    ("Information You Give Us", """\
+• Email address: used to log you in, to check that the address is yours \
+and to reset your password. If you use Continue with Apple, we get the \
+address Apple shares with us. That can be a private Hide My Email address, \
+or none at all.
+• Password: only if you sign up with email or set one later. We store a \
+secure hash of it (bcrypt), never the password itself.
+• Continue with Apple: we get a user ID that Apple creates for us, your \
+email address as described above and, the first time, your name. The name \
+fills in your display name on your device, and you can change it before it \
+is sent to us. We also keep a token from Apple for one purpose: to end the \
+link between your Apple ID and SmartSalat when you delete your account. We \
+never see your Apple ID password.
+• Display name and photo: the name your friends see, and a profile photo \
+if you add one. The App only gets the photo you pick, not your photo \
+library, and we store a small copy of it. Older accounts also have a \
+username.
+• Prayer activity: the prayers you mark as done (Fard, Sunnah and Witr), \
+their dates, and the streaks worked out from them. This can reveal your \
+religion, so we use it only to run the App.
+• Friends: your friend code, your friends and friend requests, the nudges \
+you send and your Friend Privacy choice.
+• Reports: if you report a friend's photo, we store who reported whom and \
+when, so we can look into it."""),
+    ("Information Collected Automatically", """\
+• Location: if you allow it, your location is used on your device to \
+calculate prayer times and the Qibla direction. It is saved only on your \
+device and never sent to our servers. To show the name of your city, or \
+when you search for a city, your iPhone asks Apple's map service, which \
+receives that location or the text you typed. You can pick a city yourself \
+or say no to location; times may then be approximate.
+• Time zone: when you log in, your phone's time difference from UTC, so \
+that "today" is right for you and your friends.
+• Notifications: prayer reminders are scheduled on your device. If you \
+allow notifications, we also store a device token from Apple so that your \
+friends' nudges can reach you.
+• Login session: a random token keeps you logged in. It is kept in your \
+device's Keychain and stops working after 180 days.
+• Technical data: our server uses your IP address for a short time to \
+limit repeated attempts, and our hosting provider may process it whenever \
+the App connects, as with any online service."""),
+    ("How We Use Your Information", """\
+We use this information only to run the App: to log you in, keep your \
+prayers and streaks in sync, calculate prayer times and the Qibla \
+direction, send you codes, reminders and nudges, show your friends what \
+you share with them, and keep accounts safe. We do not sell it, we do not \
+use it for advertising, and the App contains no advertising or analytics \
+trackers."""),
+    ("Who Can See It", """\
+• Friends: people you are friends with see your display name, photo and \
+streak. If Friend Privacy is Full, which it is until you choose, they also \
+see which prayers you marked today and how many you prayed on each day, \
+and they can nudge you. With Streak only, they see none of that. Your name \
+is shown when you send a friend request or a nudge. Your email address is \
+never shown to other users.
+• Render: hosts our server.
+• MongoDB Atlas: stores our database, with your account, prayer activity \
+and friends.
+• Resend: sends our emails. It receives your email address and the code we \
+send you.
+• Apple: provides Continue with Apple, delivers nudges and looks up \
+places, as described above.
+• These companies handle data to provide their service to us, and may do \
+so in the United States or other countries.
+• When you share a picture of your streak or your friend code, it goes \
+only where you send it.
+• We may disclose information if the law requires it."""),
+    ("Storage & Security", """\
+Your account and prayer data are stored in our database. Your location, \
+your settings and a copy of your prayer records are stored on your device. \
+Data travels over encrypted connections (HTTPS), passwords are hashed, and \
+login tokens are kept in the Keychain. No system is 100% secure, but we \
+take reasonable measures to protect your information."""),
+    ("Your Choices & Data Deletion", """\
+• Delete your account at any time in the App: open Settings and tap Delete \
+Account. This immediately and permanently removes your account, email \
+address, name, photo, prayer records, friend connections, device token and \
+login sessions from our database. If you use Continue with Apple, we also \
+ask Apple to end the link.
+• A few things go a little later: nudges are deleted after about 2 days, \
+emailed codes after about 10 minutes, and a username you gave up can stay \
+reserved for 30 days. Reports are kept for as long as we need them to deal \
+with the problem.
+• The copy of your records on your device is removed when you delete the \
+App.
+• Change your name, photo and Friend Privacy at any time in the App's \
+Settings.
+• Turn location and notifications on or off in iPhone Settings. You can \
+also stop using your Apple ID with SmartSalat there. That signs you out \
+but does not delete your account.
+• To ask for a copy of your data, a correction or deletion, email us at \
+timurharris23456@gmail.com."""),
+    ("Children's Privacy", """\
+The App is not directed to children under 13, and we do not knowingly \
+collect personal information from children under 13. If you believe a \
+child has given us information, please contact us and we will delete it."""),
+    ("Changes to This Policy", """\
+We may update this policy from time to time. The date at the top shows the \
+latest version. If something important changes, the App asks you to accept \
+the new version before you go on."""),
+    ("Contact", """\
+If you have questions about this policy or your data, email us at \
+timurharris23456@gmail.com."""),
 ]
+
+
+def _policy_html(text: str) -> str:
+    """Plain text to HTML: bullets become a list, with the words before a colon in
+    bold, and our address can be tapped."""
+    lines = [html.escape(line, quote=False) for line in text.split("\n")]
+    if text.startswith("•"):
+        items = []
+        for line in lines:
+            lead, colon, rest = line.removeprefix("• ").partition(": ")
+            short = colon and len(lead) <= 30
+            items.append(f"<li><strong>{lead}:</strong> {rest}</li>" if short else f"<li>{line.removeprefix('• ')}</li>")
+        body = f"<ul>{''.join(items)}</ul>"
+    else:
+        body = " ".join(lines)
+    return body.replace(SUPPORT_EMAIL, f'<a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>')
 
 
 @app.get("/privacy", response_class=HTMLResponse)
@@ -648,8 +914,8 @@ def privacy():
         "    <h1>Privacy Policy</h1>",
         f'    <p class="sub">SmartSalat &middot; Effective {PRIVACY_EFFECTIVE}</p>',
     ]
-    for title, html in PRIVACY_SECTIONS:
-        parts.append(f'    <h2>{title}</h2>\n    <div class="card">{html}</div>')
+    for title, text in PRIVACY_SECTIONS:
+        parts.append(f'    <h2>{html.escape(title)}</h2>\n    <div class="card">{_policy_html(text)}</div>')
     parts.append(f"    <footer>Operated by {OPERATOR_NAME} &middot; {SUPPORT_EMAIL}</footer>")
     return _html_page("SmartSalat — Privacy Policy", "\n".join(parts))
 
@@ -681,7 +947,7 @@ def login(creds: Credentials, request: Request):
     rate_limit(request, "login", max_hits=10, window_secs=60)
     username = creds.username.strip().lower()
     user = users.find_one({"_id": username})
-    if not user or not bcrypt.checkpw(creds.password.encode(), user["passwordHash"]):
+    if not user or not password_matches(user, creds.password):
         raise HTTPException(status_code=401, detail="Wrong username or password")
     # Once an email is verified, the legacy username endpoint is closed: the user
     # has migrated and should sign in by email on the current app version.
@@ -723,6 +989,9 @@ def me(username: str = Depends(current_user)):
         "email": user.get("email"),
         "emailVerified": bool(user.get("emailVerified")),
         "displayName": user.get("displayName"),
+        # How they can log in, so the app offers only what works for them.
+        "hasPassword": bool(user.get("passwordHash")),
+        "usesApple": bool(user.get("appleUserId")),
     }
 
 
@@ -751,16 +1020,19 @@ def signup_verify(body: VerifyBody, request: Request):
     if users.find_one({"email": email}):
         raise HTTPException(status_code=409, detail="That email is already registered.")
     username = new_username()
-    users.insert_one({
-        "_id": username,
-        "email": email,
-        "emailVerified": True,
-        "passwordHash": v["passwordHash"],
-        "friendCode": new_friend_code(),
-        "friends": [],
-        "tzOffset": 0,
-        "createdAt": datetime.now(timezone.utc),
-    })
+    try:
+        users.insert_one({
+            "_id": username,
+            "email": email,
+            "emailVerified": True,
+            "passwordHash": v["passwordHash"],
+            "friendCode": new_friend_code(),
+            "friends": [],
+            "tzOffset": 0,
+            "createdAt": datetime.now(timezone.utc),
+        })
+    except DuplicateKeyError:   # "Continue with Apple" made it a moment ago
+        raise HTTPException(status_code=409, detail="That email is already registered.")
     token = issue_session(username)
     return {"token": token, "username": username, "friendCode": users.find_one({"_id": username})["friendCode"],
             "email": email, "needsDisplayName": True}
@@ -802,14 +1074,14 @@ def auth_login(body: AuthLoginBody, request: Request):
         user = users.find_one({"email": normalize_email(identifier)})
         if user and not user.get("emailVerified"):
             user = None
-        if not user or not bcrypt.checkpw(body.password.encode(), user["passwordHash"]):
+        if not user or not password_matches(user, body.password):
             raise HTTPException(status_code=401, detail="Wrong email or password")
     else:
         # Username login is a one-time migration path: allowed only while the
         # account has no verified email. Once it does, the username can no longer
         # be used to sign in — they must use their email.
         user = users.find_one({"_id": identifier.lower()})
-        if not user or not bcrypt.checkpw(body.password.encode(), user["passwordHash"]):
+        if not user or not password_matches(user, body.password):
             raise HTTPException(status_code=401, detail="Wrong username or password")
         if user.get("emailVerified"):
             raise HTTPException(status_code=403, detail="Please sign in with your email.")
@@ -826,6 +1098,101 @@ def auth_login(body: AuthLoginBody, request: Request):
         "displayName": user.get("displayName"),
         "needsEmailSetup": not (user.get("email") and user.get("emailVerified")),
     }
+
+
+# ------------------------------------------------------- Continue with Apple
+
+@app.post("/auth/apple/nonce")
+def apple_nonce(request: Request):
+    """A one-time number for one Apple sign-in. The app gives Apple its SHA-256,
+    Apple signs that into the identity token, and we take it back only once."""
+    rate_limit(request, "apple-nonce", max_hits=60, window_secs=300)
+    nonce = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    apple_nonces.insert_one({
+        "_id": hashlib.sha256(nonce.encode()).hexdigest(),
+        "expiresAt": now + timedelta(minutes=APPLE_NONCE_MINUTES),
+    })
+    return {"nonce": nonce, "expiresIn": APPLE_NONCE_MINUTES * 60}
+
+
+def apple_account(subject: str, email: str | None, tz_offset: int) -> dict:
+    """The account for this Apple ID: the one it already has, else the one with
+    the same verified email, else a new one. Two requests at the same moment end
+    up with the same account: the unique indexes let only one of them make it."""
+    for _ in range(5):
+        user = users.find_one({"appleUserId": subject})
+        if user:
+            return user
+        try:
+            if email:
+                # Verified on both sides, and not already someone else's Apple ID.
+                user = users.find_one_and_update(
+                    {"email": email, "emailVerified": True, "appleUserId": {"$exists": False}},
+                    {"$set": {"appleUserId": subject}},
+                    return_document=ReturnDocument.AFTER,
+                )
+                if user:
+                    return user
+                other = users.find_one({"email": email})
+                if other and other.get("appleUserId") == subject:
+                    return other
+                if other and other.get("emailVerified"):
+                    raise HTTPException(status_code=409, detail=(
+                        "This email's account is connected to a different Apple ID. "
+                        "Log in with your email instead."))
+                if other:
+                    email = None    # never verified there, so it's not proof: leave that account alone
+            user = {
+                "_id": new_username(),
+                "appleUserId": subject,
+                "friendCode": new_friend_code(),
+                "friends": [],
+                "tzOffset": tz_offset,
+                "createdAt": datetime.now(timezone.utc),
+            }
+            if email:
+                user.update(email=email, emailVerified=True)
+            users.insert_one(user)
+            return user
+        except DuplicateKeyError:
+            continue    # made or connected a moment ago by another request: look again
+    raise HTTPException(status_code=503, detail="Please try again in a moment.")
+
+
+@app.post("/auth/apple")
+def apple_login(body: AppleLoginBody, request: Request, background: BackgroundTasks):
+    """Log in or sign up with Apple. Everything about the person comes from the
+    verified token, never from the app."""
+    rate_limit(request, "apple", max_hits=20, window_secs=60)
+    claims = apple_identity(body.identityToken, body.nonce)
+    subject = claims["sub"]
+    user = apple_account(subject, apple_verified_email(claims), body.tzOffset)
+    username = user["_id"]
+    friend_code = ensure_friend_code(user)
+    users.update_one({"_id": username}, {"$set": {"tzOffset": body.tzOffset}})
+    # After the answer, so nobody waits for it and it can't stop anyone logging in.
+    background.add_task(remember_apple_token, username, subject, body.authorizationCode)
+    return {
+        "token": issue_session(username), "username": username, "friendCode": friend_code,
+        "email": user.get("email"), "emailVerified": bool(user.get("emailVerified")),
+        "displayName": user.get("displayName"),
+        "needsDisplayName": not user.get("displayName"),
+        "hasPassword": bool(user.get("passwordHash")), "usesApple": True,
+    }
+
+
+@app.post("/auth/apple/delete-account", status_code=204)
+def apple_delete_account(body: AppleDeleteBody, request: Request, username: str = Depends(current_user)):
+    """Delete the signed-in account after its owner confirmed with Apple."""
+    rate_limit(request, "apple", max_hits=20, window_secs=60)
+    claims = apple_identity(body.identityToken, body.nonce)
+    user = users.find_one({"_id": username}) or {}
+    if user.get("appleUserId") != claims["sub"]:
+        raise HTTPException(status_code=403, detail="That's a different Apple ID from the one on this account.")
+    revoke_apple_token(apple_refresh_token(body.authorizationCode, claims["sub"]))
+    erase_account(username)
+    return None
 
 
 @app.post("/password/forgot")
@@ -857,7 +1224,7 @@ def password_reset(body: ResetBody):
 @app.put("/password")
 def change_password(body: ChangePasswordBody, username: str = Depends(current_user)):
     user = users.find_one({"_id": username}) or {}
-    if not bcrypt.checkpw(body.currentPassword.encode(), user.get("passwordHash", b"")):
+    if not password_matches(user, body.currentPassword):
         raise HTTPException(status_code=401, detail="Current password is incorrect.")
     if len(body.newPassword) < MIN_PASSWORD:
         raise HTTPException(status_code=400, detail=f"Password must be at least {MIN_PASSWORD} characters.")
@@ -1049,6 +1416,18 @@ def delete_avatar(username: str = Depends(current_user)):
 @app.delete("/account", status_code=204)
 def delete_account(username: str = Depends(current_user)):
     """Permanently delete the account and everything tied to it."""
+    user = users.find_one({"_id": username}) or {}
+    if user.get("appleUserId") and not user.get("passwordHash"):
+        # Only reachable from an app that knows /auth/apple/delete-account.
+        raise HTTPException(status_code=403, detail="Please confirm with Apple to delete this account.")
+    erase_account(username)
+    return None
+
+
+def erase_account(username: str) -> None:
+    user = users.find_one({"_id": username}) or {}
+    # Told first, while we still have the token; the account goes either way.
+    revoke_apple_token(user.get("appleRefreshToken"))
     records_col.delete_many({"userId": username})
     sessions.delete_many({"username": username})
     # Remove this user from everyone else's friends lists and pending requests.
@@ -1057,7 +1436,6 @@ def delete_account(username: str = Depends(current_user)):
         {"$pull": {"friends": username, "incomingRequests": username}},
     )
     users.delete_one({"_id": username})
-    return None
 
 
 # ------------------------------------------------------------------ Records

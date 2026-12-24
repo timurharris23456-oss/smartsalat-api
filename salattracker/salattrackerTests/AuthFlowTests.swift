@@ -12,7 +12,7 @@ import XCTest
 
 /// Answers the account requests, and remembers what was asked.
 @MainActor
-private final class FakeAccounts: AccountService {
+final class FakeAccounts: AccountService {
     private(set) var calls: [String] = []
     /// Errors to answer with, in order, by request name. After those it says yes.
     var errors: [String: [Error]] = [:]
@@ -37,8 +37,20 @@ private final class FakeAccounts: AccountService {
         return ("fake-token", "u123", "123456", email)
     }
     func completeSignup(token: String, username: String, friendCode: String?, email: String?,
-                        displayName: String, photo: Data?) async throws {
-        try await answer("completeSignup", "\(token) \(username) \(displayName) photo:\(photo != nil)")
+                        usesApple: Bool, displayName: String, photo: Data?) async throws {
+        try await answer("completeSignup", "\(token) \(username) \(displayName) photo:\(photo != nil)"
+                         + (usesApple ? " apple \(email ?? "no email")" : ""))
+    }
+    /// The account Continue with Apple leads to if it still needs a name; nil goes straight in.
+    var newWithApple: (token: String, username: String, friendCode: String?, email: String?)?
+    func appleNonce() async throws -> String {
+        try await answer("nonce")
+        return "nonce-\(calls.filter { $0 == "nonce" }.count)"
+    }
+    func continueWithApple(_ proof: AppleProof)
+        async throws -> (token: String, username: String, friendCode: String?, email: String?)? {
+        try await answer("apple", "\(proof.identityToken) \(proof.nonce)")
+        return newWithApple
     }
     func discardSignupSession(token: String) { calls.append("discard \(token)") }
     func resendSignupCode(email: String) async throws { try await answer("resend", email) }
@@ -56,7 +68,7 @@ private final class FakeAccounts: AccountService {
 }
 
 /// Stops every request before it leaves the phone, with the error of our choice.
-private final class NoNetwork: URLProtocol {
+final class NoNetwork: URLProtocol {
     nonisolated(unsafe) static var code = URLError.notConnectedToInternet
     nonisolated override class func canInit(with request: URLRequest) -> Bool { true }
     nonisolated override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -64,7 +76,7 @@ private final class NoNetwork: URLProtocol {
     nonisolated override func stopLoading() {}
 }
 
-private func server(_ status: Int, _ detail: String) -> APIClient.APIError { .server(detail, status: status) }
+func server(_ status: Int, _ detail: String) -> APIClient.APIError { .server(detail, status: status) }
 
 @MainActor
 final class AuthFlowTests: XCTestCase {

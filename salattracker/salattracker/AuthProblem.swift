@@ -16,7 +16,7 @@ struct AuthProblem: Equatable {
     enum Remedy { case logIn, startOver }
 
     /// What was being asked of the server.
-    enum Request { case logIn, sendCode, checkCode, saveName, resetPassword, changePassword }
+    enum Request { case logIn, apple, sendCode, checkCode, saveName, resetPassword, changePassword }
 
     let place: Place
     let message: String
@@ -29,6 +29,10 @@ struct AuthProblem: Equatable {
     }
 
     init(_ error: Error, during request: Request) {
+        if error is AppleIDFailure {
+            self.init(.form, "Apple couldn't sign you in. Check that you're signed in to Apple in Settings, or use your email instead.")
+            return
+        }
         guard let error = error as? APIClient.APIError else {
             self.init(.form, "Something went wrong. Please try again.")
             return
@@ -54,6 +58,17 @@ struct AuthProblem: Equatable {
             AuthProblem(.email, "This account logs in with its email now, not a username.")
         case (.logIn, 429):
             AuthProblem(.form, "Too many tries. Wait a minute, then try again.")
+
+        case (.apple, 401):
+            AuthProblem(.form, "Signing in with Apple didn't go through. Please try again.")
+        case (.apple, 404):
+            AuthProblem(.form, "Continue with Apple isn't available yet. Please use your email for now.")
+        case (.apple, 409):
+            AuthProblem(.form, "This email's account uses a different Apple ID. Log in with your email instead.")
+        case (.apple, 429):
+            AuthProblem(.form, "Too many tries. Wait a minute, then try again.")
+        case (.apple, 503) where detail.contains("apple"):
+            AuthProblem(.form, "We couldn't reach Apple. Please try again in a moment.")
 
         case (.sendCode, 409):
             AuthProblem(.email, "That email already has an account.", remedy: .logIn)

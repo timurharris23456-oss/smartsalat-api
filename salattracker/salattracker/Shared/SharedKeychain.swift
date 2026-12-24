@@ -15,6 +15,8 @@ enum SharedKeychain {
     private static let service = "com.smartsalat.auth"
     private static let tokenAccount = "authToken"
     private static let signupAccount = "pendingSignupToken"
+    private static let appleUserAccount = "appleUserID"
+    private static let appleNameAccount = "appleName"
 
     /// The auth token, or nil if signed out. Setting nil deletes the item.
     static var token: String? {
@@ -27,6 +29,19 @@ enum SharedKeychain {
     static var pendingSignupToken: String? {
         get { read(signupAccount) }
         set { set(newValue, signupAccount) }
+    }
+
+    /// Apple's ID for the person who logged in with Apple on this phone. Nil for
+    /// everyone who logged in another way.
+    static var appleUserID: String? {
+        get { read(appleUserAccount) }
+        set { set(newValue, appleUserAccount) }
+    }
+
+    /// See `AppleName`.
+    static var appleName: String? {
+        get { read(appleNameAccount) }
+        set { set(newValue, appleNameAccount) }
     }
 
     /// Store `token` and read it back; true only if it's really there.

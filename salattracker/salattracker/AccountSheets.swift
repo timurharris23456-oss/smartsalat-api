@@ -93,7 +93,8 @@ struct ChangePasswordSheet: View {
 }
 
 /// Account-deletion confirmation. The user must type "DELETE" before the button
-/// works, guarding against accidental deletion.
+/// works, guarding against accidental deletion. An account made with Apple is then
+/// confirmed on Apple's own sheet.
 struct DeleteAccountSheet: View {
     @ObservedObject var auth: AuthManager
     @FocusState private var focus: AuthField?
@@ -139,6 +140,13 @@ struct DeleteAccountSheet: View {
                     .disabled(!canDelete)
                     .opacity(canDelete ? 1 : 0.45)
                     .padding(.top, 20)
+                    if auth.isAppleOnly {
+                        Text("Apple will ask you to confirm it's you.")
+                            .font(.footnote)
+                            .foregroundStyle(AuthTone.subtle)
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 14)
+                    }
                 }
             } footer: {
                 EmptyView()
