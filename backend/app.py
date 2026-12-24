@@ -28,7 +28,7 @@ from pydantic import BaseModel
 from pymongo import MongoClient, ReplaceOne, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-SUPPORT_EMAIL = "timurharris23456@gmail.com"
+SUPPORT_EMAIL = "support@smartsalat.app"
 OPERATOR_NAME = "Roya Qaemi"
 SESSION_TTL_DAYS = 180
 

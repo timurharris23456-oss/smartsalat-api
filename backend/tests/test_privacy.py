@@ -34,6 +34,13 @@ class Privacy(ServerTest):
         for service in ("Render", "MongoDB Atlas", "Resend", "Apple"):
             self.assertIn(f"<strong>{service}:</strong>", page.text)
 
+    def test_the_support_page(self):
+        page = self.ask("GET", "/support")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('<a href="mailto:support@smartsalat.app?subject=SmartSalat%20Support">support@smartsalat.app</a>', page.text)
+        self.assertIn("Contact: support@smartsalat.app", page.text)
+        self.assertNotIn("gmail", page.text)
+
 
 if __name__ == "__main__":
     unittest.main()
