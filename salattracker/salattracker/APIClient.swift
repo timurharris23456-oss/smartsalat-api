@@ -86,12 +86,15 @@ struct APIClient {
     }
 
     enum APIError: LocalizedError {
-        case server(String)
+        case server(String, status: Int)
         case unreachable
+        /// The phone itself has no connection.
+        case offline
 
         var errorDescription: String? {
             switch self {
-            case .server(let message): message
+            case .server(let message, _): message
+            case .offline: "You're offline. Check your connection and try again."
             case .unreachable: "Can't reach the server. Is it running?"
             }
         }
@@ -310,6 +313,9 @@ struct APIClient {
 
     // MARK: - Transport
 
+    private static let offlineCodes: Set<URLError.Code> =
+        [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]
+
     @discardableResult
     private func send(_ path: String, method: String, body: [String: Any]?, token: String? = nil,
                       query: [URLQueryItem]? = nil) async throws -> Data {
@@ -332,6 +338,8 @@ struct APIClient {
         let response: URLResponse
         do {
             (data, response) = try await URLSession.shared.data(for: request)
+        } catch let error as URLError where Self.offlineCodes.contains(error.code) {
+            throw APIError.offline
         } catch {
             throw APIError.unreachable
         }
@@ -339,7 +347,7 @@ struct APIClient {
         guard let http = response as? HTTPURLResponse else { throw APIError.unreachable }
         guard (200..<300).contains(http.statusCode) else {
             let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["detail"] as? String
-            throw APIError.server(detail ?? "Request failed (\(http.statusCode))")
+            throw APIError.server(detail ?? "Request failed (\(http.statusCode))", status: http.statusCode)
         }
         return data
     }

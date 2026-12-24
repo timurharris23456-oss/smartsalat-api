@@ -65,7 +65,7 @@ struct SkyBackground: View {
     private var gradient: some View {
         let space = scrollSpace
         return Rectangle()
-            .fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom))
+            .fill(LinearGradient(stops: Self.stops(for: phase), startPoint: .top, endPoint: .bottom))
             // Pulling down stretches the colours up to the top edge.
             .visualEffect { content, proxy in
                 let pull = max(0, proxy.frame(in: .named(space)).minY)
@@ -75,7 +75,7 @@ struct SkyBackground: View {
 
     /// Colours sampled from the mockup, by how far down the sky they sit. Every
     /// sky has six, so one blends smoothly into the next.
-    private var stops: [Gradient.Stop] {
+    static func stops(for phase: SkyPhase) -> [Gradient.Stop] {
         let sky: [(CGFloat, UInt)] = switch phase {
         case .fajr:
             [(0, 0x0B112F), (0.22, 0x161A40), (0.40, 0x282455),
@@ -305,14 +305,15 @@ private struct Moon: View {
 
 /// A fixed scatter of small stars in the upper part of the sky, kept clear of the
 /// text so none of them reads as a stray dot beside a letter.
-private struct StarField: View {
+struct StarField: View {
     let count: Int
     let seed: UInt64
     let maxY: CGFloat
     let opacity: Double
+    /// Where there is text, as fractions of the sky.
+    var textAreas = StarField.trackerText
 
-    /// Where the header's text sits, as fractions of the sky.
-    private static let textAreas = [
+    private static let trackerText = [
         CGRect(x: 0.00, y: 0.10, width: 0.54, height: 0.12),   // logo and name
         CGRect(x: 0.20, y: 0.20, width: 0.60, height: 0.14),   // place, date, label
         CGRect(x: 0.10, y: 0.32, width: 0.80, height: 0.20),   // prayer name
@@ -329,7 +330,7 @@ private struct StarField: View {
                 let r = 0.8 + CGFloat(rng.nextUnit()) * 1.3
                 let a = opacity * (0.35 + rng.nextUnit() * 0.65)
                 // Evenly scattered: no clumps, which read as dust rather than stars.
-                guard !Self.textAreas.contains(where: { $0.contains(spot) }),
+                guard !textAreas.contains(where: { $0.contains(spot) }),
                       !placed.contains(where: { hypot($0.x - spot.x, $0.y - spot.y) < 0.07 })
                 else { continue }
                 let rect = CGRect(x: spot.x * size.width, y: spot.y * size.height, width: r, height: r)

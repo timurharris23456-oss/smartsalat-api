@@ -2,213 +2,124 @@
 //  SignUpView.swift
 //  salattracker
 //
-//  Create an account with email + password. We email a 6-digit code, verify it
-//  (which creates the account and issues a session), then collect a display
-//  name before committing the sign-in — so the user lands in onboarding with a
-//  name already set.
+//  Create an account in three steps: email and password, the 6-digit code we email
+//  (which creates the account), then the name and photo friends will see. The
+//  steps themselves live in SignUpFlow.
 //
 
 import SwiftUI
 
 struct SignUpView: View {
-    @EnvironmentObject private var auth: AuthManager
-    let onCancel: () -> Void
+    @StateObject private var flow: SignUpFlow
+    @Binding var email: String
+    @Binding var step: Int
+    let onLogIn: () -> Void
+    let onBack: () -> Void
 
-    private enum Step { case credentials, verify, name }
-    @State private var step: Step = .credentials
+    @FocusState private var focus: AuthField?
+    @State private var asksToLeave = false
 
-    @State private var email = ""
-    @State private var password = ""
-    @State private var code = ""
-    @State private var displayName = ""
-
-    // The not-yet-committed session from a verified sign-up code.
-    @State private var token: String?
-    @State private var username: String?
-    @State private var friendCode: String?
-    @State private var verifiedEmail: String?
-
-    @State private var working = false
-    @State private var error: String?
-
-    private var normalizedEmail: String { email.trimmingCharacters(in: .whitespaces).lowercased() }
-    private var emailLooksValid: Bool {
-        let e = normalizedEmail
-        return e.contains("@") && e.contains(".") && !e.hasSuffix(".") && !e.hasPrefix("@")
+    init(service: AccountService, email: Binding<String>, step: Binding<Int>,
+         resuming pending: PendingAuth?, onLogIn: @escaping () -> Void, onBack: @escaping () -> Void) {
+        _flow = StateObject(wrappedValue: SignUpFlow(
+            service: service, email: email.wrappedValue, resuming: pending,
+            token: pending?.step == .signupName ? SharedKeychain.pendingSignupToken : nil))
+        _email = email
+        _step = step
+        self.onLogIn = onLogIn
+        self.onBack = onBack
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 22) {
-                header
-                switch step {
-                case .credentials: credentialsStep
-                case .verify:      verifyStep
-                case .name:        nameStep
+        ZStack {
+            switch flow.step {
+            case .account: accountStep.transition(.opacity)
+            case .code: codeStep.transition(.opacity)
+            case .name: nameStep.transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: flow.step)
+        .animation(.easeOut(duration: 0.2), value: flow.problem)
+        .onAppear { step = flow.step.rawValue }
+        .onChange(of: flow.step) { _, new in step = new.rawValue }
+        .reports(flow.problem, $focus)
+        .announcesPage(flow.step)
+    }
+
+    private func logIn() { leave(onLogIn) }
+
+    private func leave(_ next: @escaping () -> Void) {
+        flow.abandon {
+            email = flow.email
+            next()
+        }
+    }
+
+    // MARK: 1. Email and password
+
+    private var accountStep: some View {
+        AuthPage(back: ("Back", { leave(onBack) }), step: 1, focus: $focus) {
+            VStack(spacing: 0) {
+                AuthTitle("Create your account", "It's free and takes about a minute.")
+                VStack(spacing: 12) {
+                    AuthTextField(kind: .email, label: "Email", text: $flow.email, field: .email,
+                                  focus: $focus, problem: flow.problem, onProblemLogIn: logIn) {
+                        focus = .password
+                    }
+                    AuthTextField(kind: .newPassword, label: "Password", text: $flow.password,
+                                  field: .password, focus: $focus, problem: flow.problem,
+                                  saysProblem: false, submitLabel: .go, onSubmit: flow.submitAccount)
                 }
-                Spacer(minLength: 24)
+                .padding(.top, 52)
+                // The rule is the message here: no need to say it twice.
+                AuthRule(text: "At least \(Password.minLength) characters",
+                         isMet: Password.isValid(flow.password), isWrong: flow.problem?.place == .password)
+                    .padding(.top, 12)
+                formProblem
+                AuthButton(title: "Continue", isWorking: flow.isWorking, action: flow.submitAccount)
+                    .padding(.top, 18)
             }
-            .padding(28)
-            .frame(maxWidth: .infinity)
+        } footer: {
+            AuthLink("Log in", after: "Already have an account?", action: logIn)
         }
+        .opensKeyboard(for: flow.email.isEmpty ? .email : .password, $focus)
     }
 
-    // MARK: - Header
+    // MARK: 2. The code
 
-    private var header: some View {
-        HStack {
-            Button(action: back) {
-                Image(systemName: "chevron.left")
-                    .font(.headline)
-                    .foregroundStyle(Theme.subtle)
-                    .frame(width: 40, height: 40)
-                    .background(Theme.surface, in: Circle())
-            }
-            Spacer()
-        }
+    private var codeStep: some View {
+        AuthCodePage(email: flow.email, code: $flow.code, codeSentAt: flow.codeSentAt,
+                     isWorking: flow.isWorking, problem: flow.problem, focus: $focus,
+                     onVerify: flow.submitCode, onResend: flow.resend, onChangeEmail: flow.backToAccount,
+                     onLogIn: logIn)
     }
 
-    private func back() {
-        error = nil
-        switch step {
-        case .credentials: onCancel()
-        case .verify: withAnimation(.easeInOut) { step = .credentials }
-        case .name: break   // the account exists now; the only way out is to finish
-        }
-    }
-
-    // MARK: - Step 1: email + password
-
-    private var credentialsStep: some View {
-        VStack(spacing: 18) {
-            titleBlock("Create your account",
-                       "You'll use your email to sign in and to reset your password.")
-
-            VStack(spacing: 12) {
-                AuthField(icon: "envelope.fill", placeholder: "Email", text: $email,
-                          keyboard: .emailAddress, contentType: .emailAddress, submitLabel: .next)
-                AuthField(icon: "lock.fill", placeholder: "Password", text: $password,
-                          secure: true, contentType: .newPassword)
-            }
-
-            Text(Password.rule)
-                .font(Theme.font(.caption))
-                .foregroundStyle(Theme.subtle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            errorText
-
-            AuthPrimaryButton(title: "Continue", working: working,
-                              enabled: emailLooksValid && Password.isValid(password),
-                              action: startSignup)
-        }
-    }
-
-    private func startSignup() {
-        run {
-            try await auth.signupStart(email: normalizedEmail, password: password)
-            withAnimation(.easeInOut) { step = .verify }
-        }
-    }
-
-    // MARK: - Step 2: verify code
-
-    private var verifyStep: some View {
-        VStack(spacing: 18) {
-            titleBlock("Enter the code",
-                       "We sent a 6-digit code to \(normalizedEmail). It expires in 10 minutes.")
-
-            CodeField(code: $code)
-            errorText
-
-            AuthPrimaryButton(title: "Verify", working: working,
-                              enabled: code.count == 6, action: verify)
-
-            ResendButton { await resend() }
-        }
-    }
-
-    private func verify() {
-        run {
-            let session = try await auth.signupVerify(email: normalizedEmail, code: code)
-            token = session.token
-            username = session.username
-            friendCode = session.friendCode
-            verifiedEmail = session.email ?? normalizedEmail
-            code = ""
-            withAnimation(.easeInOut) { step = .name }
-        }
-    }
-
-    private func resend() async {
-        error = nil
-        do { try await auth.resendCode(email: normalizedEmail, purpose: "signup") }
-        catch { self.error = error.localizedDescription }
-    }
-
-    // MARK: - Step 3: display name
+    // MARK: 3. Name and photo
 
     private var nameStep: some View {
-        VStack(spacing: 18) {
-            titleBlock("Choose a display name",
-                       "This is what your friends will see. You can change it later.")
-
-            AuthField(icon: "person.fill", placeholder: "Display name", text: $displayName,
-                      autocapitalization: .words)
-            Text(DisplayName.rule)
-                .font(Theme.font(.caption))
-                .foregroundStyle(Theme.subtle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            errorText
-
-            AuthPrimaryButton(title: "Continue", working: working,
-                              enabled: DisplayName.isValid(displayName), action: finish)
-        }
+        AuthNamePage(title: "What should friends call you?",
+                     detail: "This is how you'll show up in SalatStreaks.",
+                     button: "Start my streak", name: $flow.name, photo: $flow.photo, streak: 0,
+                     isWorking: flow.isWorking, problem: flow.problem, focus: $focus,
+                     back: ("Finish later", { focus = nil; asksToLeave = true }), onLogIn: leaveForLogIn,
+                     onSubmit: flow.finish) { EmptyView() }
+            .alert("Finish later?", isPresented: $asksToLeave) {
+                Button("Finish later", action: leaveForLogIn)
+                Button("Keep going", role: .cancel) {}
+            } message: {
+                Text("Your account is ready. Log in any time to choose your name and start your streak.")
+            }
     }
 
-    private func finish() {
-        guard let token, let username else { return }
-        run {
-            try await auth.completeSignup(token: token, username: username,
-                                          friendCode: friendCode, email: verifiedEmail,
-                                          displayName: DisplayName.normalized(displayName))
-            // Committing signs the user in; RootView swaps to the app + onboarding.
-        }
+    private func leaveForLogIn() {
+        flow.finishLater()
+        email = flow.email
+        onLogIn()
     }
 
-    // MARK: - Helpers
-
-    private func titleBlock(_ title: String, _ subtitle: String) -> some View {
-        VStack(spacing: 10) {
-            Text(title)
-                .font(Theme.font(.title, .bold))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.text)
-            Text(subtitle)
-                .font(Theme.font(.subheadline))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.subtle)
-        }
-        .padding(.top, 8)
-    }
-
-    @ViewBuilder private var errorText: some View {
-        if let error {
-            Text(error)
-                .font(Theme.font(.footnote))
-                .foregroundStyle(.red)
-                .multilineTextAlignment(.center)
-        }
-    }
-
-    private func run(_ action: @escaping () async throws -> Void) {
-        working = true
-        error = nil
-        Task {
-            do { try await action() }
-            catch { self.error = error.localizedDescription }
-            working = false
+    @ViewBuilder private var formProblem: some View {
+        if let problem = flow.problem, problem.place == .form {
+            AuthProblemText(problem: problem).padding(.top, 12)
         }
     }
 }

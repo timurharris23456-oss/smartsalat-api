@@ -237,7 +237,7 @@ struct SkyTrackerBody: View {
 
     private var topRow: some View {
         HStack(spacing: 10) {
-            logoMark
+            AppLogo(size: 34)
             Text("SmartSalat")
                 .font(Theme.font(.title3, .bold))
                 .foregroundStyle(.white)
@@ -249,20 +249,6 @@ struct SkyTrackerBody: View {
             glassIconButton("gearshape.fill", label: "Settings", action: onSettings)
                 .tourAnchor(.settings)
         }
-    }
-
-    private var logoMark: some View {
-        Image("SujoodIcon")
-            .renderingMode(.template)
-            .resizable()
-            .scaledToFit()
-            .frame(width: 24, height: 16)
-            .foregroundStyle(.white)
-            .frame(width: 34, height: 34)
-            .background(
-                LinearGradient(colors: [Color(hex: 0xF7A21B), Color(hex: 0xE8740F)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing),
-                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private var streakChip: some View {

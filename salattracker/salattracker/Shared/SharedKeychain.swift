@@ -13,23 +13,33 @@ import Security
 
 enum SharedKeychain {
     private static let service = "com.smartsalat.auth"
-    private static let account = "authToken"
+    private static let tokenAccount = "authToken"
+    private static let signupAccount = "pendingSignupToken"
 
     /// The auth token, or nil if signed out. Setting nil deletes the item.
     static var token: String? {
-        get { read() }
-        set {
-            if let newValue, !newValue.isEmpty { write(newValue) } else { delete() }
-        }
+        get { read(tokenAccount) }
+        set { set(newValue, tokenAccount) }
+    }
+
+    /// The new account's token while its owner is still choosing a name. Kept apart
+    /// from `token`, so nobody counts as signed in before they have finished.
+    static var pendingSignupToken: String? {
+        get { read(signupAccount) }
+        set { set(newValue, signupAccount) }
     }
 
     /// Store `token` and read it back; true only if it's really there.
     static func save(_ token: String) -> Bool {
-        write(token)
-        return read() == token
+        write(token, tokenAccount)
+        return read(tokenAccount) == token
     }
 
-    private static func baseQuery() -> [String: Any] {
+    private static func set(_ value: String?, _ account: String) {
+        if let value, !value.isEmpty { write(value, account) } else { delete(account) }
+    }
+
+    private static func baseQuery(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -38,8 +48,8 @@ enum SharedKeychain {
         ]
     }
 
-    private static func read() -> String? {
-        var query = baseQuery()
+    private static func read(_ account: String) -> String? {
+        var query = baseQuery(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
@@ -48,9 +58,9 @@ enum SharedKeychain {
         return String(data: data, encoding: .utf8)
     }
 
-    private static func write(_ value: String) {
+    private static func write(_ value: String, _ account: String) {
         let data = Data(value.utf8)
-        let query = baseQuery()
+        let query = baseQuery(account)
         let attributes: [String: Any] = [
             kSecValueData as String: data,
             // Readable by the widget after the first unlock, including while the
@@ -65,7 +75,7 @@ enum SharedKeychain {
         }
     }
 
-    private static func delete() {
-        SecItemDelete(baseQuery() as CFDictionary)
+    private static func delete(_ account: String) {
+        SecItemDelete(baseQuery(account) as CFDictionary)
     }
 }

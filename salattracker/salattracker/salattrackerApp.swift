@@ -96,20 +96,27 @@ struct salattrackerApp: App {
     }
 }
 
-/// Gates the app behind privacy-policy acceptance, then login.
+/// The welcome and login screens until there is an account, then the app. The first
+/// screen links the privacy policy, and continuing from it agrees to it; someone
+/// already logged in is shown a newer policy before going on.
 struct RootView: View {
     @EnvironmentObject private var auth: AuthManager
     @AppStorage("acceptedPrivacyVersion") private var acceptedPrivacyVersion = 0
 
     var body: some View {
-        if acceptedPrivacyVersion < PrivacyPolicy.currentVersion {
-            PrivacyPolicyView {
-                withAnimation { acceptedPrivacyVersion = PrivacyPolicy.currentVersion }
+        ZStack {
+            if !auth.isSignedIn {
+                LoginView().transition(.opacity)
+            } else if acceptedPrivacyVersion < PrivacyPolicy.currentVersion {
+                PrivacyPolicyView {
+                    withAnimation { acceptedPrivacyVersion = PrivacyPolicy.currentVersion }
+                }
+                .transition(.opacity)
+            } else {
+                ContentView().transition(.opacity)
             }
-        } else if auth.isSignedIn {
-            ContentView()
-        } else {
-            LoginView()
         }
+        // One sky fades into the other on logging in and out.
+        .animation(.easeInOut(duration: 0.6), value: auth.isSignedIn)
     }
 }

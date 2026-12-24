@@ -221,17 +221,33 @@ final class AuthManager: ObservableObject {
         return (r.token, r.username, r.friendCode, r.email)
     }
 
-    /// Step 3: set the display name on the fresh session and commit it (sign in).
+    /// Step 3: set the display name (and photo) on the fresh session and commit it
+    /// (sign in).
     func completeSignup(token: String, username: String, friendCode: String?,
-                        email: String?, displayName: String) async throws {
+                        email: String?, displayName: String, photo: Data?) async throws {
         let saved = try await api.setDisplayName(displayName, token: token)
+        let savedPhoto = await upload(photo, token: token)
         commitSession(token: token, username: username, friendCode: friendCode,
                       email: email, emailVerified: true, displayName: saved)
+        avatarData = savedPhoto
     }
 
-    /// Resend a sign-up (or reset) code. `purpose` is "signup" or "reset".
-    func resendCode(email: String, purpose: String) async throws {
-        try await api.resendCode(email: email, purpose: purpose)
+    /// Leave sign-up at the last step. The account stays; logging in later asks for
+    /// the name again.
+    func discardSignupSession(token: String) {
+        Task { await api.logout(token: token) }
+    }
+
+    /// Resend a sign-up code.
+    func resendSignupCode(email: String) async throws {
+        try await api.resendCode(email: email, purpose: "signup")
+    }
+
+    /// The photo if it was saved. A photo that can't be saved never holds up the
+    /// name: it can be added later.
+    private func upload(_ photo: Data?, token: String) async -> Data? {
+        guard let photo, (try? await api.setAvatar(jpeg: photo, token: token)) != nil else { return nil }
+        return photo
     }
 
     // MARK: - Password reset
@@ -252,10 +268,13 @@ final class AuthManager: ObservableObject {
 
     // MARK: - Display name & email attach (signed in)
 
-    /// Update the signed-in user's display name (Settings + the setup screens).
-    func updateDisplayName(_ name: String) async throws {
+    /// Update the signed-in user's display name (Settings + the setup screens),
+    /// and their photo if they picked one along the way.
+    func updateDisplayName(_ name: String, photo: Data? = nil) async throws {
         guard let token else { return }
-        displayName = try await api.setDisplayName(name, token: token)
+        let saved = try await api.setDisplayName(name, token: token)
+        if let savedPhoto = await upload(photo, token: token) { avatarData = savedPhoto }
+        displayName = saved
         persistSharedIdentity()
         WidgetReloader.reload()
     }
@@ -276,9 +295,10 @@ final class AuthManager: ObservableObject {
 
     /// Finish existing-user migration: set the display name, then adopt the
     /// verified email + name locally (dismissing the setup screen).
-    func finishAccountSetup(email: String, displayName: String) async throws {
+    func finishAccountSetup(email: String, displayName: String, photo: Data?) async throws {
         guard let token else { return }
         let saved = try await api.setDisplayName(displayName, token: token)
+        if let savedPhoto = await upload(photo, token: token) { avatarData = savedPhoto }
         self.email = email
         self.emailVerified = true
         self.displayName = saved
@@ -302,16 +322,14 @@ final class AuthManager: ObservableObject {
         }
     }
 
-    /// Log in with an email address or a username, plus the password.
-    func signIn(identifier: String, password: String) async {
-        await perform {
-            let r = try await api.authLogin(identifier: identifier, password: password)
-            commitSession(token: r.token, username: r.username, friendCode: r.friendCode,
-                          email: r.email, emailVerified: r.emailVerified ?? false,
-                          displayName: r.displayName)
-        }
+    /// Log in with an email address (or an old account's username), plus the password.
+    func signIn(identifier: String, password: String) async throws {
+        let r = try await api.authLogin(identifier: identifier, password: password)
+        commitSession(token: r.token, username: r.username, friendCode: r.friendCode,
+                      email: r.email, emailVerified: r.emailVerified ?? false,
+                      displayName: r.displayName)
         // Load the rest of the profile (avatar, privacy) not in the login response.
-        if isSignedIn { await refreshMe() }
+        await refreshMe()
     }
 
     func signOut() {
@@ -332,6 +350,7 @@ final class AuthManager: ObservableObject {
     }
 
     private func clearSession() {
+        PendingAuth.clear()
         token = nil
         username = nil
         displayName = nil
@@ -353,6 +372,7 @@ final class AuthManager: ObservableObject {
     /// Adopt a session (from login or completed sign-up) and start syncing.
     private func commitSession(token: String, username: String, friendCode: String?,
                                email: String?, emailVerified: Bool, displayName: String?) {
+        PendingAuth.clear()
         self.token = token
         self.username = username
         self.friendCode = friendCode

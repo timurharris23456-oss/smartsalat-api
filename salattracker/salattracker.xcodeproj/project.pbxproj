@@ -26,6 +26,7 @@
 		85ADE7F408CB5EC99F863941 /* Prayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B951A6265A5D45EC5ADD961 /* Prayer.swift */; };
 		89E076599D99AF6DEE54A61C /* PrayerTimeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4D26373C2D69CBC917769A1 /* PrayerTimeService.swift */; };
 		8B84355CFCE782DCE16DEE28 /* ElMessiri-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D32388EF23F681487E49DC78 /* ElMessiri-Bold.ttf */; };
+		91D0F164F483DF5DBC85BC48 /* AuthFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CBF4E2FCD6808F5B3693CE7 /* AuthFlowTests.swift */; };
 		9289D2F68E082AF079A56C48 /* ElMessiri-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 3B3CC7C8FF5E34D5D3CB795C /* ElMessiri-Medium.ttf */; };
 		994159FDD3954E41EF2CCC92 /* WidgetData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AC5FA70CC6C501458A510A1 /* WidgetData.swift */; };
 		99622E8094477C0B8F81BAFF /* TrackerMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07CB694D6750CB39B3D407C6 /* TrackerMotionTests.swift */; };
@@ -115,6 +116,7 @@
 		869AEBE1D5A05368F460E25C /* FullDayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FullDayWidget.swift; sourceTree = "<group>"; };
 		8D00EEF88F3EB6838BFEAF68 /* WidgetSchedule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WidgetSchedule.swift; path = salattracker/Shared/WidgetSchedule.swift; sourceTree = "<group>"; };
 		96D583641780882960AD11F3 /* WidgetSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSync.swift; sourceTree = "<group>"; };
+		9CBF4E2FCD6808F5B3693CE7 /* AuthFlowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuthFlowTests.swift; sourceTree = "<group>"; };
 		AAB302065738D16C74EAD21D /* PrayerWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PrayerWindow.swift; path = salattracker/PrayerWindow.swift; sourceTree = "<group>"; };
 		AD1534334591A3545139A5D8 /* SharedKeychain.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SharedKeychain.swift; path = salattracker/Shared/SharedKeychain.swift; sourceTree = "<group>"; };
 		AF449D20792DEF6B99B4D86C /* SparkSoundTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SparkSoundTests.swift; sourceTree = "<group>"; };
@@ -259,6 +261,7 @@
 				AF449D20792DEF6B99B4D86C /* SparkSoundTests.swift */,
 				66DF88C41AD8821D91D963AE /* HeartbeatTests.swift */,
 				C9D94128B5CEFA77AB060C9A /* DarkOnlyTests.swift */,
+				9CBF4E2FCD6808F5B3693CE7 /* AuthFlowTests.swift */,
 			);
 			path = salattrackerTests;
 			sourceTree = "<group>";
@@ -436,6 +439,7 @@
 				CF28529F9342CFB965CEF0A3 /* SparkSoundTests.swift in Sources */,
 				CC2A805A3E19BA91030BF14B /* HeartbeatTests.swift in Sources */,
 				F673751FAB6C1F4B5BBCA6B0 /* DarkOnlyTests.swift in Sources */,
+				91D0F164F483DF5DBC85BC48 /* AuthFlowTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

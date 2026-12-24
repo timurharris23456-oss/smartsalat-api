@@ -2,165 +2,135 @@
 //  ForgotPasswordView.swift
 //  salattracker
 //
-//  Reset a forgotten password: enter the account email, receive a 6-digit code,
-//  then set a new password. The server always reports the code as sent (so it
-//  can't be used to probe which emails exist).
+//  Reset a forgotten password: the account's email, then the code we send there and
+//  a new password. The server says the code was sent even for an email it doesn't
+//  know, so nobody can find out who has an account, and this page can't tell either.
 //
 
 import SwiftUI
 
 struct ForgotPasswordView: View {
-    @EnvironmentObject private var auth: AuthManager
-    /// Called to return to the login screen (on cancel or after a reset).
-    let onDone: () -> Void
+    @StateObject private var flow: ResetFlow
+    @Binding var email: String
+    let onBack: () -> Void
+    let onReset: () -> Void
 
-    private enum Step { case email, reset }
-    @State private var step: Step = .email
+    @FocusState private var focus: AuthField?
+    @State private var showsAddress = false
+    @Environment(\.openURL) private var openURL
 
-    @State private var email = ""
-    @State private var code = ""
-    @State private var newPassword = ""
-
-    @State private var working = false
-    @State private var error: String?
-
-    private var normalizedEmail: String { email.trimmingCharacters(in: .whitespaces).lowercased() }
-    private var emailLooksValid: Bool {
-        let e = normalizedEmail
-        return e.contains("@") && e.contains(".") && !e.hasSuffix(".") && !e.hasPrefix("@")
+    init(service: AccountService, email: Binding<String>, resuming pending: PendingAuth?,
+         onBack: @escaping () -> Void, onReset: @escaping () -> Void) {
+        _flow = StateObject(wrappedValue: ResetFlow(service: service, email: email.wrappedValue,
+                                                    resuming: pending))
+        _email = email
+        self.onBack = onBack
+        self.onReset = onReset
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 22) {
-                header
-                switch step {
-                case .email: emailStep
-                case .reset: resetStep
-                }
-                Spacer(minLength: 24)
+        ZStack {
+            switch flow.step {
+            case .email: emailStep.transition(.opacity)
+            case .code: codeStep.transition(.opacity)
             }
-            .padding(28)
-            .frame(maxWidth: .infinity)
+        }
+        .animation(.easeInOut(duration: 0.35), value: flow.step)
+        .animation(.easeOut(duration: 0.2), value: flow.problem)
+        .onChange(of: flow.isDone) { _, isDone in
+            guard isDone else { return }
+            email = flow.address
+            onReset()
+        }
+        .reports(flow.problem, $focus)
+        .announcesPage(flow.step)
+    }
+
+    private func leave() {
+        flow.abandon {
+            if !flow.email.isEmpty { email = flow.email }
+            onBack()
         }
     }
 
-    private var header: some View {
-        HStack {
-            Button(action: back) {
-                Image(systemName: "chevron.left")
-                    .font(.headline)
-                    .foregroundStyle(Theme.subtle)
-                    .frame(width: 40, height: 40)
-                    .background(Theme.surface, in: Circle())
-            }
-            Spacer()
-        }
-    }
-
-    private func back() {
-        error = nil
-        switch step {
-        case .email: onDone()
-        case .reset: withAnimation(.easeInOut) { step = .email }
-        }
-    }
-
-    // MARK: - Step 1: email
+    // MARK: 1. The email
 
     private var emailStep: some View {
-        VStack(spacing: 18) {
-            titleBlock("Reset your password",
-                       "Enter your account email and we'll send you a reset code.")
-
-            AuthField(icon: "envelope.fill", placeholder: "Email", text: $email,
-                      keyboard: .emailAddress, contentType: .emailAddress, submitLabel: .go,
-                      onSubmit: sendCode)
-            errorText
-
-            AuthPrimaryButton(title: "Send Reset Code", working: working,
-                              enabled: emailLooksValid, action: sendCode)
+        AuthPage(back: ("Back to log in", leave), focus: $focus) {
+            VStack(spacing: 0) {
+                AuthTitle("Forgot your password?", "No problem. We'll email you a code to set a new one.")
+                AuthTextField(kind: .email, label: "Email", text: $flow.email, field: .email,
+                              focus: $focus, problem: flow.problem, submitLabel: .send,
+                              onSubmit: flow.sendCode)
+                    .padding(.top, 24)
+                if let problem = flow.problem, problem.place == .form {
+                    AuthProblemText(problem: problem).padding(.top, 12)
+                }
+                AuthButton(title: "Send code", isWorking: flow.isWorking, action: flow.sendCode)
+                    .padding(.top, 18)
+                AuthLink("Back to log in", action: leave)
+                    .padding(.top, 10)
+            }
+        } footer: {
+            AuthLink("Need help?", font: .footnote, action: askForHelp)
+        }
+        .opensKeyboard(for: .email, $focus)
+        .alert("Email us", isPresented: $showsAddress) {
+            Button("Copy address") { UIPasteboard.general.string = Support.email }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Write to \(Support.email) and we'll help you get back in.")
         }
     }
 
-    private func sendCode() {
-        guard emailLooksValid else { return }
-        run {
-            try await auth.forgotPassword(email: normalizedEmail)
-            withAnimation(.easeInOut) { step = .reset }
+    /// For anyone a code can't reach, such as an old account without an email.
+    private func askForHelp() {
+        openURL(Support.logInHelp) { opened in
+            if !opened { showsAddress = true }   // no mail app set up
         }
     }
 
-    // MARK: - Step 2: code + new password
+    // MARK: 2. The code and a new password
 
-    private var resetStep: some View {
-        VStack(spacing: 18) {
-            titleBlock("Enter the code",
-                       "If an account exists for \(normalizedEmail), a 6-digit code is on its way.")
-
-            CodeField(code: $code)
-            AuthField(icon: "lock.fill", placeholder: "New password", text: $newPassword,
-                      secure: true, contentType: .newPassword)
-            Text(Password.rule)
-                .font(Theme.font(.caption))
-                .foregroundStyle(Theme.subtle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            errorText
-
-            AuthPrimaryButton(title: "Reset Password", working: working,
-                              enabled: code.count == 6 && Password.isValid(newPassword),
-                              action: reset)
-
-            ResendButton { await resend() }
+    private var codeStep: some View {
+        AuthPage(back: ("Back", { flow.backToEmail() }), isWorking: flow.isWorking, focus: $focus) {
+            VStack(spacing: 0) {
+                AuthTitle("Check your email", sentTo)
+                AuthCodeBoxes(code: $flow.code, isLocked: flow.isWorking, problem: flow.problem,
+                              focus: $focus)
+                    .padding(.top, 24)
+                AuthTextField(kind: .newPassword, label: "New password", text: $flow.password,
+                              field: .newPassword, focus: $focus, problem: flow.problem,
+                              saysProblem: false, submitLabel: .go, onSubmit: flow.submit)
+                    .background { PasswordOwner(email: flow.address) }
+                    .padding(.top, 14)
+                AuthRule(text: "At least \(Password.minLength) characters",
+                         isMet: Password.isValid(flow.password),
+                         isWrong: flow.problem?.place == .newPassword)
+                    .padding(.top, 12)
+                if let problem = flow.problem, problem.place == .form {
+                    AuthProblemText(problem: problem).padding(.top, 12)
+                }
+                AuthButton(title: "Save new password", isWorking: flow.isWorking, action: flow.submit)
+                    .padding(.top, 18)
+                AuthResend(sentAt: flow.codeSentAt, isWorking: flow.isWorking, action: flow.sendCode)
+                    .padding(.top, 10)
+            }
+        } footer: {
+            EmptyView()
         }
+        .opensKeyboard(for: .code, $focus)
+        .onChange(of: flow.wantsPassword) { _, _ in focus = .newPassword }
     }
 
-    private func reset() {
-        run {
-            try await auth.resetPassword(email: normalizedEmail, code: code, newPassword: newPassword)
-            onDone()   // back to login; they sign in with the new password
-        }
+    private var sentTo: Text {
+        let address = Text(verbatim: flow.address).fontWeight(.semibold).foregroundStyle(AuthTone.text)
+        return Text("If ") + address + Text(" has an account, a code is on its way.")
     }
+}
 
-    private func resend() async {
-        error = nil
-        do { try await auth.resendCode(email: normalizedEmail, purpose: "reset") }
-        catch { self.error = error.localizedDescription }
-    }
-
-    // MARK: - Helpers
-
-    private func titleBlock(_ title: String, _ subtitle: String) -> some View {
-        VStack(spacing: 10) {
-            Text(title)
-                .font(Theme.font(.title, .bold))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.text)
-            Text(subtitle)
-                .font(Theme.font(.subheadline))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(Theme.subtle)
-        }
-        .padding(.top, 8)
-    }
-
-    @ViewBuilder private var errorText: some View {
-        if let error {
-            Text(error)
-                .font(Theme.font(.footnote))
-                .foregroundStyle(.red)
-                .multilineTextAlignment(.center)
-        }
-    }
-
-    private func run(_ action: @escaping () async throws -> Void) {
-        working = true
-        error = nil
-        Task {
-            do { try await action() }
-            catch { self.error = error.localizedDescription }
-            working = false
-        }
-    }
+/// Where to write when something in the app can't be sorted out alone.
+enum Support {
+    static let email = "support@smartsalat.app"
+    static let logInHelp = URL(string: "mailto:\(email)?subject=Help%20logging%20in")!
 }

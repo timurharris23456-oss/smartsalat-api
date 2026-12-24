@@ -196,14 +196,14 @@ struct ContentView: View {
         // (e.g. sign-up interrupted before the name step).
         .overlay {
             if auth.needsDisplayName && !auth.needsEmailSetup {
-                DisplayNameSetupView(auth: auth)
+                DisplayNameSetupView(auth: auth, streak: store.streak)
             }
         }
         // One-time email + display-name setup for older (username-only) accounts.
         // Shown on top so it's resolved first.
         .overlay {
             if auth.needsEmailSetup {
-                EmailSetupView(auth: auth)
+                EmailSetupView(auth: auth, streak: store.streak)
             }
         }
         // One-time, server-controlled announcement — only once the user is in

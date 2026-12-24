@@ -35,6 +35,21 @@ struct LivingSkyScene: Hashable {
     var clouds: [Cloud] = []
     var stars: [Star] = []
 
+    /// The dawn behind the login screens: a rose cloud on the horizon and three
+    /// stars at the edges, clear of the logo and the titles.
+    static let login = LivingSkyScene(
+        clouds: [
+            Cloud(tint: 0xC9708E, opacity: 0.34, center: CGPoint(x: 0.86, y: 0.622),
+                  size: CGSize(width: 0.95, height: 0.075), drift: 12, period: 58),
+            Cloud(tint: 0xB8625E, opacity: 0.26, center: CGPoint(x: 0.16, y: 0.685),
+                  size: CGSize(width: 0.90, height: 0.060), drift: 9, period: 47),
+        ],
+        stars: [
+            Star(center: CGPoint(x: 0.93, y: 0.145), size: 8, opacity: 0.75, period: 7.5),
+            Star(center: CGPoint(x: 0.30, y: 0.132), size: 6, opacity: 0.60, period: 6.0),
+            Star(center: CGPoint(x: 0.75, y: 0.128), size: 7, opacity: 0.55, period: 9.0),
+        ])
+
     /// The moving pieces of each sky, or nil when nothing moves in it. Clouds sit
     /// beside the Arabic name and stars in open sky, never behind text. They also
     /// stay clear of the glass pills: glass redraws its blur whenever something
