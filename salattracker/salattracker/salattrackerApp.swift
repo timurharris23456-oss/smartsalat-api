@@ -50,6 +50,7 @@ struct salattrackerApp: App {
         // Move existing settings/token into the shared App Group + Keychain
         // before anything reads them.
         SharedMigration.runIfNeeded()
+        SharedMigration.forgetAppearanceSetting()
         let store = PrayerStore()
         _store = StateObject(wrappedValue: store)
         _auth = StateObject(wrappedValue: AuthManager(store: store))

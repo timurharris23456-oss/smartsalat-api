@@ -76,7 +76,7 @@ final class OnboardingCoordinator: ObservableObject {
                  isCircle: true),
         TourStep(spotlight: .settings, tab: .tracker,
                  title: "Settings",
-                 message: "Tap the gear any time to change your photo, prayer calculation method, appearance, and more.",
+                 message: "Tap the gear any time to change your photo, prayer calculation method, and more.",
                  scrollTo: .top, isCircle: true),
     ]
 

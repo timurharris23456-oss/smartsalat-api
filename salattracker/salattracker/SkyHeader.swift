@@ -5,17 +5,13 @@
 //  Presentational pieces of the redesigned Salat Tracker tab: the hero that
 //  sits over the sky, the row of five prayer bubbles, and the compact list row.
 //  All are driven by plain values + closures so ContentView wires them to the
-//  store. The tracker tab reads as a dark, sky-lit screen regardless of the
-//  app's light/dark setting, so these use fixed light-on-dark colors.
+//  store.
 //
 
 import SwiftUI
 
-/// Fixed palette for the sky-lit tracker surface (independent of appearance).
+/// Palette for the sky-lit tracker surface.
 enum SkyTone {
-    /// The tracker is always a dark screen, so its status bar, glass and tab bar
-    /// must be the dark variants even while the rest of the app is light.
-    static let colorScheme = ColorScheme.dark
     /// Largest text size the packed header and tab bar can lay out in full.
     static let largestType = DynamicTypeSize.accessibility1
     static let page = Color(hex: 0x0E0B08)          // dark page under the sky

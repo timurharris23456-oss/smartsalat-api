@@ -152,7 +152,7 @@ private struct UpdateRequiredView: View {
                 Button { manager.openAppStore() } label: {
                     Text("Update")
                         .font(Theme.font(.headline))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onFill)
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -190,7 +190,7 @@ private struct UpdateBanner: View {
             Button { manager.openAppStore() } label: {
                 Text("Update")
                     .font(Theme.font(.subheadline, .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onFill)
                     .padding(.horizontal, 14)
                     .frame(height: 34)
                     .background(Theme.primary, in: Capsule())

@@ -345,7 +345,7 @@ private struct StreakRow: View {
             } label: {
                 Text("Nudge")
                     .font(Theme.font(.caption, .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onFill)
                     .padding(.horizontal, 12)
                     .frame(height: 30)
                     .background(Theme.accent, in: Capsule())
@@ -507,7 +507,7 @@ private struct AddFriendSheet: View {
                     } label: {
                         Text("Accept")
                             .font(Theme.font(.subheadline, .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onFill)
                             .padding(.horizontal, 16)
                             .frame(height: 36)
                             .background(Theme.accent, in: Capsule())
@@ -611,7 +611,7 @@ private struct AddFriendSheet: View {
             HStack(spacing: 10) {
                 Image(systemName: "number")
                     .foregroundStyle(Theme.subtle)
-                TextField("6-digit code", text: $code)
+                TextField("6-digit code", text: $code, prompt: .fieldHint("6-digit code"))
                     .keyboardType(.numberPad)
                     .onChange(of: code) { _, new in
                         code = String(new.filter(\.isNumber).prefix(6))
@@ -635,10 +635,10 @@ private struct AddFriendSheet: View {
 
             Button(action: sendRequest) {
                 HStack(spacing: 8) {
-                    if isWorking { ProgressView().tint(.white) }
+                    if isWorking { ProgressView().tint(Theme.onFill) }
                     Text("Send Request").font(Theme.font(.headline))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onFill)
                 .frame(maxWidth: .infinity)
                 .padding()
                 .background(code.count == 6 ? AnyShapeStyle(Theme.primary) : AnyShapeStyle(Theme.subtle),

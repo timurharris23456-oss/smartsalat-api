@@ -11,7 +11,6 @@ struct SettingsView: View {
     // with the same method and madhab.
     @AppStorage("calcMethod", store: AppGroup.defaults) private var calcMethod = "northAmerica"
     @AppStorage("asrMadhab", store: AppGroup.defaults) private var asrMadhab = "standard"
-    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
     @AppStorage(SoundEffects.key) private var soundEffects = SoundEffects.isOnByDefault
 
     @State private var selectedCity = City.loadSelected()
@@ -83,7 +82,8 @@ struct SettingsView: View {
                 HStack {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
-                    TextField("Type a city, e.g. Springfield, Virginia", text: $cityQuery)
+                    TextField("Type a city, e.g. Springfield, Virginia", text: $cityQuery,
+                              prompt: .fieldHint("Type a city, e.g. Springfield, Virginia"))
                         .autocorrectionDisabled()
                         .submitLabel(.search)
                         .onSubmit(runSearch)
@@ -112,20 +112,6 @@ struct SettingsView: View {
                 Text("Location")
             } footer: {
                 Text("Times follow your GPS location, or a city you set here. Type a city, press search, then tap a match.")
-            }
-
-            Section {
-                Picker("Appearance", selection: $appearanceMode) {
-                    ForEach(AppearanceMode.allCases) { mode in
-                        Label(mode.label, systemImage: mode.symbol).tag(mode)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } header: {
-                Text("Appearance")
-            } footer: {
-                Text("Dynamic follows the sun for your location — light after sunrise, dark after sunset.")
             }
 
             Section {
@@ -385,7 +371,7 @@ private struct ChangeDisplayNameSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Display name", text: $text)
+                    TextField("Display name", text: $text, prompt: .fieldHint("Display name"))
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .submitLabel(.done)
@@ -459,16 +445,17 @@ private struct ChangePasswordSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    SecureField("Current password", text: $current)
+                    SecureField("Current password", text: $current, prompt: .fieldHint("Current password"))
                         .textContentType(.password)
                 } header: {
                     Text("Current Password")
                 }
 
                 Section {
-                    SecureField("New password", text: $newPassword)
+                    SecureField("New password", text: $newPassword, prompt: .fieldHint("New password"))
                         .textContentType(.newPassword)
-                    SecureField("Confirm new password", text: $confirm)
+                    SecureField("Confirm new password", text: $confirm,
+                                prompt: .fieldHint("Confirm new password"))
                         .textContentType(.newPassword)
                 } header: {
                     Text("New Password")
@@ -550,7 +537,7 @@ private struct DeleteAccountSheet: View {
                 }
 
                 Section {
-                    TextField(phrase, text: $confirmation)
+                    TextField(phrase, text: $confirmation, prompt: .fieldHint(phrase))
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                         .submitLabel(.done)

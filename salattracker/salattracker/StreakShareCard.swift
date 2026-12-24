@@ -4,8 +4,7 @@
 //
 //  A shareable 1080×1920 "story" image of the user's own prayer streak, built
 //  with SwiftUI's ImageRenderer. Only the signed-in user's streak is shown —
-//  no friends or their data. The card is always the dark design; the Share
-//  button, preview and milestone prompt follow the app's light/dark theme.
+//  no friends or their data.
 //
 
 import SwiftUI
@@ -27,7 +26,7 @@ enum AppInfo {
 struct StreakShareCard: View {
     let streak: Int
 
-    // Fixed dark palette (the card is always dark, matching the app's dark mode).
+    // Fixed palette, matching the app's colors.
     private let bgTop = Color(hex: 0x1A1510)
     private let bgBottom = Color(hex: 0x0F0C08)
     private let amber = Color(hex: 0xF59E0B)
@@ -157,7 +156,7 @@ struct StreakSharePreview: View {
                     } label: {
                         Label("Share", systemImage: "square.and.arrow.up")
                             .font(Theme.font(.headline))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onFill)
                             .frame(maxWidth: .infinity)
                             .padding()
                             .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

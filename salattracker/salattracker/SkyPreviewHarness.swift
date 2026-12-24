@@ -10,7 +10,6 @@
 //  Launch with `-SKY_PREVIEW 1`, plus optionally:
 //    -SKY_STATE 0…5          which sky (see SkyPreviewSamples.all)
 //    -SKY_HISTORY 1          open History straight away
-//    -SKY_SCHEME light       History in the light appearance (default dark)
 //    -SKY_FRIDAY 1           Friday wording (Jumu'ah)
 //    -SKY_LEFT 1             the last sky starts with one prayer (Isha) left
 //    -SKY_SECONDS 3605       the countdown starts with this many seconds left
@@ -46,8 +45,6 @@ struct SkyPreviewHarness: View {
     }
 
     private let samples = SkyPreviewSamples.all
-    private let scheme: ColorScheme =
-        UserDefaults.standard.string(forKey: "SKY_SCHEME") == "light" ? .light : .dark
 
     private var data: TrackerData {
         let sample = samples[index]
@@ -89,11 +86,8 @@ struct SkyPreviewHarness: View {
                         }
                     }
             }
-            .preferredColorScheme(scheme)
         }
         .sensoryFeedback(.success, trigger: data.sky.phase == .allDone) { _, done in done }
-        // Same rule as ContentView: the tracker is dark, its sheets follow the app.
-        .preferredColorScheme(SkyTone.colorScheme)
     }
 }
 

@@ -11,10 +11,6 @@
 
 import SwiftUI
 
-/// Text on a coloured fill (day cells, Save): dark mode's fills are bright, so
-/// white would be unreadable there. The mockup uses dark text too.
-private let onFill = Color.adaptive(light: 0xFFFFFF, dark: 0x1A1510)
-
 struct HistoryView: View {
     @ObservedObject var store: PrayerStore
 
@@ -23,7 +19,7 @@ struct HistoryView: View {
     @State private var editingDay: Date?
 
     private let cal = Calendar.current
-    private let missedRed = Color.adaptive(light: 0xDC2626, dark: 0xF87171)
+    private let missedRed = Color(hex: 0xF87171)
 
     var body: some View {
         ScrollView {
@@ -144,7 +140,7 @@ struct HistoryView: View {
         // Today: orange ring (matches the legend), filled green only when done.
         if cal.isDate(day, inSameDayAs: today) {
             return CellStyle(fill: count == 5 ? Theme.accent : Theme.subtle.opacity(0.14),
-                             textColor: count == 5 ? onFill : Theme.text,
+                             textColor: count == 5 ? Theme.onFill : Theme.text,
                              ring: Theme.primary, tappable: true)
         }
         // Before the user started: not tracked — no colour, but still fixable.
@@ -154,9 +150,9 @@ struct HistoryView: View {
         }
         // Days since the user started are coloured by how complete they were.
         switch count {
-        case 5:  return CellStyle(fill: Theme.accent, textColor: onFill, ring: .clear, tappable: true)
-        case 4:  return CellStyle(fill: Theme.primary, textColor: onFill, ring: .clear, tappable: true)
-        default: return CellStyle(fill: missedRed, textColor: onFill, ring: .clear, tappable: true)
+        case 5:  return CellStyle(fill: Theme.accent, textColor: Theme.onFill, ring: .clear, tappable: true)
+        case 4:  return CellStyle(fill: Theme.primary, textColor: Theme.onFill, ring: .clear, tappable: true)
+        default: return CellStyle(fill: missedRed, textColor: Theme.onFill, ring: .clear, tappable: true)
         }
     }
 
@@ -356,7 +352,7 @@ private struct DayEditorCard: View {
             Button(action: save) {
                 Text("Save")
                     .font(Theme.font(.headline))
-                    .foregroundStyle(onFill)
+                    .foregroundStyle(Theme.onFill)
                     .frame(maxWidth: .infinity)
                     .frame(height: 50)
                     .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

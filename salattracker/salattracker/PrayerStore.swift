@@ -307,13 +307,6 @@ final class PrayerStore: ObservableObject {
         )
     }
 
-    /// Whether `date` falls between today's sunrise and sunset (Maghrib),
-    /// driving the Dynamic appearance mode. Assumes daytime until times load.
-    func isDaytime(at date: Date) -> Bool {
-        guard let sunrise, let sunset = todayTimes[.maghrib] else { return true }
-        return date >= sunrise && date < sunset
-    }
-
     /// The prayer whose time window is active right now, or nil when none is.
     /// Used to limit friend nudges to the current prayer. The window rule itself
     /// lives in `PrayerWindow.current` so it can be unit-tested with fixed times.

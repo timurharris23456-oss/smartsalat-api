@@ -57,6 +57,12 @@ enum SharedMigration {
         shared.removeObject(forKey: tokenPendingKey)
     }
 
+    /// The Light / Dark / Dynamic choice from before the app was always dark.
+    /// Nothing reads it any more; this removes that one key and nothing else.
+    static func forgetAppearanceSetting(in old: UserDefaults = .standard) {
+        old.removeObject(forKey: "appearanceMode")
+    }
+
     // MARK: - Steps
 
     private static let settingKeys = [

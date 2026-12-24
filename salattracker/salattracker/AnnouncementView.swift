@@ -52,7 +52,7 @@ final class AnnouncementManager: ObservableObject {
 }
 
 /// The centered announcement card: logo, title, message, a main button, and an
-/// X to close. Matches the app's look (El Messiri, light & dark).
+/// X to close. Matches the app's look.
 struct AnnouncementPopup: View {
     @ObservedObject var manager: AnnouncementManager
     let announcement: APIClient.Announcement
@@ -114,7 +114,7 @@ struct AnnouncementPopup: View {
             Button(action: primaryAction) {
                 Text(buttonTitle)
                     .font(Theme.font(.headline))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onFill)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Theme.primary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

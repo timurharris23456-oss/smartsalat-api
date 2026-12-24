@@ -111,7 +111,7 @@ private struct ProfilePage: View {
                         .overlay(Circle().strokeBorder(Theme.primary.opacity(0.25), lineWidth: 1))
                     Image(systemName: "camera.fill")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onFill)
                         .padding(11)
                         .background(Theme.primary, in: Circle())
                         .overlay(Circle().strokeBorder(Theme.background, lineWidth: 3))
@@ -314,10 +314,10 @@ private struct OnboardingButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if working { ProgressView().tint(.white) }
+                if working { ProgressView().tint(Theme.onFill) }
                 Text(title).font(Theme.font(.headline))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onFill)
             .frame(maxWidth: .infinity)
             .padding()
             .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -460,7 +460,7 @@ private struct TourTipCard: View {
                 Button(action: onNext) {
                     Text(isLast ? "Finish" : "Next")
                         .font(Theme.font(.headline))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onFill)
                         .padding(.horizontal, 24)
                         .frame(height: 44)
                         .background(Theme.primary, in: Capsule())

@@ -76,7 +76,7 @@ struct FriendPrivacyChoiceView: View {
             } label: {
                 Text("Continue")
                     .font(Theme.font(.headline))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onFill)
                     .frame(maxWidth: .infinity)
                     .padding()
                     .background(selection != nil ? AnyShapeStyle(Theme.primary) : AnyShapeStyle(Theme.subtle),

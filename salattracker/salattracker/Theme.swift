@@ -22,35 +22,33 @@ private extension UIColor {
 
 extension Color {
     init(hex: UInt) { self.init(UIColor(hex: hex)) }
-
-    /// A color that resolves differently in light and dark appearance.
-    static func adaptive(light: UInt, dark: UInt) -> Color {
-        Color(UIColor { trait in
-            trait.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light)
-        })
-    }
 }
 
+/// The app is always dark (UIUserInterfaceStyle in Info.plist), so each color has
+/// one value. The widgets have their own colors and only use the fonts here.
 enum Theme {
     /// Amber — streaks, highlights, primary accent.
-    static let primary = Color.adaptive(light: 0xD97706, dark: 0xF59E0B)
+    static let primary = Color(hex: 0xF59E0B)
     /// Habit green — completion.
-    static let accent = Color.adaptive(light: 0x059669, dark: 0x34D399)
+    static let accent = Color(hex: 0x34D399)
     /// Card / raised surface.
-    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x241D17)
+    static let surface = Color(hex: 0x241D17)
     /// Primary text.
-    static let text = Color.adaptive(light: 0x1C1917, dark: 0xF6EFE6)
+    static let text = Color(hex: 0xF6EFE6)
     /// Secondary text.
-    static let subtle = Color.adaptive(light: 0x8A7E72, dark: 0xADA294)
-    /// Warm shadow used under raised surfaces.
-    static let shadow = Color.adaptive(light: 0xC98A3A, dark: 0x000000)
+    static let subtle = Color(hex: 0xADA294)
+    /// Text and icons on a filled amber or green shape. Those fills are bright, so
+    /// white would be unreadable on them.
+    static let onFill = Color(hex: 0x1A1510)
+    /// Shadow used under raised surfaces.
+    static let shadow = Color(hex: 0x000000)
 
     /// The screen's warm background wash.
     static var background: LinearGradient {
         LinearGradient(
             colors: [
-                Color.adaptive(light: 0xFFFBF3, dark: 0x1A1510),
-                Color.adaptive(light: 0xFBEED9, dark: 0x0F0C08),
+                Color(hex: 0x1A1510),
+                Color(hex: 0x0F0C08),
             ],
             startPoint: .top,
             endPoint: .bottom
@@ -58,7 +56,7 @@ enum Theme {
     }
 
     /// Soft glow tint behind the streak flame.
-    static let glow = Color.adaptive(light: 0xFDBA74, dark: 0xB45309)
+    static let glow = Color(hex: 0xB45309)
 
     /// The app's shared motion — one gentle spring used everywhere so
     /// transitions feel consistent and calm.

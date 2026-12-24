@@ -150,7 +150,7 @@ struct ProfileCalendarView: View {
             .overlay(
                 Text(count > 0 ? "\(count)" : "\(day)")
                     .font(count > 0 ? Theme.monoNumber(.subheadline, .bold) : Theme.monoNumber(.caption2))
-                    .foregroundStyle(count > 0 ? .white : Theme.subtle)
+                    .foregroundStyle(count > 0 ? Theme.onFill : Theme.subtle)
             )
     }
 

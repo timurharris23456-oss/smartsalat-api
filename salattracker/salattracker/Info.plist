@@ -21,6 +21,11 @@
 		<string>ElMessiri-SemiBold.ttf</string>
 		<string>ElMessiri-Bold.ttf</string>
 	</array>
+	<!-- Always dark, whatever the phone is set to: every screen, sheet, alert,
+	     keyboard, the launch screen and the status bar. The widgets have their own
+	     Info.plist and keep following iOS. -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
 	<!-- Opens on the tracker's own dark page colour, so there's no white flash. -->
 	<key>UILaunchScreen</key>
 	<dict>

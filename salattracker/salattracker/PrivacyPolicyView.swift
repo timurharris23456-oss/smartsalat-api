@@ -66,7 +66,7 @@ struct PrivacyPolicyView: View {
             Button(action: onAccept) {
                 Text("I Agree & Continue")
                     .font(Theme.font(.headline))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onFill)
                     .frame(maxWidth: .infinity)
                     .padding()
                     .background(Theme.primary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))

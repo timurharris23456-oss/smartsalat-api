@@ -10,6 +10,13 @@
 
 import SwiftUI
 
+extension Text {
+    /// The hint inside an empty field. iOS's own grey is too faint on dark fields.
+    static func fieldHint(_ hint: String) -> Text {
+        Text(hint).foregroundStyle(Theme.subtle)
+    }
+}
+
 /// A rounded input row (icon + field) matching the app's login style.
 struct AuthField: View {
     let icon: String
@@ -29,9 +36,9 @@ struct AuthField: View {
                 .frame(width: 22)
             Group {
                 if secure {
-                    SecureField(placeholder, text: $text)
+                    SecureField(placeholder, text: $text, prompt: .fieldHint(placeholder))
                 } else {
-                    TextField(placeholder, text: $text)
+                    TextField(placeholder, text: $text, prompt: .fieldHint(placeholder))
                         .textInputAutocapitalization(autocapitalization)
                 }
             }
@@ -56,10 +63,10 @@ struct AuthPrimaryButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if working { ProgressView().tint(.white) }
+                if working { ProgressView().tint(Theme.onFill) }
                 Text(title).font(Theme.font(.headline))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onFill)
             .frame(maxWidth: .infinity)
             .padding()
             .background(enabled ? AnyShapeStyle(Theme.primary) : AnyShapeStyle(Theme.subtle),

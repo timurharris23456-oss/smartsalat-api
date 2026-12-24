@@ -29,7 +29,6 @@ struct ContentView: View {
     @State private var selectedTab: AppTab = .tracker
     @State private var shareItem: ShareableImage?
     @State private var milestonePrompt: Int?
-    @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
@@ -63,7 +62,7 @@ struct ContentView: View {
 
     private var rootStack: some View {
         ZStack {
-            // The tracker brings its own dark page; nothing light behind it to flash.
+            // The tracker brings its own page colour.
             if selectedTab == .tracker {
                 SkyTone.page.ignoresSafeArea()
             } else {
@@ -131,7 +130,6 @@ struct ContentView: View {
             .environmentObject(auth)
             .environmentObject(onboarding)
             .environmentObject(store)
-            .preferredColorScheme(resolvedColorScheme)
         }
         .onChange(of: showHistory) { _, isShowing in if isShowing { historyCovers = true } }
         .sheet(isPresented: $showHistory, onDismiss: { historyCovers = false }) {
@@ -143,7 +141,6 @@ struct ContentView: View {
                         }
                     }
             }
-            .preferredColorScheme(resolvedColorScheme)
         }
         .onChange(of: showSettings) { _, isShowing in
             if !isShowing {
@@ -164,7 +161,6 @@ struct ContentView: View {
         .sensoryFeedback(.success, trigger: store.record(for: now).isComplete) { _, isComplete in
             isComplete
         }
-        .preferredColorScheme(showsTracker ? SkyTone.colorScheme : resolvedColorScheme)
         // Close any open sheet when onboarding takes over the screen.
         .onChange(of: onboarding.phase) { _, phase in
             if phase != .inactive {
@@ -223,7 +219,6 @@ struct ContentView: View {
         // Shareable streak card preview → iOS share sheet.
         .sheet(item: $shareItem) { item in
             StreakSharePreview(image: item.image)
-                .preferredColorScheme(resolvedColorScheme)
         }
         // On the tracker the streak chip says when it is time (onStreakSettled).
         .onChange(of: selectedTab) { _, tab in
@@ -270,7 +265,7 @@ struct ContentView: View {
             Button { dismissMilestone(share: true) } label: {
                 Text("Share")
                     .font(Theme.font(.subheadline, .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onFill)
                     .padding(.horizontal, 16)
                     .frame(height: 36)
                     .background(Theme.primary, in: Capsule())
@@ -314,21 +309,6 @@ struct ContentView: View {
               auth.isSignedIn, !auth.needsEmailSetup, !auth.needsDisplayName
         else { return }
         onboarding.start()
-    }
-
-    /// Light/dark resolved from the appearance setting; Dynamic follows the sun.
-    private var resolvedColorScheme: ColorScheme {
-        switch appearanceMode {
-        case .light: .light
-        case .dark: .dark
-        case .dynamic: store.isDaytime(at: now) ? .light : .dark
-        }
-    }
-
-    /// Whether the (always dark) tracker is what's on screen, rather than another
-    /// tab or a full-screen onboarding page.
-    private var showsTracker: Bool {
-        selectedTab == .tracker && (!onboarding.isActive || onboarding.phase == .tour)
     }
 
     // MARK: - Tracker screen
