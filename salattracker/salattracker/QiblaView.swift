@@ -2,255 +2,584 @@
 //  QiblaView.swift
 //  salattracker
 //
-//  Live Qibla compass: points toward the Kaaba in Mecca using the device
-//  heading and the user's location (Adhan's Qibla direction).
+//  The Qibla tab: a globe with you at the bottom and the way you face going up. Turn
+//  until the golden way to Makkah lies on top of it. `QiblaView` connects the page to
+//  the app; `QiblaPage` draws it from plain values.
 //
 
-import SwiftUI
 import CoreLocation
-import Adhan
+import SwiftUI
+import UIKit
 
 struct QiblaView: View {
     @ObservedObject var store: PrayerStore
     @ObservedObject var locationManager: LocationManager
+    let placeName: String
 
-    private static let kaaba = CLLocationCoordinate2D(latitude: 21.4225, longitude: 39.8262)
+    @State private var compass = QiblaCompass(source: CompassSensor(), feeling: QiblaHaptics())
 
-    /// Qibla bearing in degrees clockwise from true north.
-    private var qiblaBearing: Double {
-        let c = store.currentCoordinate
-        return Qibla(coordinates: Coordinates(latitude: c.latitude, longitude: c.longitude)).direction
+    var body: some View {
+        QiblaPage(compass: compass, placeName: placeName, path: path, access: access,
+                  onAskForLocation: locationManager.requestLocation)
     }
 
-    private var heading: Double? { locationManager.heading }
-
-    /// A continuous, unwrapped heading for the visuals so rotation always
-    /// takes the shortest path across north (no 359°→0° spin glitch).
-    @State private var displayedHeading: Double = 0
-    @State private var hasHeading = false
-
-    /// Angle (from the top of the screen) at which to draw the Qibla marker:
-    /// its bearing minus where the phone is pointing.
-    private var markerAngle: Double { qiblaBearing - (heading ?? 0) }
-
-    /// How far off from facing the Qibla, in degrees (0 = aligned).
-    private var offBy: Double {
-        let raw = (markerAngle.truncatingRemainder(dividingBy: 360) + 360)
-            .truncatingRemainder(dividingBy: 360)
-        return min(raw, 360 - raw)
+    /// Nil until it is known where you are: an estimate would point the wrong way.
+    private var path: QiblaPath? {
+        store.selectedCity != nil || store.hasPreciseLocation ? QiblaPath(store.currentCoordinate) : nil
     }
 
-    private var isAligned: Bool { heading != nil && offBy <= 6 }
+    private var access: QiblaPage.Access {
+        switch locationManager.authorizationStatus {
+        case .notDetermined: .notAsked
+        case .denied, .restricted: .denied
+        default: .granted
+        }
+    }
+}
+
+struct QiblaPage: View {
+    enum Access { case notAsked, denied, granted }
+
+    let compass: QiblaCompass
+    let placeName: String
+    let path: QiblaPath?
+    let access: Access
+    let onAskForLocation: () -> Void
+
+    @State private var map: UIImage?
+    @State private var asksForFigure8 = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        layout
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { QiblaSky(compass: compass, followsCompass: showsGlobe).ignoresSafeArea() }
+            .dynamicTypeSize(...SkyTone.largestType)
+            .task { map = await GlobeMap.load() }
+            .onChange(of: path, initial: true) { _, path in
+                if let path { compass.direction = path.direction }
+            }
+            .onChange(of: runs, initial: true) { _, runs in
+                if runs { compass.start() } else { compass.stop() }
+            }
+            .onDisappear { compass.stop() }
+            // Not for a reading that is only bad for a moment.
+            .task(id: compass.quality) {
+                let isLow = compass.quality == .low
+                guard isLow != asksForFigure8 else { return }
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.4)) { asksForFigure8 = isLow }
+                if isLow, runs { AccessibilityNotification.Announcement(Self.figure8).post() }
+            }
+            .onChange(of: spokenCue) { _, cue in
+                if let cue { AccessibilityNotification.Announcement(cue).post() }
+            }
+    }
+
+    static let figure8 = "Move your phone in a figure 8"
+
+    /// The compass needs the location too, to know where true north is.
+    private var runs: Bool { scenePhase == .active && access == .granted && path != nil }
+    private var showsGlobe: Bool { notice == nil && compass.state == .working }
+
+    // MARK: Layout
+
+    @ViewBuilder
+    private var layout: some View {
+        if verticalSizeClass == .compact {
+            // On its side, a phone has no room for a globe below the words.
+            HStack(spacing: 0) {
+                VStack(spacing: 14) {
+                    QiblaHeader(compass: compass, placeName: placeName, showsCue: showsGlobe)
+                    Spacer(minLength: 0)
+                    info
+                }
+                .frame(maxWidth: 380)
+                .padding(.leading, 20)
+                stage
+            }
+            .padding(.vertical, 10)
+        } else {
+            VStack(spacing: 0) {
+                QiblaHeader(compass: compass, placeName: placeName, showsCue: showsGlobe)
+                    .padding(.top, 1.5)
+                stage
+                info
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
+            }
+        }
+    }
+
+    private var info: some View {
+        QiblaInfoBar(path: path, quality: compass.state == .working ? compass.quality : nil)
+    }
+
+    private var stage: some View {
+        GeometryReader { proxy in
+            let spot = GlobeSpot(in: proxy.size, hint: asksForFigure8 && showsGlobe)
+            ZStack {
+                if showsGlobe, let map, let path {
+                    QiblaStage(compass: compass, path: path, map: map, radius: spot.radius,
+                               isLive: scenePhase == .active && !reduceMotion)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.45), value: showsGlobe && map != nil)
+            .frame(width: spot.radius * 2, height: spot.radius * 2)
+            .tourAnchor(.qibla)
+            .position(spot.center)
+
+            if asksForFigure8, showsGlobe {
+                QiblaFigure8()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, GlobeSpot.hintGap)
+                    .transition(.opacity)
+            }
+            if let notice {
+                QiblaNotice(notice: notice, action: { act(on: notice) })
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: notice)
+        .zIndex(-1)   // the rays shine behind the words
+    }
+
+    // MARK: Something is missing
+
+    private var notice: QiblaNotice.Kind? {
+        switch access {
+        case .notAsked: .askForLocation
+        case .denied: .locationOff
+        case .granted where path == nil: .locating
+        case .granted:
+            switch compass.state {
+            case .silent: compass.hasSensor ? .compassSilent : .noCompass
+            case .noTrueNorth: .noTrueNorth
+            case .waiting, .working: nil
+            }
+        }
+    }
+
+    private func act(on notice: QiblaNotice.Kind) {
+        switch notice {
+        case .askForLocation, .locating: onAskForLocation()
+        case .locationOff:
+            if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+        case .compassSilent, .noCompass, .noTrueNorth:
+            onAskForLocation()
+            compass.restart()
+        }
+    }
+
+    /// Said out loud by VoiceOver whenever there is something else to do.
+    private var spokenCue: String? {
+        guard showsGlobe, let cue = compass.cue else { return nil }
+        return switch cue.stage {
+        case .far: cue.turnsRight ? "Turn right" : "Turn left"
+        case .close: cue.turnsRight ? "A little more to the right" : "A little more to the left"
+        case .facing: "You're facing the Qibla"
+        }
+    }
+}
+
+/// Where the globe goes between the words and the info bar.
+nonisolated struct GlobeSpot: Equatable {
+    static let hintHeight: CGFloat = 32
+    static let hintGap: CGFloat = 10
+    /// The least room above it, for its glow, and below it, for a Kaaba right behind you.
+    static let above: CGFloat = 26
+    static let below: CGFloat = 22
+    static let largest: CGFloat = 300
+
+    let center: CGPoint
+    let radius: CGFloat
+
+    init(in area: CGSize, hint: Bool) {
+        let taken = hint ? Self.hintHeight + Self.hintGap : 0
+        let room = area.height - Self.above - Self.below
+        radius = max(40, min(Self.largest, area.width * 172 / 393, (room - taken) / 2))
+        // A bit nearer to the info bar than to the words, like in the design. The hint
+        // only moves it when there is no space for it below.
+        let spare = max(0, room - 2 * radius)
+        let y = Self.above + spare * 0.675 + radius
+        center = CGPoint(x: area.width / 2, y: min(y, area.height - taken - 8 - radius))
+    }
+}
+
+// MARK: - Words
+
+private struct QiblaHeader: View {
+    let compass: QiblaCompass
+    let placeName: String
+    let showsCue: Bool
+    @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
+
+    var body: some View {
+        let type = min(1.3, max(0.9, scale))
+        VStack(spacing: 0) {
+            HStack(spacing: 7) {
+                QiblaPin().frame(width: 7.5, height: 10)
+                Text(placeName).font(.system(size: 13.5 * type, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 29.5 * type)
+            .background(.white.opacity(0.15), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.20), lineWidth: 1.25))
+            .padding(.horizontal, 20)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Your place: \(placeName)")
+
+            ZStack {
+                if showsCue, let cue = compass.cue {
+                    QiblaCueText(cue: cue, type: type)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.45), value: showsCue)
+            .frame(height: 63 + 16 * type)
+            .padding(.top, 19)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct QiblaCueText: View {
+    let cue: QiblaGuide.Cue
+    let type: CGFloat
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Spacer(minLength: 8)
-            compass
-                .tourAnchor(.qibla)
-            Spacer(minLength: 8)
-            readout
-            Spacer()
-        }
-        .padding(.horizontal)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
-            locationManager.startHeading()
-            updateDisplayedHeading(locationManager.heading)
-        }
-        .onDisappear { locationManager.stopHeading() }
-        .onChange(of: locationManager.heading) { _, newHeading in
-            updateDisplayedHeading(newHeading)
-        }
-    }
-
-    /// Advances `displayedHeading` by the shortest signed delta to the new
-    /// reading, keeping the value continuous across the 0/360 boundary.
-    private func updateDisplayedHeading(_ newHeading: Double?) {
-        guard let newHeading else { return }
-        guard hasHeading else {
-            hasHeading = true
-            displayedHeading = newHeading
-            return
-        }
-        var delta = (newHeading - displayedHeading).truncatingRemainder(dividingBy: 360)
-        if delta > 180 { delta -= 360 } else if delta < -180 { delta += 360 }
-        withAnimation(.easeOut(duration: 0.15)) {
-            displayedHeading += delta
-        }
-    }
-
-    // MARK: - Pieces
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("Face the Kaaba in Mecca")
-                .font(Theme.font(.caption, .semibold))
-                .foregroundStyle(Theme.primary)
-            Text("Qibla Finder")
-                .font(Theme.font(.largeTitle, .bold))
-                .foregroundStyle(Theme.text)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 8)
-    }
-
-    private var compass: some View {
-        ZStack {
-            // Outer dial that rotates so N stays at true north.
-            CompassDial()
-                .rotationEffect(.degrees(-displayedHeading))
-
-            // Fixed reference pointer at the top (the way the phone faces).
-            VStack {
-                Triangle()
-                    .fill(isAligned ? Theme.accent : Theme.subtle)
-                    .frame(width: 20, height: 12)
-                Spacer()
+            Text(cue.stage == .facing ? "YOU’RE FACING" : "\(cue.degrees)° TO GO")
+                .font(.system(size: 12 * type, weight: .heavy).monospacedDigit())
+                .tracking(2.2)
+                .foregroundStyle(cue.stage == .facing ? Color(hex: 0xFFE1A0) : .white.opacity(0.74))
+                .frame(height: 16 * type)
+                .offset(x: 1.1)   // the last letter's own spacing
+            ZStack {
+                QiblaTitle(cue: cue)
+                    .id(Phrase(stage: cue.stage, turnsRight: cue.turnsRight || cue.stage == .facing))
+                    .transition(.opacity)
             }
-            .padding(.top, -6)
-
-            // Qibla marker on the dial (drawn at its bearing on the dial).
-            qiblaMarker
-                .rotationEffect(.degrees(qiblaBearing - displayedHeading))
-
-            // Center hub.
-            Circle()
-                .fill(Theme.surface)
-                .frame(width: 74, height: 74)
-                .shadow(color: Theme.shadow.opacity(0.2), radius: 8, y: 4)
-            VStack(spacing: 2) {
-                Text("\(Int(qiblaBearing.rounded()))°")
-                    .font(Theme.monoNumber(.title3, .bold))
-                    .foregroundStyle(Theme.text)
-                Text(cardinal(qiblaBearing))
-                    .font(Theme.font(.caption, .semibold))
-                    .foregroundStyle(Theme.subtle)
-            }
+            // The font's lines are much taller than its letters: with less room than
+            // that, the words would shrink.
+            .frame(height: 90)
+            .frame(height: 63)
         }
-        .frame(width: 300, height: 300)
+        .animation(.easeInOut(duration: 0.28), value: Phrase(stage: cue.stage, turnsRight: cue.turnsRight))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits([.isHeader, .updatesFrequently])
     }
 
-    private var qiblaMarker: some View {
-        VStack(spacing: 4) {
-            Image(systemName: "location.north.fill")
-                .font(.system(size: 26))
-                .foregroundStyle(isAligned ? Theme.accent : Theme.primary)
-            Text("🕋")
-                .font(.system(size: 24))
-            Spacer()
+    private struct Phrase: Hashable {
+        let stage: QiblaGuide.Stage
+        let turnsRight: Bool
+    }
+
+    private var spoken: String {
+        let side = cue.turnsRight ? "right" : "left"
+        return switch cue.stage {
+        case .far: "Turn \(side), \(cue.degrees) degrees to go"
+        case .close: "A little more to the \(side), \(cue.degrees) degrees to go"
+        case .facing: "You're facing the Qibla"
         }
-        .frame(height: 300)
-    }
-
-    private var readout: some View {
-        VStack(spacing: 10) {
-            if isAligned {
-                Label("Facing the Qibla", systemImage: "checkmark.circle.fill")
-                    .font(Theme.font(.headline))
-                    .foregroundStyle(Theme.accent)
-            } else if heading != nil {
-                Text("Turn \(turnHint)")
-                    .font(Theme.font(.headline))
-                    .foregroundStyle(Theme.text)
-            } else {
-                Label("Compass unavailable on this device", systemImage: "exclamationmark.triangle")
-                    .font(Theme.font(.subheadline))
-                    .foregroundStyle(Theme.subtle)
-                    .multilineTextAlignment(.center)
-            }
-
-            HStack(spacing: 24) {
-                stat(title: "Qibla", value: "\(Int(qiblaBearing.rounded()))° \(cardinal(qiblaBearing))")
-                stat(title: "Distance to Mecca", value: distanceString)
-            }
-            .padding(.top, 4)
-
-            Text(store.selectedCity.map { "From \($0.id)" } ?? "From your location")
-                .font(Theme.font(.caption))
-                .foregroundStyle(Theme.subtle)
-        }
-        .padding(.bottom, 8)
-    }
-
-    private func stat(title: String, value: String) -> some View {
-        VStack(spacing: 3) {
-            Text(value)
-                .font(Theme.font(.callout, .bold))
-                .foregroundStyle(Theme.text)
-            Text(title)
-                .font(Theme.font(.caption2))
-                .foregroundStyle(Theme.subtle)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface)
-        )
-    }
-
-    // MARK: - Helpers
-
-    private var turnHint: String {
-        // Positive markerAngle means the Qibla is to the right; rotate the phone that way.
-        let signed = (markerAngle.truncatingRemainder(dividingBy: 360) + 540)
-            .truncatingRemainder(dividingBy: 360) - 180
-        let dir = signed >= 0 ? "right" : "left"
-        return "\(dir) \(Int(offBy.rounded()))°"
-    }
-
-    private func cardinal(_ deg: Double) -> String {
-        let dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-        let i = Int((deg / 45).rounded()) % 8
-        return dirs[(i + 8) % 8]
-    }
-
-    private var distanceString: String {
-        let c = store.currentCoordinate
-        let here = CLLocation(latitude: c.latitude, longitude: c.longitude)
-        let mecca = CLLocation(latitude: Self.kaaba.latitude, longitude: Self.kaaba.longitude)
-        let km = here.distance(from: mecca) / 1000
-        return km >= 100 ? "\(Int(km.rounded())) km" : String(format: "%.1f km", km)
     }
 }
 
-/// A compass dial with cardinal labels and tick marks.
-private struct CompassDial: View {
+private struct QiblaTitle: View {
+    let cue: QiblaGuide.Cue
+
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(Theme.surface)
-                .shadow(color: Theme.shadow.opacity(0.18), radius: 16, y: 8)
-            Circle()
-                .strokeBorder(Theme.subtle.opacity(0.25), lineWidth: 1)
+        HStack(spacing: 17) {
+            if chevrons > 0, !cue.turnsRight { arrows.scaleEffect(x: -1) }
+            Text(words)
+                .font(Theme.exactFont(size: size, .bold))
+                .foregroundStyle(LinearGradient(colors: [.white, .white, Color(hex: 0xFFE9C7)],
+                                                startPoint: .top, endPoint: .bottom))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if chevrons > 0, cue.turnsRight { arrows }
+        }
+        .padding(.horizontal, 20)
+        // All three have the top of their capitals at the same height.
+        .offset(y: 0.4225 * size - 22)
+    }
 
-            ForEach(0..<72) { i in
-                Rectangle()
-                    .fill(Theme.subtle.opacity(i % 9 == 0 ? 0.7 : 0.3))
-                    .frame(width: i % 9 == 0 ? 2.5 : 1.5, height: i % 9 == 0 ? 14 : 7)
-                    .offset(y: -136)
-                    .rotationEffect(.degrees(Double(i) / 72 * 360))
-            }
+    private var words: String {
+        switch cue.stage {
+        case .far: cue.turnsRight ? "Turn right" : "Turn left"
+        case .close: "A little more"
+        case .facing: "The Qibla"
+        }
+    }
 
-            ForEach(Array(["N", "E", "S", "W"].enumerated()), id: \.offset) { idx, label in
-                Text(label)
-                    .font(Theme.font(.headline, .bold))
-                    .foregroundStyle(label == "N" ? Theme.primary : Theme.subtle)
-                    .rotationEffect(.degrees(-Double(idx) * 90)) // keep glyph upright
-                    .offset(y: -110)
-                    .rotationEffect(.degrees(Double(idx) * 90))  // position around dial
+    private var size: CGFloat {
+        switch cue.stage {
+        case .far: 46
+        case .close: 42
+        case .facing: 54
+        }
+    }
+
+    private var chevrons: Int {
+        switch cue.stage {
+        case .far: 3
+        case .close: 1
+        case .facing: 0
+        }
+    }
+
+    /// The brightest one is the furthest that way.
+    private var arrows: some View {
+        HStack(spacing: 4.6) {
+            ForEach(0..<chevrons, id: \.self) { index in
+                Chevron()
+                    .stroke(Color(hex: 0xFFBD4B), style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round))
+                    .frame(width: 9.2, height: 22)
+                    .opacity(1 - 0.33 * Double(chevrons - 1 - index))
             }
+        }
+        .padding(.trailing, 2.5)
+        .offset(y: -Theme.capLift * size)
+    }
+}
+
+private struct Chevron: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        return path
+    }
+}
+
+/// The outline of a map pin with a dot in it.
+private struct QiblaPin: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width, height = proxy.size.height
+            Path { path in
+                let round = width / 2
+                path.move(to: CGPoint(x: round, y: height))
+                path.addCurve(to: CGPoint(x: 0, y: round),
+                              control1: CGPoint(x: width * 0.22, y: height * 0.80),
+                              control2: CGPoint(x: 0, y: height * 0.62))
+                path.addArc(center: CGPoint(x: round, y: round), radius: round,
+                            startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+                path.addCurve(to: CGPoint(x: round, y: height),
+                              control1: CGPoint(x: width, y: height * 0.62),
+                              control2: CGPoint(x: width * 0.78, y: height * 0.80))
+                path.closeSubpath()
+            }
+            .stroke(.white, style: StrokeStyle(lineWidth: 1.3, lineJoin: .round))
+            Circle()
+                .stroke(.white, lineWidth: 1.2)
+                .frame(width: width * 0.30, height: width * 0.30)
+                .position(x: width / 2, y: width / 2)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Info bar
+
+private struct QiblaInfoBar: View {
+    let path: QiblaPath?
+    let quality: CompassQuality?
+    @ScaledMetric(relativeTo: .subheadline) private var scale = 1.0
+
+    var body: some View {
+        HStack(spacing: 0) {
+            stat(path.map { QiblaWords.direction($0.direction) }, "Direction", spoken: path.map {
+                QiblaWords.spokenDirection($0.direction)
+            })
+            divider
+            stat(path.map { QiblaWords.distance($0) }, "To Makkah", spoken: path.map {
+                QiblaWords.distance($0, width: .wide)
+            })
+            divider
+            stat(qualityName, "Compass", color: qualityColor, spoken: qualityName)
+        }
+        .padding(.horizontal, 4)
+        .frame(minHeight: 71.5)
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
+            shape.fill(.white.opacity(0.13))
+                .overlay(shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.34), .white.opacity(0.14)],
+                                   startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.3)), lineWidth: 1))
+        }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(.white.opacity(0.14)).frame(width: 1, height: 40)
+    }
+
+    private func stat(_ value: String?, _ name: String, color: Color = Color(hex: 0xFBF1E7), spoken: String?) -> some View {
+        let type = min(1.3, max(0.9, scale))
+        return VStack(spacing: 3) {
+            Text(value ?? "–")
+                .font(.system(size: 18 * type, weight: .bold))
+                .foregroundStyle(value == nil ? .white.opacity(0.5) : color)
+            Text(name)
+                .font(.system(size: 12.5 * type, weight: .medium))
+                .foregroundStyle(.white.opacity(0.68))
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(spoken ?? "Not known yet")
+    }
+
+    private var qualityName: String? {
+        switch quality {
+        case .good: "Good"
+        case .okay: "Okay"
+        case .low: "Low"
+        case nil: nil
+        }
+    }
+
+    private var qualityColor: Color {
+        switch quality {
+        case .good, nil: Color(hex: 0x5FE1A5)
+        case .okay: Color(hex: 0xFFCB6B)
+        case .low: Color(hex: 0xFF9A85)
         }
     }
 }
 
-private struct Triangle: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: rect.midX, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
-        p.closeSubpath()
-        return p
+private struct QiblaFigure8: View {
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "infinity").font(.system(size: 13, weight: .bold))
+            Text(QiblaPage.figure8).font(.system(size: 13.5, weight: .semibold))
+        }
+        .foregroundStyle(Color(hex: 0xFFD9A0))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 14)
+        .frame(height: GlobeSpot.hintHeight)
+        .background(Color(hex: 0x14122C).opacity(0.86), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color(hex: 0xFFB846).opacity(0.4), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Something is missing
+
+/// Says in plain words what is missing, with a button that fixes it.
+struct QiblaNotice: View {
+    enum Kind: Equatable {
+        case askForLocation, locationOff, locating, compassSilent, noCompass, noTrueNorth
+    }
+
+    let notice: Kind
+    let action: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }.scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            Image(systemName: symbol)
+                .font(.system(size: 30, weight: .medium))
+                .foregroundStyle(Color(hex: 0xFFB846))
+                .frame(width: 76, height: 76)
+                .background(.white.opacity(0.09), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 1))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(Theme.font(.title, .bold))
+                .foregroundStyle(.white)
+                .padding(.top, 18)
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.76))
+                .lineSpacing(3)
+                .padding(.top, 4)
+            Button(button, action: action)
+                .buttonStyle(QiblaButtonStyle())
+                .padding(.top, 22)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: 320)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 8)
+    }
+
+    private var symbol: String {
+        switch notice {
+        case .askForLocation, .locating: "location.fill"
+        case .locationOff: "location.slash.fill"
+        case .compassSilent, .noCompass, .noTrueNorth: "safari.fill"
+        }
+    }
+
+    private var title: String {
+        switch notice {
+        case .askForLocation: "Where are you?"
+        case .locationOff: "Location is off"
+        case .locating: "Finding you…"
+        case .compassSilent: "No compass signal"
+        case .noCompass: "No compass here"
+        case .noTrueNorth: "Can't find north yet"
+        }
+    }
+
+    private var message: String {
+        switch notice {
+        case .askForLocation:
+            "SmartSalat needs your location to show you the way to Makkah. It stays on your device."
+        case .locationOff:
+            "The Qibla depends on where you are. In Settings, tap Location and choose While Using the App."
+        case .locating:
+            "This only takes a moment. It works best near a window or outside."
+        case .compassSilent:
+            "Hold your phone away from metal and magnets, move it in a figure 8, then try again."
+        case .noCompass:
+            "This device has no compass, so it can't show you which way to turn. You can still use the direction below with any other compass."
+        case .noTrueNorth:
+            "Your phone needs your location for a moment to know where true north is."
+        }
+    }
+
+    private var button: String {
+        switch notice {
+        case .askForLocation: "Turn on location"
+        case .locationOff: "Open Settings"
+        default: "Try again"
+        }
+    }
+}
+
+private struct QiblaButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(AuthTone.onButton)
+            .padding(.horizontal, 28)
+            .frame(minHeight: 50)
+            .background(AuthTone.button, in: Capsule())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(Theme.quickMotion, value: configuration.isPressed)
     }
 }

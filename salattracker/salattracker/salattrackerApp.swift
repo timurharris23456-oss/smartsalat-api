@@ -88,13 +88,15 @@ struct salattrackerApp: App {
         }
     }
 
-    /// The real app root, or — in DEBUG only, when launched with `-SKY_PREVIEW 1`
-    /// — the sign-in-free sky-header preview harness.
+    /// The real app root, or — in DEBUG only, when launched with `-SKY_PREVIEW 1` or
+    /// `-QIBLA_PREVIEW 1` — a preview harness that needs no sign-in.
     @ViewBuilder
     private var rootContent: some View {
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "SKY_PREVIEW") {
             SkyPreviewHarness()
+        } else if UserDefaults.standard.bool(forKey: "QIBLA_PREVIEW") {
+            QiblaPreviewHarness()
         } else {
             AppRootView()
         }

@@ -68,7 +68,7 @@ final class OnboardingCoordinator: ObservableObject {
                  scrollTo: .prayers),
         TourStep(spotlight: .qibla, tab: .qibla,
                  title: "Find the Qibla",
-                 message: "Hold your phone flat and turn until the arrow lines up at the top of the dial — that points to the Kaaba in Mecca.",
+                 message: "Hold your phone flat and turn until the gold line points straight up. Then you're facing the Kaaba in Makkah.",
                  isCircle: true),
         TourStep(spotlight: .addFriend, tab: .streaks,
                  title: "Streak With Friends",

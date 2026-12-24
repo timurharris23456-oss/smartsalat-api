@@ -72,7 +72,8 @@ struct ContentView: View {
             Group {
                 switch selectedTab {
                 case .tracker: trackerScreen
-                case .qibla: QiblaView(store: store, locationManager: locationManager)
+                case .qibla: QiblaView(store: store, locationManager: locationManager,
+                                        placeName: locationName)
                 case .streaks: SalatStreaksView(store: store)
                 }
             }

@@ -13,8 +13,6 @@ import CoreLocation
 final class LocationManager: NSObject, ObservableObject {
     @Published private(set) var coordinate: CLLocationCoordinate2D?
     @Published private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
-    /// Device compass heading in degrees from true north (0–360), or nil if unavailable.
-    @Published private(set) var heading: CLLocationDirection?
     /// Reverse-geocoded city name for the current location, cached across
     /// launches. nil until resolved (callers fall back to "Your location").
     @Published private(set) var localityName: String?
@@ -22,8 +20,6 @@ final class LocationManager: NSObject, ObservableObject {
     var isDenied: Bool {
         authorizationStatus == .denied || authorizationStatus == .restricted
     }
-
-    var headingAvailable: Bool { CLLocationManager.headingAvailable() }
 
     private let manager = CLLocationManager()
     private let geocoder = CLGeocoder()
@@ -34,7 +30,6 @@ final class LocationManager: NSObject, ObservableObject {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        manager.headingFilter = 1
         authorizationStatus = manager.authorizationStatus
         // Show the last known city immediately on launch.
         localityName = AppGroup.defaults.string(forKey: Self.localityCacheKey)
@@ -64,15 +59,6 @@ final class LocationManager: NSObject, ObservableObject {
                 AppGroup.defaults.set(name, forKey: Self.localityCacheKey)
             }
         }
-    }
-
-    func startHeading() {
-        guard CLLocationManager.headingAvailable() else { return }
-        manager.startUpdatingHeading()
-    }
-
-    func stopHeading() {
-        manager.stopUpdatingHeading()
     }
 
     /// Asks for when-in-use permission if needed, then requests a single fix.
@@ -106,14 +92,6 @@ extension LocationManager: CLLocationManagerDelegate {
         Task { @MainActor in
             self.coordinate = coordinate
             self.resolveLocality(for: coordinate)
-        }
-    }
-
-    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
-        guard newHeading.headingAccuracy >= 0 else { return }
-        let value = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading
-        Task { @MainActor in
-            self.heading = value
         }
     }
 
