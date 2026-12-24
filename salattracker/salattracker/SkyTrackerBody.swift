@@ -496,6 +496,12 @@ private struct StreakEvents: ViewModifier {
     let onSettled: (Int) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(SoundEffects.key) private var soundEffects = SoundEffects.isOnByDefault
+
+    /// The next mark sends off a spark, so its sound should be ready.
+    private var awaitsSpark: Bool {
+        data.marked.isEmpty && style == .spark && scenePhase == .active && soundEffects
+    }
 
     /// Watched together, so a tap is matched with exactly the change it caused.
     private struct Saved: Equatable {
@@ -515,13 +521,26 @@ private struct StreakEvents: ViewModifier {
                 }
             }
             .task(id: counter.play?.id) { await run() }
+            .task(id: awaitsSpark) {
+                guard awaitsSpark else { return }
+                // Let the page open first.
+                try? await Task.sleep(for: .seconds(0.6))
+                if !Task.isCancelled { SparkSound.shared.prepare() }
+            }
+            .onChange(of: counter.flight) { _, flight in
+                if let flight { SparkSound.shared.play(at: flight.liftOff) } else { SparkSound.shared.end() }
+            }
             .onChange(of: counter.raises) { announce() }
             .onChange(of: counter.settled) { _, streak in if let streak { onSettled(streak) } }
             // Cut short: the new number is there at once.
             .onChange(of: chipIsVisible) { _, isVisible in if !isVisible { interrupt() } }
             .onChange(of: isUncovered) { _, isUncovered in if !isUncovered { interrupt() } }
             .onChange(of: scenePhase) { _, phase in if phase != .active { interrupt() } }
-            .onDisappear { interrupt() }
+            .onDisappear {
+                interrupt()
+                // Off screen, the change above may never be noticed.
+                SparkSound.shared.end()
+            }
             .onChange(of: holdsStreak) { _, holds in
                 if holds { apply(instantly: true) { $0.hold() } } else { counter.release() }
             }

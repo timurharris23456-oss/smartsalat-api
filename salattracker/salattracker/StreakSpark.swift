@@ -12,7 +12,7 @@
 import SwiftUI
 
 /// Seconds, counted from the tap unless they say otherwise.
-enum SparkTiming {
+nonisolated enum SparkTiming {
     /// The check has drawn: light gathers on it…
     static let gather = 0.30
     /// …and the spark leaves.

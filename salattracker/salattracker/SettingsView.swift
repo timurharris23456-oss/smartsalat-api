@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage("calcMethod", store: AppGroup.defaults) private var calcMethod = "northAmerica"
     @AppStorage("asrMadhab", store: AppGroup.defaults) private var asrMadhab = "standard"
     @AppStorage("appearanceMode") private var appearanceMode: AppearanceMode = .dynamic
+    @AppStorage(SoundEffects.key) private var soundEffects = SoundEffects.isOnByDefault
 
     @State private var selectedCity = City.loadSelected()
     @State private var cityQuery = ""
@@ -125,6 +126,17 @@ struct SettingsView: View {
                 Text("Appearance")
             } footer: {
                 Text("Dynamic follows the sun for your location — light after sunrise, dark after sunset.")
+            }
+
+            Section {
+                Toggle(isOn: $soundEffects) {
+                    Label("Sound effects", systemImage: "speaker.wave.2.fill")
+                }
+                .tint(Theme.primary)
+            } header: {
+                Text("Sound")
+            } footer: {
+                Text("A soft whoosh when your streak goes up. Haptics and prayer notifications stay as they are.")
             }
 
             Section {

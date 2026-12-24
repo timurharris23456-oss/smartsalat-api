@@ -31,10 +31,18 @@ struct StreakCounter: Equatable {
         let id: Int
         let source: SparkSource
         let start: Date
+        /// Whether a spark flies, or (with Reduce Motion) the chip only glows.
+        let flies: Bool
         fileprivate(set) var stage: Stage
 
         /// Whether there is a spark to draw (its last embers outlive the landing).
         var hasSpark: Bool { stage != .glowing }
+    }
+
+    /// A spark's flight as its sound follows it.
+    struct Flight: Equatable {
+        let id: Int
+        let liftOff: Date
     }
 
     /// The real streak, always up to date.
@@ -60,6 +68,13 @@ struct StreakCounter: Equatable {
     /// The number, once nothing is moving or waiting any more.
     var settled: Int? { play == nil && !isHeld ? shown : nil }
 
+    /// There from the tap until the chip has stopped glowing, and gone at once if
+    /// that is cut short. The sound plays for as long as it is there.
+    var flight: Flight? {
+        guard let play, play.flies else { return nil }
+        return Flight(id: play.id, liftOff: play.start.addingTimeInterval(SparkTiming.liftOff))
+    }
+
     /// The saved streak changed. `source` is the mark that did it, if it was a tap
     /// on this page; anything else (unmarking, History, another device) just
     /// changes the number.
@@ -78,9 +93,9 @@ struct StreakCounter: Equatable {
         plays += 1
         switch style {
         case .spark:
-            play = Play(id: plays, source: source, start: now, stage: .flying)
+            play = Play(id: plays, source: source, start: now, flies: true, stage: .flying)
         case .calm:
-            play = Play(id: plays, source: source, start: now, stage: .glowing)
+            play = Play(id: plays, source: source, start: now, flies: false, stage: .glowing)
             glows += 1
             arrive()
         case .plain:
