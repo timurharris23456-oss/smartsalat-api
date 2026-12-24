@@ -27,7 +27,8 @@ class Privacy(ServerTest):
         page = self.ask("GET", "/privacy")
         self.assertEqual(page.status_code, 200)
         self.assertIn("<li><strong>Email address:</strong> used to log you in", page.text)
-        self.assertIn(f'<a href="mailto:{self.app.SUPPORT_EMAIL}">', page.text)
+        self.assertEqual(page.text.count('<a href="mailto:support@smartsalat.app">'), 2)
+        self.assertNotIn("gmail", page.text)
         self.assertIn(self.app.OPERATOR_NAME, self.app.PRIVACY_SECTIONS[0][1])
         self.assertNotIn("•", page.text)
         for service in ("Render", "MongoDB Atlas", "Resend", "Apple"):

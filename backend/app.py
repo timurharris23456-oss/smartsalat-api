@@ -777,6 +777,7 @@ def support():
 
 
 PRIVACY_EFFECTIVE = "December 24, 2026"
+PRIVACY_EMAIL = "support@smartsalat.app"
 
 # Word for word what the app shows (PrivacyPolicy.swift); tests/test_privacy.py checks.
 PRIVACY_SECTIONS = [
@@ -877,7 +878,7 @@ Settings.
 also stop using your Apple ID with SmartSalat there. That signs you out \
 but does not delete your account.
 • To ask for a copy of your data, a correction or deletion, email us at \
-timurharris23456@gmail.com."""),
+support@smartsalat.app."""),
     ("Children's Privacy", """\
 The App is not directed to children under 13, and we do not knowingly \
 collect personal information from children under 13. If you believe a \
@@ -888,7 +889,7 @@ latest version. If something important changes, the App asks you to accept \
 the new version before you go on."""),
     ("Contact", """\
 If you have questions about this policy or your data, email us at \
-timurharris23456@gmail.com."""),
+support@smartsalat.app."""),
 ]
 
 
@@ -905,7 +906,7 @@ def _policy_html(text: str) -> str:
         body = f"<ul>{''.join(items)}</ul>"
     else:
         body = " ".join(lines)
-    return body.replace(SUPPORT_EMAIL, f'<a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>')
+    return body.replace(PRIVACY_EMAIL, f'<a href="mailto:{PRIVACY_EMAIL}">{PRIVACY_EMAIL}</a>')
 
 
 @app.get("/privacy", response_class=HTMLResponse)
@@ -916,7 +917,7 @@ def privacy():
     ]
     for title, text in PRIVACY_SECTIONS:
         parts.append(f'    <h2>{html.escape(title)}</h2>\n    <div class="card">{_policy_html(text)}</div>')
-    parts.append(f"    <footer>Operated by {OPERATOR_NAME} &middot; {SUPPORT_EMAIL}</footer>")
+    parts.append(f"    <footer>Operated by {OPERATOR_NAME} &middot; {PRIVACY_EMAIL}</footer>")
     return _html_page("SmartSalat — Privacy Policy", "\n".join(parts))
 
 

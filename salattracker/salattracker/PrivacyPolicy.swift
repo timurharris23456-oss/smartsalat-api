@@ -131,7 +131,7 @@ enum PrivacyPolicy {
          also stop using your Apple ID with SmartSalat there. That signs you out \
          but does not delete your account.
          • To ask for a copy of your data, a correction or deletion, email us at \
-         timurharris23456@gmail.com.
+         support@smartsalat.app.
          """),
 
         ("Children's Privacy",
@@ -151,7 +151,7 @@ enum PrivacyPolicy {
         ("Contact",
          """
          If you have questions about this policy or your data, email us at \
-         timurharris23456@gmail.com.
+         support@smartsalat.app.
          """),
     ]
 }
