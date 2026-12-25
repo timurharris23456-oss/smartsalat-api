@@ -27,13 +27,24 @@ struct FullDayView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(W.orange)
+            logo
                 .frame(width: 26, height: 26)
-                .overlay(Image(systemName: "moon.stars.fill").font(.system(size: 13, weight: .bold)).foregroundStyle(.white))
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityHidden(true)
             Text("SmartSalat").font(W.title(.title3, .bold)).foregroundStyle(W.textPrimary)
             Spacer()
             StreakPill(streak: entry.data.streak)
+        }
+    }
+
+    /// The app icon, in a copy made for this size: widgets get little memory.
+    @ViewBuilder
+    private var logo: some View {
+        if #available(iOS 18.0, *) {
+            // On a tinted home screen iOS would make it a plain white square.
+            Image("LogoIcon").resizable().widgetAccentedRenderingMode(.fullColor)
+        } else {
+            Image("LogoIcon").resizable()
         }
     }
 

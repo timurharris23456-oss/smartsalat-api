@@ -216,7 +216,7 @@ struct RankShareCard: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Image("LogoCard")
+                Image("LogoIcon")
                     .resizable()
                     .scaledToFill()
                     .frame(width: 44, height: 44)

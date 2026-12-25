@@ -88,7 +88,7 @@ struct AnnouncementPopup: View {
 
     private var card: some View {
         VStack(spacing: 18) {
-            Image("LogoCard")
+            Image("LogoIcon")
                 .resizable()
                 .scaledToFill()
                 .frame(width: 66, height: 66)

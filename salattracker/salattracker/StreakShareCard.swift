@@ -44,7 +44,7 @@ struct StreakShareCard: View {
 
                 // Logo + name
                 HStack(spacing: 12) {
-                    Image("LogoCard")
+                    Image("LogoIcon")
                         .resizable()
                         .scaledToFill()
                         .frame(width: 46, height: 46)
