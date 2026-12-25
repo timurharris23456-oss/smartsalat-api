@@ -513,7 +513,7 @@ final class AuthFlowTests: XCTestCase {
         let primary = try XCTUnwrap(icons["CFBundlePrimaryIcon"] as? [String: Any])
         let name = try XCTUnwrap((primary["CFBundleIconFiles"] as? [String])?.last)
         let icon = try pixels(XCTUnwrap(UIImage(named: name)), side: 60)
-        let logo = try pixels(XCTUnwrap(UIImage(named: "LogoCard")), side: 60)
+        let logo = try pixels(XCTUnwrap(UIImage(named: "LogoIcon")), side: 60)
         let difference = zip(icon, logo).map { abs(Double($0) - Double($1)) }.reduce(0, +) / Double(icon.count)
         XCTAssertLessThan(difference, 4)
     }

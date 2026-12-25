@@ -2,8 +2,9 @@
 //  AppLogo.swift
 //  salattracker
 //
-//  The app's real logo, from the same full-size artwork as the App Store icon
-//  (LogoCard is a copy of it: iOS doesn't let an app show its own icon file).
+//  The app's logo by itself, for the sky behind it (LogoMark). Where the app icon is
+//  shown, as on a card or in a shared picture, that is LogoIcon, a copy of the App Store
+//  icon: iOS doesn't let an app show its own icon file.
 //
 
 import SwiftUI
@@ -14,13 +15,11 @@ struct AppLogo: View {
     var glows = false
 
     var body: some View {
-        Image("LogoCard")
+        Image("LogoMark")
             .resizable()
             .interpolation(.high)
             .scaledToFit()
             .frame(width: size, height: size)
-            // The corner of an app icon, in proportion to its size.
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous))
             .background {
                 if glows {
                     Circle()
