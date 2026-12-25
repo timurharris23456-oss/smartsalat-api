@@ -290,7 +290,8 @@ final class StreakRankTests: XCTestCase {
 
 /// Days for the streak tests, in December 2026 (the 24th is a Thursday).
 enum StreakTest {
-    static let calendar = Calendar(identifier: .gregorian)
+    /// In the time zone of the moment: some tests travel.
+    static var calendar: Calendar { Calendar(identifier: .gregorian) }
 
     static func day(_ day: Int, _ hour: Int = 12, _ minute: Int = 0) -> Date {
         calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!

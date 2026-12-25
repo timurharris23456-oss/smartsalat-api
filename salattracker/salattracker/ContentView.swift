@@ -50,6 +50,16 @@ struct ContentView: View {
             .onChange(of: deepLink.openAddFriend) { _, open in
                 if open { withAnimation(Theme.motion) { selectedTab = .streaks } }
             }
+            // The streak reminder was tapped: the prayers, whatever was open before.
+            .onChange(of: deepLink.openPrayers, initial: true) { _, open in
+                guard open else { return }
+                deepLink.openPrayers = false
+                guard !onboarding.isActive else { return }
+                showSettings = false
+                showHistory = false
+                shareItem = nil
+                withAnimation(Theme.motion) { selectedTab = .tracker }
+            }
             // Coming back: be right before the page is seen, without playing the
             // hours in between as an animation.
             .onReceive(NotificationCenter.default.publisher(

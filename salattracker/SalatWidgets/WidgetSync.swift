@@ -61,6 +61,11 @@ enum WidgetMarking {
         SharedStore.markUnsynced([key], for: user)
         SharedStore.saveRecords(records, for: user)
         WidgetReloader.reload()
+        // The app may not be opened again today.
+        await StreakReminderScheduler.shared.refresh(records: records, now: now) { evening in
+            PrayerTimeService().prayers(on: evening, at: WidgetLocation.coordinate(),
+                                        timeZone: WidgetLocation.timeZone())?.isha
+        }.value
 
         if let token = SharedKeychain.token {
             try? await WidgetSync.saveRecords([key: record], token: token)
