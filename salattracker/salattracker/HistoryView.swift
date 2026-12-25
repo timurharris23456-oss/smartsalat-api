@@ -318,7 +318,8 @@ private struct HistorySky: View {
                     .frame(width: 380, height: 380)
                     .scaleEffect(x: proxy.size.width / 393, y: k)
                     .position(x: proxy.size.width / 2, y: 104 * k)
-                StarField(count: 64, seed: 5, maxY: 1, opacity: 0.75, textAreas: Self.clear, size: 1.2)
+                StarField(count: 64, seed: 5, maxY: 1, opacity: 0.75,
+                          textAreas: proxy.size.width > proxy.size.height ? Self.clearWide : Self.clear, size: 1.2)
                     .frame(height: 196 * k)
             }
         }
@@ -330,5 +331,10 @@ private struct HistorySky: View {
     private static let clear = [
         CGRect(x: 0, y: 0, width: 1, height: 0.22), CGRect(x: 0.04, y: 0.30, width: 0.32, height: 0.24),
         CGRect(x: 0.05, y: 0.62, width: 0.90, height: 0.28),
+    ]
+    /// On its side the cards start right below the title.
+    private static let clearWide = [
+        CGRect(x: 0, y: 0, width: 0.30, height: 1), CGRect(x: 0.85, y: 0, width: 0.15, height: 1),
+        CGRect(x: 0, y: 0.58, width: 1, height: 0.42),
     ]
 }
