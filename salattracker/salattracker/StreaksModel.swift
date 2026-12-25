@@ -228,8 +228,12 @@ final class StreaksModel: ObservableObject {
 
     // MARK: - Calendar
 
-    func counts(of id: String, in month: PrayerMonth) async throws -> [String: Int] {
-        try await service.calendar(for: id, month: month.key).days
+    /// The days a friend prayed on in this month.
+    func days(of id: String, in month: PrayerMonth) async throws -> [String: DayPrayers] {
+        let answer = try await service.calendar(for: id, month: month.key)
+        return Dictionary(uniqueKeysWithValues: answer.days.map { day, count in
+            (day, DayPrayers(count: count, names: answer.prayers?[day]))
+        })
     }
 }
 

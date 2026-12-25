@@ -98,6 +98,47 @@ final class CalendarLogicTests: XCTestCase {
         }
     }
 
+    func testAFriendsPastDayShowsWhichPrayersOnceTheServerSaysThem() {
+        // All 32 mixes, as the server writes them.
+        for mix in 0..<32 {
+            let prayed = Prayer.allCases.enumerated().filter { mix & (1 << $0.offset) != 0 }.map(\.element)
+            let prayers = DayPrayers(count: prayed.count, names: prayed.map(\.rawValue))
+            XCTAssertEqual(prayers, .these(Set(prayed)), "mix \(mix)")
+        }
+        let day = day("2026-12-10", DayPrayers(count: 3, names: ["fajr", "asr", "isha"]))
+        XCTAssertEqual(day.face, .parts([true, false, true, false, true]))
+        XCTAssertEqual(day.missed, [.dhuhr, .maghrib])
+        XCTAssertEqual(day.spoken, "December 10, 3 of 5 prayed, Dhuhr and Maghrib missed")
+    }
+
+    func testNamesThatDontFitTheCountAreNotUsed() {
+        XCTAssertEqual(DayPrayers(count: 4, names: nil), .some(4), "an older server")
+        XCTAssertEqual(DayPrayers(count: 3, names: ["fajr", "asr"]), .some(3))
+        XCTAssertEqual(DayPrayers(count: 2, names: ["fajr", "tahajjud"]), .some(2))
+        XCTAssertEqual(DayPrayers(count: 2, names: ["fajr", "fajr"]), .some(2))
+        XCTAssertEqual(DayPrayers(count: 1, names: []), .some(1))
+        XCTAssertEqual(DayPrayers(count: 5, names: nil), .these(all))
+        XCTAssertEqual(DayPrayers(count: 0, names: nil), .these([]))
+    }
+
+    func testAnswersOfOldAndNewServersInOldAndNewApps() throws {
+        /// As in app 1.1 to 1.3.
+        struct OldFriendCalendar: Codable {
+            let username: String
+            let month: String
+            let days: [String: Int]
+            let total: Int
+        }
+        let old = Data(#"{"username": "yusuf", "month": "2026-12", "days": {"2026-12-03": 2}, "total": 2}"#.utf8)
+        let new = Data(#"{"username": "yusuf", "month": "2026-12", "days": {"2026-12-03": 2}, "total": 2, "prayers": {"2026-12-03": ["fajr", "isha"]}}"#.utf8)
+        for answer in [old, new] {
+            XCTAssertEqual(try JSONDecoder().decode(OldFriendCalendar.self, from: answer).days, ["2026-12-03": 2])
+            XCTAssertEqual(try JSONDecoder().decode(APIClient.FriendCalendar.self, from: answer).days, ["2026-12-03": 2])
+        }
+        XCTAssertNil(try JSONDecoder().decode(APIClient.FriendCalendar.self, from: old).prayers)
+        XCTAssertEqual(try JSONDecoder().decode(APIClient.FriendCalendar.self, from: new).prayers, ["2026-12-03": ["fajr", "isha"]])
+    }
+
     // MARK: VoiceOver
 
     func testWhatVoiceOverSays() {

@@ -667,7 +667,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "17-apple", "appleKey": apple_key_status()}
+    return {"ok": True, "version": "18-friend-days", "appleKey": apple_key_status()}
 
 
 @app.get("/app-config")
@@ -1667,9 +1667,10 @@ def list_friends(username: str = Depends(current_user)):
 
 @app.get("/friends/calendar")
 def friend_calendar(username: str, month: str, viewer: str = Depends(current_user)):
-    """A month of a user's daily fard-prayer counts. Allowed for yourself or a
-    friend. `month` is YYYY-MM; returns {date: count} for days with >=1 prayer
-    plus the month total."""
+    """A month of a user's daily fard prayers. Allowed for yourself or a friend.
+    `month` is YYYY-MM; returns {date: count} for days with >=1 prayer, the month
+    total and, for app 1.4 and later, {date: [prayers]} for the same days. Older
+    apps read only the counts, so those stay as they are."""
     if not MONTH_RE.match(month):
         raise HTTPException(status_code=400, detail="month must be YYYY-MM")
     target = username.strip().lower()
@@ -1683,10 +1684,12 @@ def friend_calendar(username: str, month: str, viewer: str = Depends(current_use
             raise HTTPException(status_code=403, detail="This friend only shares their streak")
 
     days: dict[str, int] = {}
+    prayers: dict[str, list[str]] = {}
     total = 0
     for rec in records_col.find({"userId": target, "date": {"$regex": f"^{month}-"}}):
-        count = len(rec.get("fard", []))
-        if count > 0:
-            days[rec["date"]] = count
-            total += count
-    return {"username": target, "month": month, "days": days, "total": total}
+        fard = rec.get("fard", [])
+        if fard:
+            days[rec["date"]] = len(fard)
+            prayers[rec["date"]] = [p for p in PRAYERS if p in fard]
+            total += len(fard)
+    return {"username": target, "month": month, "days": days, "total": total, "prayers": prayers}

@@ -98,6 +98,8 @@ struct APIClient {
         let month: String
         let days: [String: Int]
         let total: Int
+        /// Which ones, for the same days. Older servers send only how many.
+        var prayers: [String: [String]]?
     }
 
     enum APIError: LocalizedError {
@@ -336,7 +338,7 @@ struct APIClient {
                            body: ["username": username, "prayer": prayer], token: token)
     }
 
-    /// A month (YYYY-MM) of a user's prayer counts — yourself or a friend.
+    /// A month (YYYY-MM) of a user's prayers — yourself or a friend.
     func friendCalendar(username: String, month: String, token: String) async throws -> FriendCalendar {
         let data = try await send("/friends/calendar", method: "GET", body: nil, token: token,
                                   query: [URLQueryItem(name: "username", value: username),

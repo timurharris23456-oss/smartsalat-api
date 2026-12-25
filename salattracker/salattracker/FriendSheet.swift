@@ -25,7 +25,7 @@ struct FriendSheet: View {
     @State private var month: PrayerMonth
     @State private var selected: String
     /// A friend's months fetched so far.
-    @State private var loaded: [String: [String: Int]] = [:]
+    @State private var loaded: [String: [String: DayPrayers]] = [:]
     @State private var hasFailed = false
     @State private var attempt = 0
     @Environment(\.dismiss) private var dismiss
@@ -207,10 +207,10 @@ struct FriendSheet: View {
     /// Nil until a friend's month is there.
     private func days(of month: PrayerMonth) -> [CalendarDay]? {
         guard let myRecords else {
-            guard let counts = loaded[month.key] else { return nil }
+            guard let known = loaded[month.key] else { return nil }
             return month.days(start: start(of: month), clock: clock) { key in
-                // The list of friends knows today best, and which ones.
-                key == clock.today ? .these(entry.completedToday) : DayPrayers(count: counts[key] ?? 0)
+                // The list of friends knows today best.
+                key == clock.today ? .these(entry.completedToday) : known[key] ?? .these([])
             }
         }
         return month.days(start: myRecords.firstPrayerDay ?? clock.today, clock: clock) { .these(myRecords[$0]?.fard ?? []) }
@@ -220,7 +220,7 @@ struct FriendSheet: View {
     /// the month before, it is their first prayer in this one.
     private func start(of month: PrayerMonth) -> String {
         guard loaded[month.moved(by: -1).key]?.isEmpty ?? true else { return "" }
-        return loaded[month.key]?.filter { $0.value > 0 }.keys.min() ?? clock.today
+        return loaded[month.key]?.filter { $0.value.count > 0 }.keys.min() ?? clock.today
     }
 
     private func load() async {
@@ -230,8 +230,8 @@ struct FriendSheet: View {
             // The month before first, or the days before a friend's start would turn
             // from missed to faint. It is also the one they may look at next.
             for month in [shown.moved(by: -1), shown] where loaded[month.key] == nil {
-                let counts = try await model.counts(of: entry.id, in: month)
-                withAnimation(.easeOut(duration: 0.2)) { loaded[month.key] = counts }
+                let days = try await model.days(of: entry.id, in: month)
+                withAnimation(.easeOut(duration: 0.2)) { loaded[month.key] = days }
             }
         } catch {
             if !Task.isCancelled { hasFailed = true }

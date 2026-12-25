@@ -21,8 +21,9 @@
 //    offline, unreachable, loading, failed
 //    friend, mysheet, streakonly
 //                    a friend's sheet on December 25, my own, and one that shares less
-//    nomonth, slowmonth
-//                    a friend's sheet while their month can't be loaded, or takes long
+//    nomonth, slowmonth, oldserver
+//                    a friend's sheet while their month can't be loaded, takes long, or
+//                    comes from a server that says only how many prayers, not which
 //
 
 #if DEBUG
@@ -88,6 +89,7 @@ struct StreaksSample {
     var answer = Answer.list
     /// For a friend's months.
     var months = Answer.list
+    var saysWhichPrayers = true
     var isDrawn = true
 
     init(_ screen: String) {
@@ -172,7 +174,7 @@ struct StreaksSample {
                 StreakEntry(id: "d", name: "عبد الرحمن", streak: 18, completedToday: [.fajr], nudgedToday: [.maghrib]),
             ]
             records = Self.days(1_132, week: [5, 5, 4, 5, 3])
-        case "friend", "mysheet", "streakonly", "nomonth", "slowmonth":
+        case "friend", "mysheet", "streakonly", "nomonth", "slowmonth", "oldserver":
             now = Self.at(13, 24, day: 25)
             moment = .current(.dhuhr, ends: Self.at(14, 37, day: 25))
             friends = [Self.friend("ahmed", 0, 64, [.fajr, .dhuhr]), Self.friend("yusuf", 2, 40, [.fajr]),
@@ -182,6 +184,7 @@ struct StreaksSample {
             records["2026-12-08"] = DayRecord(fard: [.dhuhr, .asr, .isha])
             sheet = .person(["mysheet": "you", "streakonly": "bilal"][screen.lowercased()] ?? "yusuf")
             months = ["nomonth": .failure, "slowmonth": .nothing][screen.lowercased()] ?? .list
+            saysWhichPrayers = screen.lowercased() != "oldserver"
         case "offline": answer = .offline
         case "unreachable": answer = .unreachable
         case "loading": answer = .nothing
@@ -335,7 +338,9 @@ private final class PreviewFriends: FriendsService {
     func calendar(for username: String, month: String) async throws -> APIClient.FriendCalendar {
         if sample.months == .failure { throw APIClient.APIError.unreachable }
         if sample.months == .nothing { try await Task.sleep(for: .seconds(3_600)) }
-        return APIClient.FriendCalendar(username: username, month: month, days: StreaksSample.calendar(month), total: 0)
+        let days = StreaksSample.calendar(month)
+        return APIClient.FriendCalendar(username: username, month: month, days: days, total: 0,
+                                        prayers: sample.saysWhichPrayers ? days.mapValues { Prayer.allCases.prefix($0).map(\.rawValue) } : nil)
     }
 }
 #endif

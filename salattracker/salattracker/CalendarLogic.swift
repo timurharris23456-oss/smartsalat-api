@@ -76,7 +76,8 @@ extension PrayerMoment {
 /// What is known about the prayers of a day.
 enum DayPrayers: Equatable {
     case these(Set<Prayer>)
-    /// The server says how many a friend prayed on a past day, but not which ones.
+    /// So many, but not which ones: all that a server from before app 1.4 says about a
+    /// friend's past days.
     case some(Int)
 
     /// None and all five say which ones, too.
@@ -86,6 +87,13 @@ enum DayPrayers: Equatable {
         case Prayer.allCases.count...: self = .these(Set(Prayer.allCases))
         default: self = .some(count)
         }
+    }
+
+    /// A friend's day from the server. The names are used only when there are as many as
+    /// it counted, so nothing is ever shown as missed that wasn't.
+    init(count: Int, names: [String]?) {
+        let prayers = Set((names ?? []).compactMap(Prayer.init(rawValue:)))
+        self = prayers.count == count ? .these(prayers) : DayPrayers(count: count)
     }
 
     var count: Int {
