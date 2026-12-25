@@ -1,0 +1,307 @@
+//
+//  StreaksModel.swift
+//  salattracker
+//
+//  The friends behind the SalatStreaks page: loading them, keeping a copy for when
+//  there is no internet, and everything that can be done with a friend, a request or
+//  a friend code. The page and its sheets share one of these.
+//
+
+import Combine
+import Foundation
+
+/// What the page asks of the server. AuthManager is the real one.
+protocol FriendsService: AnyObject {
+    func friends() async throws -> [StreakEntry]
+    func friendRequests() async throws -> [FriendRequest]
+    /// Answers with the id of the person who was asked.
+    func addFriend(code: String) async throws -> String?
+    func acceptFriend(_ username: String) async throws
+    func declineFriend(_ username: String) async throws
+    func removeFriend(_ username: String) async throws
+    func reportFriend(_ username: String, reason: String) async throws
+    func nudge(username: String, prayer: String) async throws
+    func calendar(for username: String, month: String) async throws -> APIClient.FriendCalendar
+}
+
+extension AuthManager: FriendsService {}
+
+@MainActor
+final class StreaksModel: ObservableObject {
+    enum LoadState: Equatable {
+        case loading        // nothing to show yet
+        case loaded
+        case failed         // nothing to show, and no answer
+    }
+
+    /// Why the list may be out of date.
+    enum Note: Equatable {
+        case offline, unreachable
+
+        var text: String {
+            switch self {
+            case .offline: "No internet. This is your last saved list."
+            case .unreachable: "Can't connect right now. This is your last saved list."
+            }
+        }
+    }
+
+    @Published private(set) var friends: [StreakEntry] = []
+    @Published private(set) var requests: [FriendRequest] = []
+    @Published private(set) var state: LoadState = .loading
+    @Published private(set) var note: Note?
+    /// Something that didn't work, for a moment at the bottom of the page.
+    @Published var problem: String?
+
+    private let service: FriendsService
+    private let saved: SavedFriends
+    private let blocked: BlockedFriends
+    private let retryAfter: Duration
+    /// After a fresh list from the server, for the widgets.
+    private let onLoaded: ([StreakEntry]) -> Void
+
+    /// Goes up whenever what is on its way no longer counts.
+    private var version = 0
+
+    init(service: FriendsService, account: String, defaults: UserDefaults = .standard,
+         folder: URL? = SavedFriends.folder, retryAfter: Duration = .seconds(1.5), now: Date = Date(),
+         onLoaded: @escaping ([StreakEntry]) -> Void = { _ in }) {
+        self.service = service
+        self.retryAfter = retryAfter
+        self.onLoaded = onLoaded
+        saved = SavedFriends(account: account, folder: folder)
+        blocked = BlockedFriends(account: account, defaults: defaults)
+        // The saved list is there at once; the fresh one follows.
+        if let copy = saved.load(now: now) {
+            friends = copy.friends
+            requests = copy.requests
+            state = .loaded
+        }
+    }
+
+    // MARK: - Loading
+
+    /// Friends and requests. The server may be asleep and need a few tries; meanwhile
+    /// whatever is on screen stays.
+    func load(now: Date = Date()) async {
+        version += 1
+        let mine = version
+        if friends.isEmpty, state == .failed { state = .loading }
+        for attempt in 0..<4 {
+            do {
+                let friends = try await service.friends()
+                let requests = try? await service.friendRequests()
+                guard mine == version, !Task.isCancelled else { return }
+                show(friends.filter { !blocked.contains($0.id) }, requests ?? self.requests, now: now)
+                return
+            } catch {
+                guard mine == version, !Task.isCancelled else { return }
+                let isOffline = Self.isOffline(error)
+                if isOffline || attempt == 3 {
+                    note = isOffline ? .offline : .unreachable
+                    if state != .loaded { state = .failed }
+                    return
+                }
+                try? await Task.sleep(for: retryAfter)
+                guard mine == version, !Task.isCancelled else { return }
+            }
+        }
+    }
+
+    private func show(_ friends: [StreakEntry], _ requests: [FriendRequest], now: Date) {
+        // Someone I blocked may ask again. They get a no, and I don't hear about it.
+        let unwanted = requests.filter { blocked.contains($0.id) }
+        if !unwanted.isEmpty {
+            Task { for request in unwanted { try? await service.declineFriend(request.id) } }
+        }
+        self.friends = friends
+        self.requests = requests.filter { !blocked.contains($0.id) }
+        state = .loaded
+        note = nil
+        keep(now: now)
+        onLoaded(friends)
+    }
+
+    private func keep(now: Date = Date()) {
+        saved.save(.init(day: DayKey.string(for: now), friends: friends, requests: requests))
+    }
+
+    /// Midnight: nobody has prayed yet today, until the server says so.
+    func dayChanged() async {
+        friends = friends.map(\.onNewDay)
+        await load()
+    }
+
+    private static func isOffline(_ error: Error) -> Bool {
+        if case APIClient.APIError.offline = error { true } else { false }
+    }
+
+    // MARK: - Friends
+
+    /// Shown as nudged straight away, and taken back if it didn't get through.
+    func nudge(_ id: String, for prayer: Prayer) async {
+        guard let index = friends.firstIndex(where: { $0.id == id }),
+              friends[index].nudgeState(current: prayer) == .nudge(prayer) else { return }
+        friends[index].nudgedToday.insert(prayer)
+        version += 1
+        do {
+            try await service.nudge(username: id, prayer: prayer.rawValue)
+        } catch APIClient.APIError.server(_, status: 409) {
+            // Nudged before, from another phone: it says so now as well.
+        } catch APIClient.APIError.server(_, status: 400) {
+            // They prayed it in the meantime. The fresh list below shows it.
+        } catch {
+            if let index = friends.firstIndex(where: { $0.id == id }) {
+                friends[index].nudgedToday.remove(prayer)
+            }
+            problem = Self.isOffline(error) ? "No internet. Your nudge wasn't sent."
+                                            : "Your nudge wasn't sent. Please try again."
+            return
+        }
+        keep()
+        await load()
+    }
+
+    enum Farewell: Equatable { case remove, report, block }
+
+    /// Removes a friend from both lists. Reporting sends their photo to be looked at
+    /// first. Blocking also keeps away their later requests, on this phone.
+    func part(from id: String, _ farewell: Farewell) async {
+        guard let index = friends.firstIndex(where: { $0.id == id }) else { return }
+        let friend = friends[index]
+        friends.remove(at: index)
+        version += 1
+        do {
+            if farewell == .report {
+                try await service.reportFriend(id, reason: "Reported from leaderboard")
+            }
+            try await service.removeFriend(id)
+        } catch {
+            friends.insert(friend, at: min(index, friends.count))
+            problem = Self.isOffline(error) ? "No internet. \(friend.name) is still your friend."
+                                            : "That didn't work. Please try again."
+            return
+        }
+        if farewell == .block { blocked.insert(id) }
+        keep()
+        await load()
+    }
+
+    // MARK: - Requests and codes
+
+    /// The card is gone at once, and comes back if it didn't get through.
+    func answer(_ request: FriendRequest, accept: Bool) async {
+        guard let index = requests.firstIndex(of: request) else { return }
+        requests.remove(at: index)
+        version += 1
+        do {
+            if accept {
+                try await service.acceptFriend(request.id)
+                blocked.remove(request.id)
+            } else {
+                try await service.declineFriend(request.id)
+            }
+        } catch APIClient.APIError.server(_, status: 404) {
+            // Answered before, from another phone.
+        } catch {
+            requests.insert(request, at: min(index, requests.count))
+            problem = Self.isOffline(error) ? "No internet. Please try again later."
+                                            : "That didn't work. Please try again."
+            return
+        }
+        keep()
+        await load()
+    }
+
+    /// Nil if the request was sent, otherwise what to tell them.
+    func add(code: String) async -> String? {
+        do {
+            // Asking someone I had blocked means I want them back.
+            if let id = try await service.addFriend(code: code) { blocked.remove(id) }
+            return nil
+        } catch APIClient.APIError.unreachable {
+            return "Can't connect right now. Please try again."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    // MARK: - Calendar
+
+    func counts(of id: String, in month: PrayerMonth) async throws -> [String: Int] {
+        try await service.calendar(for: id, month: month.key).days
+    }
+}
+
+extension StreakEntry {
+    /// The same person before their first prayer of a new day.
+    var onNewDay: StreakEntry {
+        var entry = self
+        entry.completedToday = []
+        entry.nudgedToday = []
+        return entry
+    }
+}
+
+// MARK: - On this phone
+
+/// The last list from the server, kept in the app's own folder for when there is no
+/// internet. It goes when they log out.
+struct SavedFriends {
+    struct Copy: Codable, Equatable {
+        /// The day it is from: what was prayed then says nothing about today.
+        var day: String
+        var friends: [StreakEntry]
+        var requests: [FriendRequest]
+    }
+
+    let account: String
+    var folder: URL? = SavedFriends.folder
+
+    nonisolated static var folder: URL? {
+        try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("Friends", isDirectory: true)
+    }
+
+    private var file: URL? {
+        // The account's id could be anything, so not as it is.
+        let name = Data(account.utf8).map { String(format: "%02x", $0) }.joined()
+        return folder?.appendingPathComponent("\(name).json")
+    }
+
+    func load(now: Date = Date()) -> Copy? {
+        guard let file, let data = try? Data(contentsOf: file),
+              var copy = try? JSONDecoder().decode(Copy.self, from: data) else { return nil }
+        if copy.day != DayKey.string(for: now) { copy.friends = copy.friends.map(\.onNewDay) }
+        return copy
+    }
+
+    func save(_ copy: Copy) {
+        guard let file, let folder, let data = try? JSONEncoder().encode(copy) else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    func forget() {
+        if let file { try? FileManager.default.removeItem(at: file) }
+    }
+}
+
+/// People I blocked. Known only to this phone; adding one again by their code, or
+/// accepting them, lets them back in.
+struct BlockedFriends {
+    let account: String
+    var defaults: UserDefaults = .standard
+
+    private var key: String { "blockedFriends_\(account)" }
+    private var ids: Set<String> { Set(defaults.stringArray(forKey: key) ?? []) }
+
+    func contains(_ id: String) -> Bool { ids.contains(id) }
+    func insert(_ id: String) { defaults.set(ids.union([id]).sorted(), forKey: key) }
+
+    func remove(_ id: String) {
+        let left = ids.subtracting([id])
+        guard left != ids else { return }
+        defaults.set(left.sorted(), forKey: key)
+    }
+}

@@ -288,8 +288,11 @@ struct APIClient {
         return try JSONDecoder().decode(Wrapper.self, from: data).friends
     }
 
-    func addFriend(code: String, token: String) async throws {
-        _ = try await send("/friends/add", method: "POST", body: ["code": code], token: token)
+    /// Answers with the username that was asked.
+    func addFriend(code: String, token: String) async throws -> String? {
+        let data = try await send("/friends/add", method: "POST", body: ["code": code], token: token)
+        struct R: Codable { let requested: String? }
+        return try? JSONDecoder().decode(R.self, from: data).requested
     }
 
     /// People who've requested to be your friend. The server returns a list of

@@ -74,7 +74,9 @@ struct ContentView: View {
                 case .tracker: trackerScreen
                 case .qibla: QiblaView(store: store, locationManager: locationManager,
                                         placeName: locationName)
-                case .streaks: SalatStreaksView(store: store)
+                case .streaks: SalatStreaksView(store: store, auth: auth,
+                                                isUncovered: !hasPrompt && (!onboarding.isActive || onboarding.phase == .tour),
+                                                isBusy: onboarding.isActive)
                 }
             }
             .transition(.opacity)
@@ -303,6 +305,11 @@ struct ContentView: View {
             && !needsPrivacyChoice
     }
 
+    /// One of the full-screen prompts above is up.
+    private var hasPrompt: Bool {
+        needsPrivacyChoice || canShowAnnouncement || auth.needsDisplayName || auth.needsEmailSetup
+    }
+
     /// Start first-run onboarding, but only once the user is signed in with any
     /// required account setup (email / display name) completed.
     private func maybeStartOnboarding() {
@@ -326,6 +333,7 @@ struct ContentView: View {
             onToggleFard: { store.toggleFard($0, on: now) },
             onSettings: { showSettings = true },
             onHistory: { showHistory = true },
+            onStreak: { withAnimation(Theme.motion) { selectedTab = .streaks } },
             onStreakSettled: checkMilestone
         )
         // Move on the moment the countdown runs out, not at the next clock tick.

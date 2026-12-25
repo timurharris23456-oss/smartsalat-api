@@ -33,6 +33,18 @@ func trackerSymbol(for prayer: Prayer) -> String {
     prayer == .asr ? "sun.horizon.fill" : prayer.symbolName
 }
 
+/// The same per-prayer gradient the app has always used for prayer icons.
+func trackerGradient(for prayer: Prayer) -> LinearGradient {
+    let colors: [Color] = switch prayer {
+    case .fajr: [Color(hex: 0x6366F1), Color(hex: 0xF59E0B)]
+    case .dhuhr: [Color(hex: 0xFBBF24), Color(hex: 0xF97316)]
+    case .asr: [Color(hex: 0xFB923C), Color(hex: 0xEF4444)]
+    case .maghrib: [Color(hex: 0xF472B6), Color(hex: 0x7C3AED)]
+    case .isha: [Color(hex: 0x4F46E5), Color(hex: 0x1E1B4B)]
+    }
+    return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+}
+
 // MARK: - Live countdown
 
 /// A prayer time as shown on the tracker, split so AM/PM can be drawn smaller.
@@ -451,7 +463,7 @@ struct TrackerPrayerRow: View {
             .font(.system(size: 16 * scale))
             .foregroundStyle(.white)
             .frame(width: 38 * scale, height: 38 * scale)
-            .background(iconGradient, in: RoundedRectangle(cornerRadius: 12 * scale, style: .continuous))
+            .background(trackerGradient(for: prayer), in: RoundedRectangle(cornerRadius: 12 * scale, style: .continuous))
             .saturation(hasArrived ? 1 : 0.5)
             .opacity(hasArrived ? 1 : 0.85)
     }
@@ -493,17 +505,5 @@ struct TrackerPrayerRow: View {
             else if highlighted { highlightLabel == "NOW" ? "now, not prayed" : "next prayer" }
             else { hasArrived ? "not prayed" : "upcoming" }
         return "\(prayer.shortDisplayName(friday: isFriday)), \(clock), \(status)"
-    }
-
-    /// The same per-prayer gradient the app has always used for prayer icons.
-    private var iconGradient: LinearGradient {
-        let colors: [Color] = switch prayer {
-        case .fajr: [Color(hex: 0x6366F1), Color(hex: 0xF59E0B)]
-        case .dhuhr: [Color(hex: 0xFBBF24), Color(hex: 0xF97316)]
-        case .asr: [Color(hex: 0xFB923C), Color(hex: 0xEF4444)]
-        case .maghrib: [Color(hex: 0xF472B6), Color(hex: 0x7C3AED)]
-        case .isha: [Color(hex: 0x4F46E5), Color(hex: 0x1E1B4B)]
-        }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }

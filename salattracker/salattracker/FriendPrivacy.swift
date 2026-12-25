@@ -10,7 +10,7 @@
 
 import SwiftUI
 
-enum FriendPrivacy: String, CaseIterable, Identifiable {
+enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
     case full
     case streakOnly = "streak_only"
 

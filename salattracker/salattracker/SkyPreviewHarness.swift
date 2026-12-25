@@ -71,7 +71,8 @@ struct SkyPreviewHarness: View {
             holdsStreak: historyCovers,
             onToggleFard: toggle,
             onSettings: { index = (index + 1) % samples.count },   // the gear cycles skies here
-            onHistory: { showHistory = true }
+            onHistory: { showHistory = true },
+            onStreak: { selectedTab = .streaks }   // shows on the tab bar only
         )
         .safeAreaInset(edge: .bottom, spacing: 0) {
             FloatingTabBar(selectedTab: $selectedTab)

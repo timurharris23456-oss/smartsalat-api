@@ -2,6 +2,10 @@
 //  SalatStreaksView.swift
 //  salattracker
 //
+//  The SalatStreaks tab: my streak on its way to the next rank, my week, and how my
+//  friends and I are doing with the prayer that is on now. `SalatStreaksView` connects
+//  the page to the app; `StreaksPage` draws it from plain values.
+//
 
 import Combine
 import SwiftUI
@@ -9,177 +13,652 @@ import UIKit
 
 struct SalatStreaksView: View {
     @ObservedObject var store: PrayerStore
-    @EnvironmentObject private var auth: AuthManager
+    @ObservedObject var auth: AuthManager
+    /// False while something covers the page.
+    var isUncovered = true
+    /// True while the page shouldn't start anything of its own, such as during the tour.
+    var isBusy = false
+
     @EnvironmentObject private var deepLink: DeepLinkRouter
-
-    @State private var friends: [StreakEntry] = []
-    @State private var requests: [FriendRequest] = []
-    @State private var showAddFriend = false
-    @State private var loadState: LoadState = .loading
-    @State private var reportTarget: StreakEntry?
-    @State private var removeTarget: StreakEntry?
-    @State private var profileEntry: StreakEntry?
+    @StateObject private var model: StreaksModel
     @State private var now = Date()
+    @Environment(\.scenePhase) private var scenePhase
 
-    /// Keeps the current-prayer gate for the Nudge button fresh as windows change.
-    private let clock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
-
-    private enum LoadState { case loading, loaded, failed }
-
-    /// The prayer friends can be nudged for right now (nil outside any window).
-    private var currentPrayer: Prayer? { store.currentPrayer(at: now) }
-
-    private var youEntry: StreakEntry {
-        let today = store.record(for: Date())
-        return StreakEntry(id: "you", name: "You", streak: store.streak,
-                           completedToday: today.fard, isYou: true,
-                           avatar: auth.avatarData)
-    }
-
-    /// You + friends, ordered as a leaderboard (streak desc, tie-breaks, then
-    /// hidden-streak friends last). Recomputes whenever streaks or friends change.
-    private var leaderboard: [RankedEntry] {
-        Leaderboard.ranked([youEntry] + friends)
+    init(store: PrayerStore, auth: AuthManager, isUncovered: Bool = true, isBusy: Bool = false) {
+        self.store = store
+        self.auth = auth
+        self.isUncovered = isUncovered
+        self.isBusy = isBusy
+        _model = StateObject(wrappedValue: StreaksModel(service: auth, account: auth.username ?? "") { [weak store, weak auth] in
+            guard let store, let auth else { return }
+            LeaderboardSnapshot.publish(me: .me(store: store, auth: auth), friends: $0)
+        })
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                header
-
-                if friends.isEmpty {
-                    switch loadState {
-                    case .loading: loadingView
-                    case .failed:  failedView
-                    case .loaded:  emptyState
-                    }
-                }
-
-                ForEach(leaderboard) { row in
-                    let entry = row.entry
-                    if entry.isYou {
-                        StreakRow(rank: row.rank, entry: entry,
-                                  onOpen: { profileEntry = entry })
-                    } else {
-                        StreakRow(rank: row.rank, entry: entry,
-                                  currentPrayer: currentPrayer,
-                                  onReport: { reportTarget = entry },
-                                  onRemove: { removeTarget = entry },
-                                  onNudge: { prayer in nudge(entry, prayer) },
-                                  // Streak-only friends can't be opened (no calendar).
-                                  onOpen: entry.isStreakOnly ? nil : { profileEntry = entry })
-                    }
-                }
+        StreaksPage(
+            records: store.records,
+            now: now,
+            moment: PrayerMoment(now: now, times: store.todayTimes, sunrise: store.sunrise,
+                                 tomorrowFajr: store.tomorrowFajr),
+            isFriday: IslamicDay.isFriday(now, in: store.displayTimeZone),
+            model: model,
+            myName: auth.displayName ?? "You",
+            myPhoto: auth.avatarData,
+            myCode: auth.friendCode,
+            memory: StreakMemory(account: auth.username ?? ""),
+            isUncovered: isUncovered,
+            isBusy: isBusy,
+            opensFriends: $deepLink.openAddFriend,
+            onMark: mark
+        )
+        // Fresh friends whenever the page is opened or come back to.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
+            moveOn()
+            await model.load()
+        }
+        // The time, at the start of every minute: also when a new day begins.
+        .task(id: scenePhase == .active) {
+            while scenePhase == .active, !Task.isCancelled {
+                let wait = 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+                try? await Task.sleep(for: .seconds(wait + 0.05))
+                if !Task.isCancelled { moveOn() }
             }
-            .padding()
-            .padding(.bottom, 12)
-        }
-        .task { await load() }
-        .refreshable { await load() }
-        .onReceive(clock) { now = $0 }
-        // Open the add-friend sheet when a widget's deep link asks for it.
-        .onAppear { if deepLink.openAddFriend { showAddFriend = true; deepLink.openAddFriend = false } }
-        .onChange(of: deepLink.openAddFriend) { _, open in
-            if open { showAddFriend = true; deepLink.openAddFriend = false }
-        }
-        .sheet(isPresented: $showAddFriend) {
-            AddFriendSheet(onChanged: { Task { await load() } })
-        }
-        .sheet(item: $profileEntry) { entry in
-            ProfileCalendarView(entry: entry)
-        }
-        .confirmationDialog(
-            "Report this profile photo?",
-            isPresented: Binding(get: { reportTarget != nil },
-                                 set: { if !$0 { reportTarget = nil } }),
-            titleVisibility: .visible, presenting: reportTarget
-        ) { entry in
-            Button("Report & Remove", role: .destructive) { report(entry) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("We'll review this photo and remove this person from your friends. You can add them again later.")
-        }
-        .confirmationDialog(
-            "Remove this friend?",
-            isPresented: Binding(get: { removeTarget != nil },
-                                 set: { if !$0 { removeTarget = nil } }),
-            titleVisibility: .visible, presenting: removeTarget
-        ) { entry in
-            Button("Remove \(entry.name)", role: .destructive) { remove(entry) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("You'll both be removed from each other's friends list.")
         }
     }
 
-    private func report(_ entry: StreakEntry) {
-        Task {
-            try? await auth.reportFriend(entry.id, reason: "Reported from leaderboard")
-            try? await auth.removeFriend(entry.id)
-            await load()
+    private func moveOn() {
+        let date = Date()
+        let isNewDay = DayKey.string(for: date) != DayKey.string(for: now)
+        store.tick(now: date)
+        now = date
+        if isNewDay { Task { await model.dayChanged() } }
+    }
+
+    /// The same as on the prayer page, but only ever on, never off again.
+    private func mark(_ prayer: Prayer) {
+        guard !store.record(for: now).fard.contains(prayer) else { return }
+        store.toggleFard(prayer, on: now)
+    }
+}
+
+private extension StreakEntry {
+    static func me(store: PrayerStore, auth: AuthManager) -> StreakEntry {
+        StreakEntry(id: "you", name: "You", streak: store.streak,
+                    completedToday: store.record(for: Date()).fard, isYou: true, avatar: auth.avatarData)
+    }
+}
+
+// MARK: - Page
+
+struct StreaksPage: View {
+    let records: [String: DayRecord]
+    let now: Date
+    let moment: PrayerMoment
+    var isFriday = false
+    @ObservedObject var model: StreaksModel
+    let myName: String
+    let myPhoto: Data?
+    let myCode: String?
+    let memory: StreakMemory
+    var isUncovered = true
+    var isBusy = false
+    @Binding var opensFriends: Bool
+    /// Only for the previews: opens a sheet, or scrolled up.
+    var opening: PageSheet?
+    var startsSmall = false
+    let onMark: (Prayer) -> Void
+
+    enum PageSheet: Identifiable, Equatable {
+        case friends, ranks, person(String)
+
+        var id: String {
+            switch self {
+            case .friends: "friends"
+            case .ranks: "ranks"
+            case .person(let id): "person \(id)"
+            }
         }
     }
 
-    private func remove(_ entry: StreakEntry) {
-        Task {
-            try? await auth.removeFriend(entry.id)
-            await load()
-        }
+    /// My streak as the page shows it, which can be a moment behind (`StreakMoment`).
+    @State private var shown: MyStreak
+    @State private var scroll = StreaksScroll()
+    @State private var listHeight: CGFloat = 0
+    @State private var sheet: PageSheet?
+    @State private var newRank: StreakRank?
+    @State private var parting: Parting?
+    @State private var marks = 0
+    @State private var isOnScreen = false
+    @State private var isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var type: CGFloat = 1
+
+    init(records: [String: DayRecord], now: Date, moment: PrayerMoment, isFriday: Bool = false,
+         model: StreaksModel, myName: String, myPhoto: Data?, myCode: String?, memory: StreakMemory,
+         isUncovered: Bool = true, isBusy: Bool = false, opensFriends: Binding<Bool>,
+         opening: PageSheet? = nil, startsSmall: Bool = false, onMark: @escaping (Prayer) -> Void) {
+        self.records = records
+        self.now = now
+        self.moment = moment
+        self.isFriday = isFriday
+        self.model = model
+        self.myName = myName
+        self.myPhoto = myPhoto
+        self.myCode = myCode
+        self.memory = memory
+        self.isUncovered = isUncovered
+        self.isBusy = isBusy
+        _opensFriends = opensFriends
+        self.opening = opening
+        self.startsSmall = startsSmall
+        self.onMark = onMark
+        _shown = State(initialValue: StreakMoment.opening(
+            MyStreak(records: records, now: now), before: .beforeToday(records: records, now: now),
+            hasLitUp: memory.hasLitUp(on: DayKey.string(for: now))))
     }
 
-    private func nudge(_ entry: StreakEntry, _ prayer: Prayer) {
-        // Optimistically mark it nudged so the button updates right away.
-        if let i = friends.firstIndex(where: { $0.id == entry.id }) {
-            friends[i].nudgedToday.insert(prayer)
+    private var current: MyStreak { MyStreak(records: records, now: now) }
+    private var today: String { DayKey.string(for: now) }
+    private var look: StreakLook { .of(shown) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let layout = StreaksLayout(
+                size: CGSize(width: proxy.size.width + insets.leading + insets.trailing,
+                             height: proxy.size.height + insets.top + insets.bottom),
+                top: insets.top, bottom: insets.bottom, type: min(1.6, type),
+                pins: verticalSizeClass != .compact)
+            ZStack(alignment: .topLeading) {
+                StreakSky(look: look, layout: layout, scroll: scroll)
+                StreakHero(mine: shown, layout: layout, scroll: scroll, isLive: isLive, reduceMotion: reduceMotion)
+                // On top of the ring, whose small marks reach down to the line below it.
+                // It has exactly the free space, however far the sky and the hero reach.
+                list(layout)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                StreaksTopBar(layout: layout, scroll: scroll, requests: model.requests.count) { sheet = .friends }
+                    .frame(width: layout.size.width)
+                    .ignoresSafeArea()
+                SmallCardButton(layout: layout, scroll: scroll, label: shown.spoken) { sheet = .ranks }
+            }
+            .coordinateSpace(name: Self.space)
         }
-        Task {
-            try? await auth.nudge(username: entry.id, prayer: prayer.rawValue)
-            await load()
+        // Darker behind a sheet than iOS makes it, so the sheet's own colours stand out.
+        .overlay {
+            Color.black.opacity(sheet == nil ? 0 : 0.36).ignoresSafeArea()
+                .allowsHitTesting(false)
+                .animation(.easeInOut(duration: 0.3), value: sheet)
         }
+        .background(StreakLook.page.color.ignoresSafeArea())
+        .overlay(alignment: .bottom) { if sheet == nil { ProblemNote(model: model) } }
+        .dynamicTypeSize(...SkyTone.largestType)
+        .sensoryFeedback(.impact(weight: .light), trigger: marks)
+        .sheet(item: $sheet, content: content)
+        .fullScreenCover(item: $newRank) { rank in
+            RankUpView(rank: rank) { withoutAnimation { newRank = nil } }
+        }
+        .confirms($parting, model)
+        .task(id: Occasion(current: current, canPlay: canPlay)) { await play() }
+        .onAppear {
+            isOnScreen = true
+            if let opening { withoutAnimation { sheet = opening } }
+            openFriends()
+        }
+        .onDisappear { isOnScreen = false }
+        .onChange(of: opensFriends) { openFriends() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+            .receive(on: DispatchQueue.main)) { _ in
+                isLowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
     }
 
-    /// Load friends (and requests), retrying a few times so a cold server start
-    /// doesn't leave the list looking empty. The spinner only shows when there's
-    /// nothing on screen yet, so pull-to-refresh stays quiet.
-    private func load() async {
-        if friends.isEmpty { loadState = .loading }
-        for attempt in 0..<4 {
-            if Task.isCancelled { return }
-            do {
-                let loaded = try await auth.friends()
-                friends = loaded
-                requests = (try? await auth.friendRequests()) ?? []
-                loadState = .loaded
-                publishLeaderboardSnapshot()
+    static let space = "streaks"
+
+    /// The flame moves only while it can be seen.
+    private var isLive: Bool {
+        isOnScreen && isUncovered && sheet == nil && newRank == nil && scenePhase == .active && !isLowPower
+    }
+
+    /// A widget's "Add a friend" opens the Friends sheet.
+    private func openFriends() {
+        guard opensFriends else { return }
+        opensFriends = false
+        sheet = .friends
+    }
+
+    private func withoutAnimation(_ change: () -> Void) {
+        var instantly = Transaction()
+        instantly.disablesAnimations = true
+        withTransaction(instantly, change)
+    }
+
+    // MARK: Moments
+
+    private struct Occasion: Equatable {
+        let current: MyStreak
+        let canPlay: Bool
+    }
+
+    private var canPlay: Bool {
+        isOnScreen && isUncovered && !isBusy && sheet == nil && newRank == nil && scenePhase == .active
+    }
+
+    /// Brings the page up to date with my streak. Called off when something changes on
+    /// the way, and then begun again from what is shown.
+    private func play() async {
+        guard canPlay else { return }
+        let newRank = memory.rankToCelebrate(streak: current.streak, since: StreakMath.start(records: records, now: now))
+        if newRank == nil { memory.rankWasSeen(current.rank, on: today) }
+        let steps = StreakMoment.steps(from: shown, to: current, hasLitUp: memory.hasLitUp(on: today), newRank: newRank)
+        for step in steps {
+            switch step {
+            case .lightUp(let next):
+                // The page is seen as it was first, then the flame lights up.
+                guard await pause(marks > 0 ? 0.15 : 0.7) else { return }
+                memory.litUp(on: today)
+                withAnimation(.easeInOut(duration: reduceMotion ? 0.6 : 1.5)) { shown = next }
+                AccessibilityNotification.Announcement("\(StreakWords.number(next.streak)) day streak").post()
+                guard await pause(reduceMotion ? 1 : 2.1) else { return }
+            case .change(let next):
+                withAnimation(.easeInOut(duration: 0.6)) { shown = next }
+            case .newRank(let rank):
+                guard await pause(0.5) else { return }
+                memory.rankWasSeen(rank, on: today)
+                // It fades in by itself. The rest follows when it has gone again.
+                withoutAnimation { self.newRank = rank }
                 return
-            } catch {
-                if attempt == 3 {
-                    // Only surface an error when there's nothing already on screen.
-                    if friends.isEmpty { loadState = .failed }
-                    return
-                }
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }
     }
 
-    /// Write a snapshot of you + friends (with small cached photos) to the
-    /// shared store so the SalatStreaks widget can render the leaderboard, then
-    /// refresh the widget timelines.
-    private func publishLeaderboardSnapshot() {
-        let me = youEntry
-        var entries: [LeaderEntry] = [
-            LeaderEntry(id: me.id, name: me.name, streak: me.streak,
-                        completedCount: me.completedToday.count, isYou: true,
-                        avatarFile: SharedStore.cacheAvatar(Self.thumbnailJPEG(auth.avatarData), for: me.id))
-        ]
-        for friend in friends {
-            entries.append(LeaderEntry(
-                id: friend.id, name: friend.name, streak: friend.streak,
-                completedCount: friend.completedToday.count, isYou: false,
-                avatarFile: SharedStore.cacheAvatar(Self.thumbnailJPEG(friend.avatar), for: friend.id)))
+    private func pause(_ seconds: Double) async -> Bool {
+        try? await Task.sleep(for: .seconds(seconds))
+        return !Task.isCancelled
+    }
+
+    // MARK: List
+
+    private func list(_ layout: StreaksLayout) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ringButton(layout)
+                VStack(spacing: layout.weekGap) {
+                    StreakLine(mine: shown, type: layout.type)
+                        .frame(height: layout.lineHeight)
+                        .modifier(Vanishes(layout: layout, scroll: scroll, from: 0.01, to: 0.15))
+                    StreakWeek(days: week, rank: shown.rank, type: layout.type)
+                        .frame(maxWidth: 480)
+                        .padding(.horizontal, 16.5)
+                        .frame(height: layout.weekHeight, alignment: .top)
+                        .modifier(Vanishes(layout: layout, scroll: scroll, from: 0.16, to: 0.42))
+                }
+                friends(layout)
+                    .padding(.top, layout.listGap)
+                    .padding(.horizontal, layout.margin)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height - layout.listGap } action: { listHeight = $0 }
+                Color.clear.frame(height: layout.filler(listHeight: listHeight))
+            }
+            .frame(width: layout.size.width)
+            .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named(Self.space)).minY }
+                action: { scroll.offset = $0 }
         }
-        SharedStore.saveLeaderboard(entries)
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(RingOrCard(layout: layout))
+        .modifier(StartsSmall(isOn: startsSmall, travel: layout.travel))
+        .refreshable { await model.load() }
+        // Over the whole screen: the scroll view itself begins below the status bar.
+        .mask(alignment: .top) {
+            edges(layout).frame(width: layout.size.width, height: layout.size.height).offset(y: -layout.top)
+        }
+    }
+
+    private var week: [StreakDay] {
+        var records = records
+        // Today as the flame shows it.
+        if shown.today.isEmpty { records[today] = nil }
+        return StreakDay.week(records: records, now: now)
+    }
+
+    /// The ring is drawn by the hero; this is where it can be tapped and what VoiceOver
+    /// reads.
+    private func ringButton(_ layout: StreaksLayout) -> some View {
+        Color.clear
+            .frame(height: layout.belowRing - layout.top)
+            .overlay {
+                Button { sheet = .ranks } label: { Color.clear.contentShape(Circle()) }
+                    .buttonStyle(.plain)
+                    .frame(width: layout.ringRadius * 2.2, height: layout.ringRadius * 2.2)
+                    .position(x: layout.ring.x, y: layout.ring.y - layout.top)
+                    .accessibilityLabel(shown.spoken)
+                    .accessibilityHint("Shows all ranks")
+                    .modifier(Vanishes(layout: layout, scroll: scroll, from: 0.3, to: 0.5))
+            }
+    }
+
+    /// Rows go out of sight below the small card, and grow faint above the tab bar.
+    private func edges(_ layout: StreaksLayout) -> some View {
+        VStack(spacing: 0) {
+            if layout.pins {
+                Color.clear.frame(height: layout.cardBottom + 1)
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 11)
+            }
+            Color.black
+            LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.45), location: 0.56),
+                                   .init(color: .black.opacity(0), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 84)
+            Color.clear.frame(height: max(0, layout.bottom - 37))
+        }
+    }
+
+    private var me: StreakEntry {
+        StreakEntry(id: "you", name: "You", streak: shown.streak, completedToday: current.today, isYou: true,
+                    avatar: myPhoto)
+    }
+
+    private var everyone: [PlacedEntry] { Leaderboard.placed([me] + model.friends) }
+
+    @ViewBuilder
+    private func friends(_ layout: StreaksLayout) -> some View {
+        let everyone = everyone
+        VStack(spacing: 0) {
+            if let request = model.requests.first {
+                RequestCard(request: request, others: model.requests.count - 1,
+                            onAccept: { Task { await model.answer(request, accept: true) } },
+                            onDecline: { Task { await model.answer(request, accept: false) } },
+                            onSeeAll: { sheet = .friends })
+                    .padding(.top, 1.5)
+                    .padding(.bottom, 13)
+                    .transition(.opacity)
+            }
+            if let note = model.note, model.state == .loaded {
+                Label(note.text, systemImage: "wifi.slash")
+                    .font(.system(size: 12.5 * layout.type, weight: .semibold))
+                    .foregroundStyle(StreakTone.subtle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 5)
+                    .padding(.bottom, 9)
+                    .transition(.opacity)
+            }
+            header(everyone.map(\.entry), type: layout.type)
+            LazyVStack(spacing: 8.2) {
+                ForEach(everyone) { placed in
+                    row(placed)
+                }
+                rest
+            }
+            .padding(.top, 7.5)
+        }
+        .padding(.bottom, 14)
+        .animation(Theme.motion, value: model.requests)
+        .animation(Theme.motion, value: model.note)
+        .animation(Theme.motion, value: everyone.map(\.id))
+    }
+
+    private func header(_ entries: [StreakEntry], type: CGFloat) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(PrayerCount.title(moment, entries: entries, isFriday: isFriday))
+                .fontWeight(.bold)
+                .foregroundStyle(.white.opacity(0.95))
+            Spacer(minLength: 0)
+            if let time = PrayerCount.time(moment, now: now) {
+                Text(time)
+                    .fontWeight(.medium)
+                    .foregroundStyle(StreakTone.subtle)
+                    .accessibilityLabel(PrayerCount.time(moment, now: now, spoken: true) ?? time)
+            }
+        }
+        .font(.system(size: 12.7 * type))
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(height: 17.5 * type)
+        .padding(.horizontal, 5)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder
+    private func row(_ placed: PlacedEntry) -> some View {
+        let row = StreakListRow(placed: placed, moment: moment, isFriday: isFriday,
+                                shownRank: placed.entry.isYou ? shown.rank : nil,
+                                onOpen: { sheet = .person(placed.id) }, onMark: mark,
+                                onNudge: { prayer in Task { await model.nudge(placed.id, for: prayer) } })
+        if placed.entry.isYou {
+            row
+        } else {
+            row.contextMenu { PartingButtons(friend: placed.entry) { parting = $0 } }
+        }
+    }
+
+    /// What follows the rows: my code while there are few friends, or how loading goes.
+    @ViewBuilder
+    private var rest: some View {
+        switch model.state {
+        case .loading:
+            HStack(spacing: 10) {
+                ProgressView().tint(.white)
+                Text("Loading your friends…")
+            }
+            .font(.system(size: 14.5 * type, weight: .medium))
+            .foregroundStyle(StreakTone.subtle)
+            .padding(.vertical, 22)
+        case .failed:
+            VStack(spacing: 12) {
+                Text(model.note == .offline ? "No internet. Your friends will be back when you are."
+                                            : "Can't load your friends right now.")
+                    .multilineTextAlignment(.center)
+                Button("Try Again") { Task { await model.load() } }
+                    .buttonStyle(StreakButtonStyle(isGold: false))
+            }
+            .font(.system(size: 14.5 * type, weight: .medium))
+            .foregroundStyle(StreakTone.subtle)
+            .padding(.vertical, 20)
+        case .loaded:
+            if StreaksList.showsInvitation(friends: model.friends.count) {
+                Text("Keeping a streak is sweeter together. Share your code and add your first friend.")
+                    .font(.system(size: 14.5 * type, weight: .medium))
+                    .foregroundStyle(StreakTone.subtle)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+            }
+            if StreaksList.showsCode(friends: model.friends.count) { FriendCodeCard(code: myCode) }
+        }
+    }
+
+    private func mark(_ prayer: Prayer) {
+        marks += 1
+        onMark(prayer)
+    }
+
+    // MARK: Sheets
+
+    @ViewBuilder
+    private func content(of sheet: PageSheet) -> some View {
+        // Sheets keep my rank's colours, also before the day's first prayer.
+        let look = StreakLook.of(shown.rank)
+        switch sheet {
+        case .friends:
+            FriendsSheet(model: model, code: myCode, look: look)
+        case .ranks:
+            RanksSheet(mine: current, look: look)
+        case .person(let id):
+            if let placed = everyone.first(where: { $0.id == id }) {
+                FriendSheet(placed: placed, name: placed.entry.isYou ? myName : placed.entry.name,
+                            myRecords: placed.entry.isYou ? records : nil, now: now, moment: moment,
+                            isFriday: isFriday, look: look, model: model, onMark: mark)
+            } else {
+                // They are no friend any more.
+                Color.clear.onAppear { self.sheet = nil }
+            }
+        }
+    }
+}
+
+// MARK: - Pieces that move with the list
+
+/// Comes to rest with the ring either large or small.
+private struct RingOrCard: ScrollTargetBehavior {
+    let layout: StreaksLayout
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        target.rect.origin.y = layout.rest(target.rect.minY)
+    }
+}
+
+/// Scrolled up from the start, for the previews.
+private struct StartsSmall: ViewModifier {
+    let isOn: Bool
+    let travel: CGFloat
+
+    func body(content: Content) -> some View {
+        #if DEBUG
+        if isOn, #available(iOS 18, *) {
+            content.modifier(Scrolled(travel: travel))
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+
+    #if DEBUG
+    @available(iOS 18, *)
+    private struct Scrolled: ViewModifier {
+        let travel: CGFloat
+        @State private var position = ScrollPosition()
+
+        func body(content: Content) -> some View {
+            content.scrollPosition($position).task {
+                // Once the friends are there.
+                try? await Task.sleep(for: .seconds(1.2))
+                position.scrollTo(y: travel)
+            }
+        }
+    }
+    #endif
+}
+
+/// Fades with scrolling, and can't be tapped once it is gone.
+private struct Vanishes: ViewModifier {
+    let layout: StreaksLayout
+    let scroll: StreaksScroll
+    let from: CGFloat
+    let to: CGFloat
+
+    func body(content: Content) -> some View {
+        let share = 1 - ramp(layout.progress(scroll.offset), from, to)
+        content.opacity(share).allowsHitTesting(share > 0.5)
+    }
+}
+
+private struct StreaksTopBar: View {
+    let layout: StreaksLayout
+    let scroll: StreaksScroll
+    let requests: Int
+    let onFriends: () -> Void
+
+    var body: some View {
+        HStack {
+            Text("SalatStreaks")
+                .font(Theme.exactFont(size: 31.7 * min(1.15, layout.type), .semibold))
+                .foregroundStyle(.white)
+                .fixedSize()
+                .capCentered(31.7)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: onFriends) {
+                PersonPlus()
+                    .stroke(.white, style: StrokeStyle(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
+                    .frame(width: 19, height: 19)
+                    .frame(width: 42, height: 42)
+                    .background(.white.opacity(0.13), in: Circle())
+                    .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 1))
+                    .contentShape(Circle().inset(by: -4))
+            }
+            .buttonStyle(PressableStyle())
+            .tourAnchor(.addFriend)
+            .overlay(alignment: .topTrailing) {
+                if requests > 0 {
+                    Text(requests > 99 ? "99+" : "\(requests)")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 19, minHeight: 19)
+                        .background(Color(hex: 0xF0424A), in: Capsule())
+                        .offset(x: 3.5, y: -4)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(requests == 0 ? "Friends" : requests == 1 ? "Friends, 1 new request" : "Friends, \(requests) new requests")
+            .accessibilityAddTraits(.isButton)
+        }
+        .padding(.leading, layout.margin + 4)
+        .padding(.trailing, layout.margin - 0.5)
+        .frame(height: 42)
+        .padding(.top, layout.titleY - 21)
+        .offset(y: layout.pins ? 0 : -max(0, scroll.offset))
+        .animation(Theme.motion, value: requests)
+    }
+}
+
+/// Someone with a plus beside them, in thin lines.
+private struct PersonPlus: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = rect.width / 24
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
+        var path = Path()
+        path.addEllipse(in: CGRect(origin: at(4.7, 2.6), size: CGSize(width: 8.6 * unit, height: 8.6 * unit)))
+        path.move(to: at(1.6, 21.4))
+        path.addCurve(to: at(9, 14.6), control1: at(1.6, 17.2), control2: at(4.9, 14.6))
+        path.addCurve(to: at(16.4, 21.4), control1: at(13.1, 14.6), control2: at(16.4, 17.2))
+        path.move(to: at(19.4, 6.4))
+        path.addLine(to: at(19.4, 13))
+        path.move(to: at(16.1, 9.7))
+        path.addLine(to: at(22.7, 9.7))
+        return path
+    }
+}
+
+/// The small card opens the ranks, like the ring it was.
+private struct SmallCardButton: View {
+    let layout: StreaksLayout
+    let scroll: StreaksScroll
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        if layout.progress(scroll.offset) > 0.9 {
+            Button(action: action) { Color.clear.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .frame(width: layout.cardWidth, height: layout.cardHeight)
+                .position(x: layout.size.width / 2, y: layout.cardTop + layout.cardHeight / 2)
+                .ignoresSafeArea()
+                .accessibilityLabel(label)
+                .accessibilityHint("Shows all ranks")
+        }
+    }
+}
+
+// MARK: - For the widgets
+
+/// My friends and me with small photos, for the SalatStreaks widget.
+enum LeaderboardSnapshot {
+    static func publish(me: StreakEntry, friends: [StreakEntry]) {
+        SharedStore.saveLeaderboard(([me] + friends).map { entry in
+            LeaderEntry(id: entry.id, name: entry.name, streak: entry.streak,
+                        completedCount: entry.completedToday.count, isYou: entry.isYou,
+                        avatarFile: SharedStore.cacheAvatar(thumbnailJPEG(entry.avatar), for: entry.id))
+        })
         WidgetReloader.reload()
     }
 
@@ -197,543 +676,5 @@ struct SalatStreaksView: View {
             image.draw(in: CGRect(origin: .zero, size: size))
         }
         return resized.jpegData(compressionQuality: 0.8)
-    }
-
-    private var loadingView: some View {
-        VStack(spacing: 10) {
-            ProgressView()
-            Text("Loading your friends…")
-                .font(Theme.font(.subheadline))
-                .foregroundStyle(Theme.subtle)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-    }
-
-    private var failedView: some View {
-        VStack(spacing: 10) {
-            Text("Couldn't load your friends.")
-                .font(Theme.font(.subheadline, .medium))
-                .foregroundStyle(Theme.subtle)
-            Button {
-                Task { await load() }
-            } label: {
-                Text("Try Again")
-                    .font(Theme.font(.subheadline, .semibold))
-                    .foregroundStyle(Theme.primary)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 28)
-    }
-
-    // MARK: - Pieces
-
-    private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Streak with your friends")
-                    .font(Theme.font(.caption, .semibold))
-                    .foregroundStyle(Theme.primary)
-                Text("SalatStreaks")
-                    .font(Theme.titleFont)
-                    .foregroundStyle(Theme.text)
-            }
-            Spacer()
-            addFriendButton
-                .tourAnchor(.addFriend)
-        }
-        .padding(.top, 8)
-        .padding(.bottom, 4)
-    }
-
-    private var addFriendButton: some View {
-        Button {
-            showAddFriend = true
-        } label: {
-            Image(systemName: "person.badge.plus.fill")
-                .font(.title3)
-                .foregroundStyle(Theme.primary)
-                .frame(width: 42, height: 42)
-                .background(Theme.surface, in: Circle())
-                .shadow(color: Theme.shadow.opacity(0.15), radius: 6, y: 3)
-                .overlay(alignment: .bottomLeading) {
-                    if !requests.isEmpty {
-                        Text("\(requests.count)")
-                            .font(Theme.font(.caption2, .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 20, minHeight: 20)
-                            .background(Capsule().fill(.red))
-                            .offset(x: -4, y: 4)
-                    }
-                }
-        }
-    }
-
-    private var emptyState: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Spacer()
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 30, weight: .bold))
-                    .foregroundStyle(Theme.primary)
-                    .padding(.trailing, 22)
-            }
-            Text("No friends are currently added, add friends here")
-                .font(Theme.font(.subheadline, .medium))
-                .foregroundStyle(Theme.subtle)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 20)
-        }
-        .padding(.top, 2)
-        .padding(.bottom, 8)
-    }
-}
-
-private struct StreakRow: View {
-    let rank: Int
-    let entry: StreakEntry
-    var currentPrayer: Prayer? = nil
-    var onReport: (() -> Void)? = nil
-    var onRemove: (() -> Void)? = nil
-    var onNudge: ((Prayer) -> Void)? = nil
-    var onOpen: (() -> Void)? = nil
-
-    var body: some View {
-        Group {
-            if onReport != nil || onRemove != nil {
-                rowContent.contextMenu { menu }
-            } else {
-                rowContent
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { onOpen?() }
-    }
-
-    @ViewBuilder private var menu: some View {
-        if let onReport {
-            Button(role: .destructive, action: onReport) {
-                Label("Report Photo", systemImage: "flag")
-            }
-        }
-        if let onRemove {
-            Button(role: .destructive, action: onRemove) {
-                Label("Remove Friend", systemImage: "person.badge.minus")
-            }
-        }
-    }
-
-    // A friend can be nudged once per prayer, only during that prayer's current
-    // time window, and only while they haven't marked it. The state rule lives in
-    // StreakEntry.nudgeState (unit-tested); this just renders it.
-    @ViewBuilder private var nudgeControl: some View {
-        switch entry.nudgeState(current: currentPrayer) {
-        case .hidden:
-            EmptyView()
-        case .nudged:
-            Text("Nudged")
-                .font(Theme.font(.caption, .semibold))
-                .foregroundStyle(Theme.subtle)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(Theme.subtle.opacity(0.12), in: Capsule())
-        case .nudge(let prayer):
-            Button {
-                onNudge?(prayer)
-            } label: {
-                Text("Nudge")
-                    .font(Theme.font(.caption, .bold))
-                    .foregroundStyle(Theme.onFill)
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(Theme.accent, in: Capsule())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private var rowContent: some View {
-        HStack(spacing: 12) {
-            // Leaderboard rank ("1.", "2.", …).
-            Text("\(rank).")
-                .font(Theme.monoNumber(.subheadline, .bold))
-                .foregroundStyle(Theme.subtle)
-                .frame(minWidth: 18)
-
-            AvatarView(initials: entry.initials, imageData: entry.avatar, filled: entry.isYou)
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 5) {
-                    Text(entry.name)
-                        .font(Theme.font(.headline))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    if entry.isComplete {
-                        Image("all5_badge")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 19, height: 19)
-                            .clipShape(Circle())
-                            .accessibilityLabel("Completed all 5 prayers today")
-                    }
-                }
-                if entry.isStreakOnly {
-                    HStack(spacing: 5) {
-                        Image(systemName: "lock.fill")
-                            .font(.caption2)
-                        Text("Streak only")
-                            .font(Theme.font(.caption2))
-                    }
-                    .foregroundStyle(Theme.subtle)
-                } else {
-                    HStack(spacing: 6) {
-                        ForEach(Prayer.allCases) { prayer in
-                            Circle()
-                                .fill(entry.completedToday.contains(prayer) ? Theme.accent : Theme.subtle.opacity(0.25))
-                                .frame(width: 8, height: 8)
-                        }
-                    }
-                }
-            }
-
-            Spacer()
-
-            nudgeControl
-
-            HStack(spacing: 3) {
-                Text("🔥")
-                Text("\(entry.streak)")
-                    .font(Theme.monoNumber(.title3, .heavy))
-                    .foregroundStyle(Theme.text)
-            }
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(entry.isYou ? Theme.primary.opacity(0.10) : Theme.surface)
-                .shadow(color: Theme.shadow.opacity(0.12), radius: 10, y: 5)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(entry.isYou ? Theme.primary.opacity(0.55) : .clear, lineWidth: 1.5)
-        )
-    }
-}
-
-private struct AddFriendSheet: View {
-    @EnvironmentObject private var auth: AuthManager
-    @Environment(\.dismiss) private var dismiss
-    let onChanged: () -> Void
-
-    @State private var requests: [FriendRequest] = []
-    @State private var friends: [StreakEntry] = []
-    @State private var friendToRemove: StreakEntry?
-    @State private var code = ""
-    @State private var infoMessage: String?
-    @State private var errorMessage: String?
-    @State private var isWorking = false
-    @State private var copied = false
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 22) {
-                    if !requests.isEmpty {
-                        requestsSection
-                    }
-                    yourCodeSection
-                    addByCodeSection
-                    if !friends.isEmpty {
-                        yourFriendsSection
-                    }
-                    Spacer()
-                }
-                .padding()
-            }
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Friends")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .task { await load() }
-            .confirmationDialog(
-                "Remove this friend?",
-                isPresented: Binding(get: { friendToRemove != nil },
-                                     set: { if !$0 { friendToRemove = nil } }),
-                titleVisibility: .visible,
-                presenting: friendToRemove
-            ) { friend in
-                Button("Remove \(friend.name)", role: .destructive) { removeFriend(friend.id) }
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("You'll both be removed from each other's friends list. You can add them again later with their code.")
-            }
-        }
-    }
-
-    // MARK: - Requests
-
-    private var requestsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("FRIEND REQUESTS")
-                .font(Theme.font(.caption, .bold))
-                .tracking(1)
-                .foregroundStyle(Theme.subtle)
-
-            ForEach(requests) { requester in
-                HStack(spacing: 12) {
-                    AvatarView(initials: requester.initials)
-                    Text(requester.name)
-                        .font(Theme.font(.headline))
-                        .foregroundStyle(Theme.text)
-                    Spacer()
-                    Button {
-                        respond(requester.id, accept: false)
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(Theme.subtle)
-                            .frame(width: 36, height: 36)
-                            .background(Theme.subtle.opacity(0.12), in: Circle())
-                    }
-                    Button {
-                        respond(requester.id, accept: true)
-                    } label: {
-                        Text("Accept")
-                            .font(Theme.font(.subheadline, .bold))
-                            .foregroundStyle(Theme.onFill)
-                            .padding(.horizontal, 16)
-                            .frame(height: 36)
-                            .background(Theme.accent, in: Capsule())
-                    }
-                }
-                .padding(12)
-                .softCard(cornerRadius: 18)
-            }
-        }
-    }
-
-    // MARK: - Your code
-
-    private var yourCodeSection: some View {
-        VStack(spacing: 10) {
-            Text("YOUR FRIEND CODE")
-                .font(Theme.font(.caption, .bold))
-                .tracking(1)
-                .foregroundStyle(Theme.subtle)
-            Text(auth.friendCode ?? "––––––")
-                .font(Theme.monoNumber(size: 44, .heavy, rounded: true))
-                .monospacedDigit()
-                .foregroundStyle(Theme.primary)
-
-            HStack(spacing: 10) {
-                copyButton
-                shareButton
-            }
-            .padding(.top, 2)
-
-            Text("Share this code so friends can add you")
-                .font(Theme.font(.footnote))
-                .foregroundStyle(Theme.subtle)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(20)
-        .softCard()
-    }
-
-    private var copyButton: some View {
-        Button(action: copyCode) {
-            Label(copied ? "Copied" : "Copy",
-                  systemImage: copied ? "checkmark" : "doc.on.doc")
-                .font(Theme.font(.subheadline, .semibold))
-                .foregroundStyle(copied ? Theme.accent : Theme.primary)
-                .padding(.horizontal, 16)
-                .frame(height: 38)
-                .background((copied ? Theme.accent : Theme.primary).opacity(0.12), in: Capsule())
-        }
-        .buttonStyle(PressableStyle())
-        .disabled(auth.friendCode == nil)
-        .animation(Theme.quickMotion, value: copied)
-    }
-
-    private var shareButton: some View {
-        ShareLink(item: shareText) {
-            Label("Share", systemImage: "square.and.arrow.up")
-                .font(Theme.font(.subheadline, .semibold))
-                .foregroundStyle(Theme.primary)
-                .padding(.horizontal, 16)
-                .frame(height: 38)
-                .background(Theme.primary.opacity(0.12), in: Capsule())
-        }
-        .disabled(auth.friendCode == nil)
-    }
-
-    private var shareText: String {
-        "Add me on SmartSalat so we can keep our prayer streaks going 🔥 My friend code: \(auth.friendCode ?? "") \(AppInfo.appStoreURL)"
-    }
-
-    private func copyCode() {
-        guard let code = auth.friendCode else { return }
-        UIPasteboard.general.string = code
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(Theme.quickMotion) { copied = true }
-        Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            withAnimation(Theme.quickMotion) { copied = false }
-        }
-    }
-
-    private func pasteCode() {
-        errorMessage = nil
-        infoMessage = nil
-        let digits = (UIPasteboard.general.string ?? "").filter(\.isNumber)
-        if digits.count >= 6 {
-            code = String(digits.prefix(6))
-        } else {
-            errorMessage = "No code copied"
-        }
-    }
-
-    // MARK: - Add by code
-
-    private var addByCodeSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Add a friend by their code")
-                .font(Theme.font(.subheadline, .semibold))
-                .foregroundStyle(Theme.text)
-
-            HStack(spacing: 10) {
-                Image(systemName: "number")
-                    .foregroundStyle(Theme.subtle)
-                TextField("6-digit code", text: $code, prompt: .fieldHint("6-digit code"))
-                    .keyboardType(.numberPad)
-                    .onChange(of: code) { _, new in
-                        code = String(new.filter(\.isNumber).prefix(6))
-                    }
-                Button(action: pasteCode) {
-                    Label("Paste", systemImage: "doc.on.clipboard")
-                        .font(Theme.font(.subheadline, .semibold))
-                        .foregroundStyle(Theme.primary)
-                }
-                .buttonStyle(PressableStyle())
-            }
-            .padding()
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-            if let errorMessage {
-                Text(errorMessage).font(Theme.font(.footnote)).foregroundStyle(.red)
-            }
-            if let infoMessage {
-                Text(infoMessage).font(Theme.font(.footnote)).foregroundStyle(Theme.accent)
-            }
-
-            Button(action: sendRequest) {
-                HStack(spacing: 8) {
-                    if isWorking { ProgressView().tint(Theme.onFill) }
-                    Text("Send Request").font(Theme.font(.headline))
-                }
-                .foregroundStyle(Theme.onFill)
-                .frame(maxWidth: .infinity)
-                .padding()
-                .background(code.count == 6 ? AnyShapeStyle(Theme.primary) : AnyShapeStyle(Theme.subtle),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            }
-            .disabled(code.count != 6 || isWorking)
-        }
-    }
-
-    // MARK: - Your friends
-
-    private var yourFriendsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("YOUR FRIENDS")
-                .font(Theme.font(.caption, .bold))
-                .tracking(1)
-                .foregroundStyle(Theme.subtle)
-
-            ForEach(friends) { friend in
-                HStack(spacing: 12) {
-                    AvatarView(initials: initials(friend.name), imageData: friend.avatar)
-                    Text(friend.name)
-                        .font(Theme.font(.headline))
-                        .foregroundStyle(Theme.text)
-                    Spacer()
-                    Button(role: .destructive) {
-                        friendToRemove = friend
-                    } label: {
-                        Image(systemName: "person.badge.minus")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.red)
-                            .frame(width: 36, height: 36)
-                            .background(Color.red.opacity(0.12), in: Circle())
-                    }
-                    .accessibilityLabel("Remove \(friend.name)")
-                }
-                .padding(12)
-                .softCard(cornerRadius: 18)
-            }
-        }
-    }
-
-    // MARK: - Actions
-
-    private func load() async {
-        requests = (try? await auth.friendRequests()) ?? []
-        friends = (try? await auth.friends()) ?? []
-    }
-
-    private func removeFriend(_ username: String) {
-        Task {
-            do {
-                try await auth.removeFriend(username)
-                friends.removeAll { $0.id == username }
-                onChanged()
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func sendRequest() {
-        Task {
-            isWorking = true
-            errorMessage = nil
-            infoMessage = nil
-            do {
-                try await auth.addFriend(code: code)
-                infoMessage = "Request sent — they'll need to accept it."
-                code = ""
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-            isWorking = false
-        }
-    }
-
-    private func respond(_ username: String, accept: Bool) {
-        Task {
-            do {
-                if accept {
-                    try await auth.acceptFriend(username)
-                } else {
-                    try await auth.declineFriend(username)
-                }
-                requests.removeAll { $0.id == username }
-                onChanged()
-            } catch {
-                errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    private func initials(_ name: String) -> String {
-        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
-        return String(letters).uppercased()
     }
 }

@@ -2,15 +2,14 @@
 //  SocialStreaks.swift
 //  salattracker
 //
-//  Models for the SalatStreaks social tab. Friends are sample data for now;
-//  the "You" row is driven by real local data. Wiring these to real friends
-//  needs accounts + a synced backend.
+//  Models for the SalatStreaks tab: friends as the server sends them, and my own row
+//  from the records on this phone.
 //
 
 import Foundation
 
 /// An incoming friend request: a stable username id plus the display name shown.
-struct FriendRequest: Identifiable {
+struct FriendRequest: Identifiable, Codable, Equatable {
     let id: String      // username (stable id, used to accept/decline)
     let name: String    // display name (shown)
 
@@ -28,15 +27,17 @@ enum NudgeControlState: Equatable {
 }
 
 /// A single row in the streaks leaderboard (a friend, or you).
-struct StreakEntry: Identifiable {
+struct StreakEntry: Identifiable, Codable, Equatable {
     let id: String      // username (stable id) — used for nudge/remove/report/calendar
     let name: String    // display name (shown) — or "You" for your own row
     let streak: Int
-    let completedToday: Set<Prayer>
+    var completedToday: Set<Prayer>
     var isYou: Bool = false
     var avatar: Data? = nil
     var nudgedToday: Set<Prayer> = []
     var privacy: FriendPrivacy = .full
+
+    var rank: StreakRank { .earned(by: streak) }
 
     /// A friend who only shares their streak — hide their prayer data, calendar
     /// and Nudge button. Never applies to your own row.
@@ -66,10 +67,11 @@ struct StreakEntry: Identifiable {
     }
 }
 
-/// A leaderboard row: an entry plus its rank (every row is ranked).
-struct RankedEntry: Identifiable {
+/// A leaderboard row: an entry plus its place (every row has one). The place (1st, 2nd)
+/// is something else than the entry's `rank` (Gold, Platinum).
+struct PlacedEntry: Identifiable {
     let entry: StreakEntry
-    let rank: Int
+    let place: Int
     var id: String { entry.id }
 }
 
@@ -77,10 +79,10 @@ struct RankedEntry: Identifiable {
 enum Leaderboard {
     /// Orders everyone (including "You" and streak-only friends) highest streak
     /// first; ties broken by more prayers marked today, then name A–Z. Every row
-    /// gets a rank, 1…N.
-    static func ranked(_ entries: [StreakEntry]) -> [RankedEntry] {
-        entries.sorted(by: isAbove).enumerated()
-            .map { RankedEntry(entry: $0.element, rank: $0.offset + 1) }
+    /// gets a place, 1…N.
+    static func placed(_ entries: [StreakEntry]) -> [PlacedEntry] {
+        entries.sorted { isAbove($0, $1) }.enumerated()
+            .map { PlacedEntry(entry: $0.element, place: $0.offset + 1) }
     }
 
     /// Ranking order lives in `LeaderboardCore` so the app and the widget rank
