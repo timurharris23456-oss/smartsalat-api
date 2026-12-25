@@ -8,7 +8,11 @@
 //  Launch with `-HISTORY_PREVIEW` and one of:
 //    design          December 25, 2026, 1:24 PM, as drawn in the design
 //    perfect         nothing missed
-//    hardest         Fajr is missed the most
+//    hardest         Fajr is the hardest
+//    few             34 of 123, Isha 4 of 24 and Fajr 5 of 25
+//    two             Fajr and Isha are the hardest, 5 of 25 each
+//    even            all five about the same
+//    soon            the second day
 //    started         the first prayer was on December 14
 //    new             never prayed
 //    first           the first day of a month
@@ -59,6 +63,21 @@ struct HistorySample {
             for day in [8, 11, 14, 15, 18, 21, 24] { mark(day, [.dhuhr, .asr, .maghrib, .isha]) }
             mark(10, [.fajr, .dhuhr, .asr, .maghrib])
             mark(25, [.fajr, .dhuhr])
+        case "few", "two":
+            // Asr is on, or the day is over and all five have come.
+            let isTwo = screen.lowercased() == "two"
+            now = isTwo ? Self.day(2026, 12, 25, 21, 30) : Self.day(2026, 12, 25, 14, 50)
+            let days: [Prayer: [Int]] = [
+                .fajr: [1, 6, 13, 19, 24], .dhuhr: [2, 4, 7, 9, 12, 15, 18, 22, 25], .asr: [1, 3, 8, 11, 14, 17, 20, 21, 23],
+                .maghrib: [5, 7, 10, 13, 16, 19, 22], .isha: [4, 9, 16, 23] + (isTwo ? [12] : []),
+            ]
+            for day in 1...25 { mark(day, Set(Prayer.allCases.filter { days[$0]!.contains(day) })) }
+        case "even":
+            now = Self.day(2026, 12, 25, 21, 30)
+            for day in 1...25 { mark(day, Set(Prayer.allCases.enumerated().filter { (day + $0.offset) % 5 < 2 }.map(\.element))) }
+        case "soon":
+            fill(2)
+            mark(25, [.fajr])
         case "started":
             fill(12)
             mark(14, [.maghrib, .isha])

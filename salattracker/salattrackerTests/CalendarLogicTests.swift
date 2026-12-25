@@ -260,7 +260,7 @@ final class CalendarLogicTests: XCTestCase {
         XCTAssertEqual([november.prayed, november.possible, november.perfectDays, november.days], [1, 21 * 5, 0, 21])
         let new = MonthNumbers(PrayerMonth(day: "2026-12-25"), records: [:], clock: christmas)
         XCTAssertEqual([new.prayed, new.possible, new.perfectDays], [0, 2, 0])
-        XCTAssertNil(MonthNote(new))
+        XCTAssertEqual(MonthNote(new), .soon)
     }
 
     func testAPrayerThatComesAfterMidnightIsntDueTheEveningBefore() {
@@ -280,35 +280,190 @@ final class CalendarLogicTests: XCTestCase {
 
     // MARK: The hardest prayer
 
-    private func note(_ records: [String: DayRecord], _ clock: PrayerClock? = nil) -> MonthNote? {
-        MonthNote(MonthNumbers(PrayerMonth(day: "2026-12-25"), records: records, clock: clock ?? christmas))
+    private func numbers(_ records: [String: DayRecord], _ clock: PrayerClock? = nil, month: String = "2026-12-25") -> MonthNumbers {
+        MonthNumbers(PrayerMonth(day: month), records: records, clock: clock ?? christmas)
     }
 
-    func testTheHardestPrayer() {
-        let noFajr = all.subtracting([.fajr])
-        let records = december(1...25, [2: noFajr, 5: noFajr, 9: noFajr, 12: noFajr, 13: noFajr, 20: noFajr, 21: noFajr,
-                                        10: all.subtracting([.isha]), 25: [.fajr]])
-        XCTAssertEqual(note(records), .hardest(.fajr, .init(prayed: 18, of: 25)))
+    private func note(_ records: [String: DayRecord], _ clock: PrayerClock? = nil) -> MonthNote { MonthNote(numbers(records, clock)) }
+
+    /// Both lines of the card, as they are shown.
+    private func words(_ records: [String: DayRecord], _ clock: PrayerClock? = nil, month: String = "2026-12-25") -> [String] {
+        let now = clock ?? christmas, note = MonthNote(numbers(records, now, month: month))
+        let when = PrayerMonth(day: month).spoken(from: PrayerMonth(day: now.today))
+        return [note.title(when), note.detail(when)].compactMap { $0 }
+    }
+
+    /// December 1 to 25, with so many of each prayer, on its first days.
+    private func december(prayed: [Prayer: Int]) -> [String: DayRecord] {
+        december(1...25, Dictionary(uniqueKeysWithValues: (1...25).map { day in
+            (day, all.filter { day <= prayed[$0]! })
+        }))
+    }
+
+    private var evening: PrayerClock { clock(at("2026-12-25", 21, 30)) }
+
+    func testTheLowestPercentIsTheHardest() {
+        // Asr is on, Isha hasn't come: 20 missed of both Fajr and Isha, but 5 of 25 is more than 4 of 24.
+        let records = december(prayed: [.fajr: 5, .dhuhr: 9, .asr: 9, .maghrib: 7, .isha: 4])
+        let asr = clock(at("2026-12-25", 14, 50))
+        XCTAssertEqual(note(records, asr), .hardest(.isha, .init(prayed: 4, of: 24)))
+        XCTAssertEqual(words(records, asr), ["Isha is your hardest one", "You prayed 4 of 24 this month"])
+        XCTAssertEqual([numbers(records, asr).prayed, numbers(records, asr).possible], [34, 123])
+        // More missed, but a higher percent: 18 of 25 and 17 of 24.
+        XCTAssertEqual(words(december(prayed: [.fajr: 18, .dhuhr: 25, .asr: 24, .maghrib: 24, .isha: 17])),
+                       ["Isha is your hardest one", "You prayed 17 of 24 this month"])
+    }
+
+    func testEveryPrayerCanBeTheHardest() {
+        for prayer in Prayer.allCases {
+            var prayed = Dictionary(uniqueKeysWithValues: Prayer.allCases.map { ($0, 20) })
+            prayed[prayer] = 18
+            XCTAssertEqual(words(december(prayed: prayed), evening),
+                           ["\(prayer.name) is your hardest one", "You prayed 18 of 25 this month"])
+        }
         // The design's rings: Isha, whatever its words say.
         XCTAssertEqual(note(drawn), .hardest(.isha, .init(prayed: 16, of: 24)))
     }
 
-    func testNoHardestPrayerInATieOrTheFirstDays() {
-        let tie = december(1...25, [4: all.subtracting([.fajr]), 6: all.subtracting([.isha])])
-        XCTAssertNil(note(tie))
-        let missed = [20: all.subtracting([.asr])]
-        XCTAssertNil(note(december(20...25, missed)), "six days")
-        XCTAssertEqual(note(december(19...25, missed)), .hardest(.asr, .init(prayed: 6, of: 7)), "seven")
-        // Before Fajr today isn't a day to count yet.
-        XCTAssertNil(note(december(19...24, missed), clock(at("2026-12-25", 4))))
+    func testOnlyPrayersThatHaveComeCountForTheHardest() {
+        let records = december(1...24, [4: all.subtracting([.asr])])
+        func asr(_ hour: Int, _ minute: Int) -> MonthNote { note(records, clock(at("2026-12-25", hour, minute))) }
+        XCTAssertEqual(asr(5, 0), .hardest(.asr, .init(prayed: 23, of: 24)))
+        // Fajr is on and not missed yet, so it isn't called hard. Later it is: 24 of 25, still more than 23 of 24.
+        XCTAssertEqual(asr(7, 0), .hardest(.asr, .init(prayed: 23, of: 24)))
+        XCTAssertEqual(asr(13, 0), .hardest(.asr, .init(prayed: 23, of: 24)))
+        XCTAssertEqual(asr(15, 0), .hardest(.asr, .init(prayed: 23, of: 25)), "from its time on it counts")
+    }
+
+    func testTwoWithTheSamePercent() {
+        let records = december(prayed: [.fajr: 5, .dhuhr: 9, .asr: 9, .maghrib: 7, .isha: 5])
+        XCTAssertEqual(words(records, evening), ["Fajr and Isha are your hardest ones", "You prayed 5 of 25 each this month"])
+        // In the order of the day, whichever two they are.
+        XCTAssertEqual(words(december(prayed: [.fajr: 20, .dhuhr: 11, .asr: 19, .maghrib: 11, .isha: 12]), evening),
+                       ["Dhuhr and Maghrib are your hardest ones", "You prayed 11 of 25 each this month"])
+        // Nearly the same isn't the same.
+        XCTAssertEqual(note(december(prayed: [.fajr: 24, .dhuhr: 25, .asr: 24, .maghrib: 24, .isha: 23])),
+                       .hardest(.isha, .init(prayed: 23, of: 24)))
+    }
+
+    /// None of either is the same percent, but one of them has come once less.
+    func testTwoThatWereNeverPrayed() {
+        let records = december(prayed: [.fajr: 0, .dhuhr: 9, .asr: 9, .maghrib: 7, .isha: 0])
+        XCTAssertEqual(words(records), ["Fajr and Isha are your hardest ones", "You prayed 0 of 49 this month"])
+        XCTAssertEqual(words(records, evening), ["Fajr and Isha are your hardest ones", "You prayed 0 of 25 each this month"])
+    }
+
+    func testThreeOrMoreWithTheSamePercent() {
+        let title = "Your prayers are all about even"
+        XCTAssertEqual(words(december(prayed: [.fajr: 6, .dhuhr: 6, .asr: 6, .maghrib: 7, .isha: 9]), evening),
+                       [title, "You prayed 34 of 125 this month"])
+        XCTAssertEqual(words(december(prayed: [.fajr: 6, .dhuhr: 6, .asr: 6, .maghrib: 6, .isha: 9]), evening),
+                       [title, "You prayed 33 of 125 this month"])
+        XCTAssertEqual(words(december(prayed: [.fajr: 6, .dhuhr: 6, .asr: 6, .maghrib: 6, .isha: 6]), evening),
+                       [title, "You prayed 30 of 125 this month"])
+        // The same numbers as in the first box, also in the middle of the day.
+        let days = december(1...25, [3: [], 7: [], 25: [.fajr, .dhuhr]]), noon = numbers(days)
+        XCTAssertEqual(words(days), ["Your prayers are all about even", "You prayed \(noon.prayed) of \(noon.possible) this month"])
+        XCTAssertEqual([noon.prayed, noon.possible], [112, 122])
     }
 
     func testNothingMissed() {
-        XCTAssertEqual(note(december(1...25)), .allPrayed)
+        let words = ["MashaAllah, you prayed them all this month"]
+        XCTAssertEqual(self.words(december(1...25)), words)
         // Dhuhr is still on, and Asr hasn't come: neither is missed.
-        XCTAssertEqual(note(december(1...25, [25: [.fajr]])), .allPrayed)
+        XCTAssertEqual(self.words(december(1...25, [25: [.fajr]])), words)
         XCTAssertEqual(note(december(1...25, [25: [.dhuhr]])), .hardest(.fajr, .init(prayed: 24, of: 25)))
-        XCTAssertNil(note(december(23...25)), "too early to say")
+    }
+
+    func testTheFirstDays() {
+        let words = ["Your hardest prayer will show here", "Check back after a few days of praying"]
+        XCTAssertEqual(self.words([:]), words, "never prayed")
+        XCTAssertEqual(self.words(december(25...25)), words)
+        XCTAssertEqual(self.words(december(24...25)), words, "also with nothing missed")
+        XCTAssertEqual(self.words(december(24...25, [24: [.asr]])), words)
+        // The third day, from its Fajr on.
+        let missed = december(23...24, [23: all.subtracting([.asr])])
+        XCTAssertEqual(self.words(missed, clock(at("2026-12-25", 5))), words)
+        XCTAssertEqual(self.words(missed, clock(at("2026-12-25", 6, 1))), ["Asr is your hardest one", "You prayed 1 of 2 this month"])
+        XCTAssertEqual(self.words(december(23...25)), ["MashaAllah, you prayed them all this month"])
+        // A new month starts again.
+        XCTAssertEqual(self.words(december(1...25), clock(at("2027-01-02")), month: "2027-01-02"), words)
+    }
+
+    func testPastMonths() {
+        var records = december(1...25)
+        for day in 1...30 { records[String(format: "2026-11-%02d", day)] = DayRecord(fard: all.filter { day <= ($0 == .fajr ? 12 : 20) }) }
+        let november = "2026-11-10"
+        XCTAssertEqual(words(records, month: november), ["Fajr is your hardest one", "You prayed 12 of 30 in November"])
+        XCTAssertEqual(words(records), ["MashaAllah, you prayed them all this month"], "December has its own numbers")
+        for day in 1...30 { records[String(format: "2026-11-%02d", day)]!.fard = all.filter { day <= ([.fajr, .isha].contains($0) ? 12 : 20) } }
+        XCTAssertEqual(words(records, month: november), ["Fajr and Isha are your hardest ones", "You prayed 12 of 30 each in November"])
+        for day in 1...30 { records[String(format: "2026-11-%02d", day)]!.fard = day <= 12 ? all : [] }
+        XCTAssertEqual(words(records, month: november), ["Your prayers are all about even", "You prayed 60 of 150 in November"])
+        for day in 1...30 { records[String(format: "2026-11-%02d", day)]!.fard = all }
+        XCTAssertEqual(words(records, month: november), ["MashaAllah, you prayed them all in November"])
+        // Another year is named.
+        XCTAssertEqual(words(records, clock(at("2027-01-20")), month: november), ["MashaAllah, you prayed them all in November 2026"])
+        // Someone who began on November 29: only two days.
+        for day in 1...28 { records[String(format: "2026-11-%02d", day)] = nil }
+        XCTAssertEqual(words(records, month: november), ["Your hardest prayer will show here", "Check back after a few days of praying"])
+    }
+
+    /// One tap after the other, as on the page.
+    func testItFollowsEveryMark() {
+        var records = december(prayed: [.fajr: 5, .dhuhr: 9, .asr: 9, .maghrib: 7, .isha: 4])
+        func mark(_ prayer: Prayer, _ day: String) -> [String] {
+            records[day]!.fard.formSymmetricDifference([prayer])
+            return words(records, evening)
+        }
+        XCTAssertEqual(words(records, evening), ["Isha is your hardest one", "You prayed 4 of 25 this month"])
+        XCTAssertEqual(mark(.isha, "2026-12-25"), ["Fajr and Isha are your hardest ones", "You prayed 5 of 25 each this month"])
+        XCTAssertEqual(mark(.isha, "2026-12-24"), ["Fajr is your hardest one", "You prayed 5 of 25 this month"])
+        XCTAssertEqual(mark(.isha, "2026-12-24"), ["Fajr and Isha are your hardest ones", "You prayed 5 of 25 each this month"])
+        XCTAssertEqual(mark(.isha, "2026-12-25"), ["Isha is your hardest one", "You prayed 4 of 25 this month"])
+    }
+
+    /// Made-up months against a second way of counting, with decimals.
+    func testThereIsAlwaysACardAndItIsRight() {
+        var state: UInt64 = 7, seen: Set<String> = []
+        func random(_ below: UInt64) -> Int {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % below)
+        }
+        for round in 0..<3_000 {
+            let lastDay = random(25) + 1, hour = random(24), percent = random(101)
+            let now = clock(at(String(format: "2026-12-%02d", lastDay), hour, 40))
+            var records: [String: DayRecord] = [:]
+            for day in 1...lastDay {
+                let key = String(format: "2026-12-%02d", day)
+                records[key] = DayRecord(fard: all.filter { now.hasCome($0, on: key) && random(100) < percent })
+            }
+            let first = records.firstPrayerDay ?? now.today
+            var share: [Prayer: Double] = [:], missed: Set<Prayer> = [], days = 0
+            for day in 1...lastDay {
+                let key = String(format: "2026-12-%02d", day)
+                guard key >= first else { continue }
+                if now.hasCome(.fajr, on: key) { days += 1 }
+                missed.formUnion(Prayer.allCases.filter { now.isOver($0, on: key) && !records[key]!.fard.contains($0) })
+            }
+            for prayer in missed {
+                let come = (1...lastDay).map { String(format: "2026-12-%02d", $0) }.filter { $0 >= first && now.hasCome(prayer, on: $0) }
+                share[prayer] = Double(come.filter { records[$0]!.fard.contains(prayer) }.count) / Double(come.count)
+            }
+            let lowest = share.values.min() ?? 1
+            let hardest = Prayer.allCases.filter { share[$0].map { $0 < lowest + 0.0001 } ?? false }
+            let note = note(records, now), title = note.title("this month")
+            switch note {
+            case .soon: XCTAssertLessThan(days, 3); seen.insert("soon")
+            case .allPrayed: XCTAssertEqual(hardest, [], "round \(round)"); seen.insert("all")
+            case .hardest(let prayer, _): XCTAssertEqual(hardest, [prayer], "round \(round)"); seen.insert("one")
+            case .twoHardest(let one, _, let two, _): XCTAssertEqual(hardest, [one, two], "round \(round)"); seen.insert("two")
+            case .even: XCTAssertGreaterThan(hardest.count, 2, "round \(round)"); seen.insert("even")
+            }
+            if note != .soon { XCTAssertGreaterThan(days, 2) }
+            XCTAssertFalse(title.isEmpty)
+        }
+        XCTAssertEqual(seen, ["soon", "all", "one", "two", "even"], "every kind came up")
     }
 
     // MARK: Which prayers can be marked

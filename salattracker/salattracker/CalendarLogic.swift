@@ -197,6 +197,11 @@ struct PrayerMonth: Equatable, Identifiable {
     var title: String { firstDay.formatted(style.month(.wide).year()) }
     /// "December"
     var name: String { firstDay.formatted(style.month(.wide)) }
+    /// "this month", "in November" or "in November 2025"
+    func spoken(from now: PrayerMonth) -> String {
+        if self == now { return "this month" }
+        return "in \(year == now.year ? name : title)"
+    }
     private var style: Date.FormatStyle { Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone) }
 
     func moved(by months: Int) -> PrayerMonth {
@@ -249,13 +254,17 @@ struct MonthNumbers: Equatable {
     var perfectDays = 0
     /// Days with at least one prayer to count.
     var days = 0
-    /// Each prayer by itself. One that is still on counts only once it is prayed.
+    /// Each prayer by itself.
     var each: [Prayer: Share] = [:]
+    /// Those that were missed at least once. One that is still on isn't missed yet.
+    var missed: Set<Prayer> = []
 
     struct Share: Equatable {
         var prayed = 0
         var of = 0
-        var missed: Int { of - prayed }
+
+        /// Compared as fractions, so that the same percent is exactly the same.
+        func isLess(than other: Share) -> Bool { prayed * other.of < other.prayed * of }
     }
 
     init(_ month: PrayerMonth, records: [String: DayRecord], clock: PrayerClock) {
@@ -267,29 +276,67 @@ struct MonthNumbers: Equatable {
             possible += due.count
             if !due.isEmpty { days += 1 }
             if done.count == Prayer.allCases.count { perfectDays += 1 }
-            for prayer in due where done.contains(prayer) || clock.isOver(prayer, on: key) {
+            for prayer in due {
                 each[prayer, default: Share()].of += 1
-                if done.contains(prayer) { each[prayer, default: Share()].prayed += 1 }
+                if done.contains(prayer) {
+                    each[prayer, default: Share()].prayed += 1
+                } else if clock.isOver(prayer, on: key) {
+                    missed.insert(prayer)
+                }
             }
         }
     }
 }
 
-/// The last card of the History page.
+/// The last card of the History page: the prayer with the lowest percent prayed. It
+/// always has something to say.
 enum MonthNote: Equatable {
-    case hardest(Prayer, MonthNumbers.Share)
+    /// Too few days to tell.
+    case soon
     case allPrayed
+    case hardest(Prayer, MonthNumbers.Share)
+    /// Two with exactly the same percent, in the order of the day.
+    case twoHardest(Prayer, MonthNumbers.Share, Prayer, MonthNumbers.Share)
+    /// Three or more with the same percent, and the whole month.
+    case even(MonthNumbers.Share)
 
-    static let fewestDays = 7
+    static let fewestDays = 3
 
-    /// Nil in the first days, and when no single prayer was missed the most.
-    init?(_ numbers: MonthNumbers) {
-        guard numbers.days >= Self.fewestDays else { return nil }
-        let most = numbers.each.values.map(\.missed).max() ?? 0
-        if most == 0 { self = .allPrayed; return }
-        let hardest = numbers.each.filter { $0.value.missed == most }
-        guard hardest.count == 1, let (prayer, share) = hardest.first else { return nil }
-        self = .hardest(prayer, share)
+    init(_ numbers: MonthNumbers) {
+        guard numbers.days >= Self.fewestDays else { self = .soon; return }
+        // One that was never missed isn't hard, even if today's is still to be prayed.
+        let shares = Prayer.allCases.filter(numbers.missed.contains).map { ($0, numbers.each[$0]!) }
+        let hardest = shares.filter { one in !shares.contains { $0.1.isLess(than: one.1) } }
+        switch hardest.count {
+        case 0: self = .allPrayed
+        case 1: self = .hardest(hardest[0].0, hardest[0].1)
+        case 2: self = .twoHardest(hardest[0].0, hardest[0].1, hardest[1].0, hardest[1].1)
+        default: self = .even(.init(prayed: numbers.prayed, of: numbers.possible))
+        }
+    }
+
+    /// `when` is "this month" or "in November".
+    func title(_ when: String) -> String {
+        switch self {
+        case .soon: "Your hardest prayer will show here"
+        case .allPrayed: "MashaAllah, you prayed them all \(when)"
+        case .hardest(let prayer, _): "\(prayer.name) is your hardest one"
+        case .twoHardest(let first, _, let second, _): "\(first.name) and \(second.name) are your hardest ones"
+        case .even: "Your prayers are all about even"
+        }
+    }
+
+    func detail(_ when: String) -> String? {
+        switch self {
+        case .soon: return "Check back after a few days of praying"
+        case .allPrayed: return nil
+        case .hardest(_, let share), .even(let share):
+            return "You prayed \(share.prayed) of \(share.of) \(when)"
+        case .twoHardest(_, let first, _, let second):
+            if first == second { return "You prayed \(first.prayed) of \(first.of) each \(when)" }
+            // None of either, and one of them came once less: "each" would be wrong.
+            return "You prayed \(first.prayed + second.prayed) of \(first.of + second.of) \(when)"
+        }
     }
 }
 

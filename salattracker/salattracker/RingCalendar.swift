@@ -487,7 +487,7 @@ struct PrayerTile: View {
 }
 
 /// An empty place, with a plus where it can be filled.
-private struct MissingTile: View {
+struct MissingTile: View {
     let size: CGFloat
     let hasPlus: Bool
 

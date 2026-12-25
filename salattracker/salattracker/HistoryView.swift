@@ -248,50 +248,87 @@ struct HistoryPage: View {
 
     // MARK: The last card
 
-    @ViewBuilder
     private var note: some View {
-        if let note = MonthNote(numbers) {
-            HStack(spacing: 13.5) {
-                switch note {
-                case .hardest(let prayer, _):
-                    PrayerTile(prayer: prayer, size: 44)
-                case .allPrayed:
-                    Tick(size: 18, line: 3)
-                        .foregroundStyle(RingTone.onFull)
-                        .frame(width: 44, height: 44)
-                        .background(RingTone.full, in: RoundedRectangle(cornerRadius: 12.8, style: .continuous))
+        let note = MonthNote(numbers)
+        let when = month.spoken(from: thisMonth)
+        return HStack(spacing: 13.5) {
+            MonthNoteIcon(note: note)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(note.title(when))
+                    .font(.system(size: 16 * type, weight: .bold))
+                    .foregroundStyle(.white)
+                if let detail = note.detail(when) {
+                    Text(detail)
+                        .font(.system(size: 13.3 * type, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.72))
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    switch note {
-                    case .hardest(let prayer, let share):
-                        Text("\(prayer.name) is your hardest one")
-                            .font(.system(size: 16 * type, weight: .bold))
-                            .foregroundStyle(.white)
-                        Text("You prayed \(share.prayed) of \(share.of) \(when)")
-                            .font(.system(size: 13.3 * type, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.72))
-                    case .allPrayed:
-                        Text("MashaAllah, you prayed them all \(when)")
-                            .font(.system(size: 16 * type, weight: .bold))
-                            .foregroundStyle(.white)
+            }
+            .contentTransition(.opacity)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.leading, 14.8)
+        .padding(.trailing, 14)
+        .padding(.vertical, 13)
+        .background(StreakCardBackground(corner: 22))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The picture of the last card: the prayer it is about, or a sign of the same size.
+private struct MonthNoteIcon: View {
+    let note: MonthNote
+
+    private let size: CGFloat = 44
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: size * 0.29, style: .continuous) }
+
+    var body: some View {
+        Group {
+            switch note {
+            case .hardest(let prayer, _):
+                PrayerTile(prayer: prayer, size: size).id(prayer)
+            case .twoHardest(let first, _, let second, _):
+                two(first, second).id([first, second])
+            case .even:
+                // Five bars of the same height, in the colours of the prayers.
+                HStack(spacing: 2.6) {
+                    ForEach(Prayer.allCases) { prayer in
+                        Capsule().fill(trackerGradient(for: prayer)).frame(width: 4, height: 20)
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: size, height: size)
+                .background(.white.opacity(0.11), in: shape)
+            case .allPrayed:
+                Tick(size: 18, line: 3)
+                    .foregroundStyle(RingTone.onFull)
+                    .frame(width: size, height: size)
+                    .background(RingTone.full, in: shape)
+            case .soon:
+                MissingTile(size: size, hasPlus: false)
+                    .overlay {
+                        Image(systemName: "hourglass")
+                            .font(.system(size: size * 0.36, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
             }
-            .padding(.leading, 14.8)
-            .padding(.trailing, 14)
-            .padding(.vertical, 13)
-            .background(StreakCardBackground(corner: 22))
-            .accessibilityElement(children: .combine)
-            .transition(.opacity)
         }
+        .transition(.opacity)
+        .accessibilityHidden(true)
     }
 
-    /// "this month", "in November" or "in November 2025"
-    private var when: String {
-        if month == thisMonth { return "this month" }
-        return "in \(month.year == thisMonth.year ? month.name : month.title)"
+    /// Both, the second in front, with a narrow gap around it.
+    private func two(_ first: Prayer, _ second: Prayer) -> some View {
+        let small = size * 0.66
+        return ZStack(alignment: .bottomTrailing) {
+            PrayerTile(prayer: first, size: small)
+                .frame(width: size, height: size, alignment: .topLeading)
+            RoundedRectangle(cornerRadius: small * 0.29 + 2, style: .continuous)
+                .frame(width: small + 4, height: small + 4)
+                .offset(x: 2, y: 2)
+                .blendMode(.destinationOut)
+            PrayerTile(prayer: second, size: small)
+        }
+        .compositingGroup()
     }
 }
 
