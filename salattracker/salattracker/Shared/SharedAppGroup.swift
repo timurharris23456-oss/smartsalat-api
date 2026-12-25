@@ -51,6 +51,8 @@ enum SharedKeys {
     static let asrMadhab = "asrMadhab"
     static let username = "authUsername"
     static let displayName = "widgetDisplayName"
+    /// The "Streak reminder" switch. On until it is turned off.
+    static let streakReminder = "streakReminder"
     static let leaderboard = "widgetLeaderboard"
     static func records(for username: String) -> String { "prayerRecords_\(username)" }
     /// Days changed on this device that the server hasn't confirmed.

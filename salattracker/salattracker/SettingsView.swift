@@ -12,6 +12,11 @@ struct SettingsView: View {
     @AppStorage("calcMethod", store: AppGroup.defaults) private var calcMethod = "northAmerica"
     @AppStorage("asrMadhab", store: AppGroup.defaults) private var asrMadhab = "standard"
     @AppStorage(SoundEffects.key) private var soundEffects = SoundEffects.isOnByDefault
+    @AppStorage(SharedKeys.streakReminder, store: AppGroup.defaults) private var streakReminder = true
+    /// Nil until iOS has answered.
+    @State private var permission: NotificationScheduler.Permission?
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
 
     @State private var selectedCity = City.loadSelected()
     @State private var cityQuery = ""
@@ -112,6 +117,22 @@ struct SettingsView: View {
                 Text("Location")
             } footer: {
                 Text("Times follow your GPS location, or a city you set here. Type a city, press search, then tap a match.")
+            }
+
+            Section {
+                Toggle(isOn: Binding(get: { streakReminder && !notificationsAreOff }, set: { streakReminder = $0 })) {
+                    Label("Streak reminder", systemImage: "bell.badge.fill")
+                }
+                .tint(Theme.primary)
+                .disabled(notificationsAreOff)
+                if notificationsAreOff {
+                    Button("Turn On Notifications", action: turnOnNotifications)
+                        .foregroundStyle(Theme.primary)
+                }
+            } header: {
+                Text("Notifications")
+            } footer: {
+                Text(notificationsHint)
             }
 
             Section {
@@ -280,6 +301,9 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        .onChange(of: streakReminder) { _, _ in store.refreshStreakReminder() }
+        // Again after a visit to the iPhone's own settings.
+        .task(id: scenePhase) { if scenePhase == .active { await checkPermission() } }
         .onChange(of: asrMadhab) { _, _ in
             // Apply the new Asr immediately: recomputes today's times, the NEXT
             // badge/countdown, and cancels + reschedules prayer notifications.
@@ -309,6 +333,36 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showChangePassword) {
             ChangePasswordSheet(auth: auth)
+        }
+    }
+
+    // MARK: Notifications
+
+    private var notificationsAreOff: Bool { permission == .off || permission == .notAsked }
+
+    private var notificationsHint: String {
+        switch permission {
+        case .off: "Notifications are off for SmartSalat. In Settings, tap Notifications and allow them."
+        case .notAsked: "Notifications are off for SmartSalat."
+        default: "One reminder in the evening if your streak is about to end and you haven't marked a prayer that day."
+        }
+    }
+
+    private func checkPermission() async {
+        let wereOff = notificationsAreOff
+        permission = await NotificationScheduler.shared.permission()
+        // iOS takes no notifications while they are off, so none are waiting.
+        if wereOff, !notificationsAreOff { store.scheduleNotifications() }
+    }
+
+    private func turnOnNotifications() {
+        if permission == .off {
+            if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+        } else {
+            Task {
+                await auth.enableNotifications()
+                await checkPermission()
+            }
         }
     }
 

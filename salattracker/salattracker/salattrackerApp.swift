@@ -9,6 +9,7 @@ import AuthenticationServices
 import Combine
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// Holds the latest APNs device token and hands it to whoever is listening
 /// (AuthManager), bridging the UIKit app-delegate callback into the app.
@@ -26,6 +27,12 @@ final class PushRegistrar {
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
         Task { @MainActor in PushRegistrar.shared.deliver(hex) }
@@ -37,6 +44,29 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+/// iOS wants its answers on the main thread, or it stops an app that a tapped
+/// notification has just started. The async forms of these two answer from another one.
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    /// With the app open only the streak reminder is shown; iOS keeps the others
+    /// quiet, as it always did.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler answer: @escaping (UNNotificationPresentationOptions) -> Void) {
+            let isReminder = notification.request.identifier == StreakReminder.id
+            DispatchQueue.main.async { answer(isReminder ? [.banner, .list, .sound] : []) }
+        }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler done: @escaping () -> Void) {
+            let isReminder = response.notification.request.identifier == StreakReminder.id
+            DispatchQueue.main.async {
+                if isReminder { DeepLinkRouter.shared.openPrayers = true }
+                done()
+            }
+        }
+}
+
 @main
 struct salattrackerApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -46,7 +76,7 @@ struct salattrackerApp: App {
     @StateObject private var onboarding = OnboardingCoordinator()
     @StateObject private var updateManager = AppUpdateManager()
     @StateObject private var announcements = AnnouncementManager()
-    @StateObject private var deepLink = DeepLinkRouter()
+    @StateObject private var deepLink = DeepLinkRouter.shared
 
     init() {
         // Move existing settings/token into the shared App Group + Keychain

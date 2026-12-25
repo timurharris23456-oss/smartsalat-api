@@ -22,6 +22,7 @@ final class PrayerStore: ObservableObject {
     }
 
     private let service = PrayerTimeService()
+    private let reminders: StreakReminderScheduler
     private let api = APIClient()
     private var coordinate: CLLocationCoordinate2D?
     private var computedForKey = ""
@@ -54,7 +55,8 @@ final class PrayerStore: ObservableObject {
 
     /// The saved place is loaded straight away: the first frame already shows
     /// today's times, and they must be the right ones.
-    init() {
+    init(reminders: StreakReminderScheduler? = nil) {
+        self.reminders = reminders ?? .shared
         loadSavedLocation()
         selectedCity = City.loadSelected()
     }
@@ -79,6 +81,7 @@ final class PrayerStore: ObservableObject {
     func endSession() {
         session = nil
         records = [:]
+        reminders.remove()
     }
 
     /// Pull the account's records from the server and combine them with any marks
@@ -166,7 +169,7 @@ final class PrayerStore: ObservableObject {
     private func timesKey(for now: Date) -> String {
         let zone = displayTimeZone
         let cityDay = now.formatted(Date.ISO8601FormatStyle(timeZone: zone).year().month().day())
-        return "\(Self.dayKey(for: now))|\(cityDay)|\(zone.identifier)"
+        return "\(Self.dayKey(for: now))|\(cityDay)|\(zone.identifier)|\(TimeZone.current.identifier)"
     }
 
     // MARK: - Daily records
@@ -230,6 +233,7 @@ final class PrayerStore: ObservableObject {
         guard let session else { return }
         SharedStore.saveRecords(records, for: session.username)
         WidgetReloader.reload()
+        refreshStreakReminder()
     }
 
     /// When the app comes forward: pick up prayers the widget marked meanwhile,
@@ -238,6 +242,7 @@ final class PrayerStore: ObservableObject {
         guard let session else { return }
         let shared = SharedStore.records(for: session.username)
         if !shared.isEmpty, shared != records { records = shared }
+        refreshStreakReminder()
         Task { await syncUp() }
     }
 
@@ -298,13 +303,25 @@ final class PrayerStore: ObservableObject {
         scheduleNotifications()
     }
 
-    /// (Re)schedule prayer-time notifications for the current location/city.
+    /// (Re)schedule prayer-time notifications for the current location/city, and
+    /// the streak reminder, which waits for Isha.
     func scheduleNotifications() {
         NotificationScheduler.shared.rescheduleUpcoming(
             service: service,
             coordinate: effectiveCoordinate,
             timeZone: displayTimeZone
         )
+        refreshStreakReminder()
+    }
+
+    /// Set tonight's or tomorrow's streak reminder, or cancel it. Uses the shared
+    /// copy of the records: the widget may have marked since.
+    func refreshStreakReminder() {
+        guard let session else { return }
+        reminders.refresh(records: SharedStore.records(for: session.username)) {
+            [service, coordinate = effectiveCoordinate, timeZone = displayTimeZone] evening in
+            service.prayers(on: evening, at: coordinate, timeZone: timeZone)?.isha
+        }
     }
 
     /// The prayer whose time window is active right now, or nil when none is.
