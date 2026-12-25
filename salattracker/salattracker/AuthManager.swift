@@ -52,6 +52,11 @@ final class AuthManager: ObservableObject {
         isSignedIn && profileLoaded && (emailVerified || usesApple) && (displayName?.isEmpty ?? true)
     }
 
+    /// The newest privacy policy the server knows this account accepted.
+    private var policyOnServer = 0
+    private var isRefreshing = false
+    private var isSendingPolicy = false
+
     private var token: String?
     private let api = APIClient()
     let apple: AppleIDProviding
@@ -93,7 +98,8 @@ final class AuthManager: ObservableObject {
     /// Refresh the signed-in user's profile (friend code, avatar, email, name).
     func refreshMe() async {
         guard let token else { return }
-        if let me = try? await api.me(token: token) {
+        isRefreshing = true
+        if let me = try? await api.me(token: token), token == self.token {
             friendCode = me.friendCode
             avatarData = me.avatar.flatMap { Data(base64Encoded: $0) }
             friendPrivacy = me.friendPrivacy
@@ -102,8 +108,30 @@ final class AuthManager: ObservableObject {
             displayName = me.displayName
             hasPassword = me.hasPassword ?? true
             usesApple = me.usesApple ?? false
+            policyOnServer = me.policyVersion ?? 0
             profileLoaded = true
             persistSharedIdentity()
+        }
+        isRefreshing = false
+        await sendAcceptedPolicy()
+    }
+
+    /// Tell the server which privacy policy was accepted on this phone. Only with one
+    /// that says so do friends see which prayers were marked on past days. If it can't
+    /// be sent now, it's tried again whenever the app is opened.
+    func sendAcceptedPolicy() async {
+        // A refresh under way says what the server knows, and then comes here itself.
+        guard !isRefreshing, !isSendingPolicy else { return }
+        isSendingPolicy = true
+        defer { isSendingPolicy = false }
+        // Again if a newer one was accepted, or someone else logged in, in the meantime.
+        while let token = self.token {
+            let accepted = UserDefaults.standard.integer(forKey: PrivacyPolicy.acceptedKey)
+            guard accepted > policyOnServer else { return }
+            let isSaved = (try? await api.acceptPolicy(version: accepted, token: token)) != nil
+            guard token == self.token else { continue }
+            guard isSaved else { return }
+            policyOnServer = max(policyOnServer, accepted)
         }
     }
 
@@ -247,6 +275,7 @@ final class AuthManager: ObservableObject {
                       hasPassword: !usesApple, usesApple: usesApple)
         AppleName.clear()
         avatarData = savedPhoto
+        Task { await sendAcceptedPolicy() }
     }
 
     /// Leave sign-up at the last step. The account stays; logging in later asks for
@@ -420,6 +449,7 @@ final class AuthManager: ObservableObject {
         emailVerified = false
         friendCode = nil
         friendPrivacy = nil
+        policyOnServer = 0
         profileLoaded = false
         avatarData = nil
         hasPassword = true
@@ -442,6 +472,7 @@ final class AuthManager: ObservableObject {
         self.hasPassword = hasPassword
         self.usesApple = usesApple
         appleWasStopped = false
+        policyOnServer = 0
         self.token = token
         self.username = username
         self.friendCode = friendCode

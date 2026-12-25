@@ -107,7 +107,10 @@ struct salattrackerApp: App {
                         // Pick up any prayers marked from the widget while away.
                         store.adoptSharedRecords()
                         WidgetReloader.reload()
-                        Task { await auth.checkAppleID() }
+                        Task {
+                            await auth.checkAppleID()
+                            await auth.sendAcceptedPolicy()
+                        }
                     }
                 }
                 .onReceive(NotificationCenter.default.publisher(
@@ -145,7 +148,7 @@ struct salattrackerApp: App {
 /// already logged in is shown a newer policy before going on.
 struct RootView: View {
     @EnvironmentObject private var auth: AuthManager
-    @AppStorage("acceptedPrivacyVersion") private var acceptedPrivacyVersion = 0
+    @AppStorage(PrivacyPolicy.acceptedKey) private var acceptedPrivacyVersion = 0
 
     var body: some View {
         ZStack {
@@ -154,6 +157,7 @@ struct RootView: View {
             } else if acceptedPrivacyVersion < PrivacyPolicy.currentVersion {
                 PrivacyPolicyView {
                     withAnimation { acceptedPrivacyVersion = PrivacyPolicy.currentVersion }
+                    Task { await auth.sendAcceptedPolicy() }
                 }
                 .transition(.opacity)
             } else {

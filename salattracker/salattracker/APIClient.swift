@@ -59,6 +59,8 @@ struct APIClient {
         /// How they can log in. Nil from a server that doesn't know Apple yet.
         let hasPassword: Bool?
         let usesApple: Bool?
+        /// The newest privacy policy they accepted, as far as the server was told.
+        let policyVersion: Int?
     }
 
     /// Response from Continue with Apple (/auth/apple).
@@ -282,6 +284,11 @@ struct APIClient {
     /// Set the user's friend-privacy mode ("full" or "streak_only").
     func setFriendPrivacy(_ mode: String, token: String) async throws {
         _ = try await send("/privacy", method: "PUT", body: ["mode": mode], token: token)
+    }
+
+    /// Save which version of the privacy policy this account accepted.
+    func acceptPolicy(version: Int, token: String) async throws {
+        _ = try await send("/privacy/accepted", method: "PUT", body: ["version": version], token: token)
     }
 
     func fetchFriends(token: String) async throws -> [RemoteFriend] {
