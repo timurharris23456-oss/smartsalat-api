@@ -19,6 +19,11 @@
 //    gap, night      between sunrise and Dhuhr; after midnight
 //    fifty, long     fifty friends; long names and streaks over 1,000
 //    offline, unreachable, loading, failed
+//    friend, mysheet, streakonly
+//                    a friend's sheet on December 25, my own, and one that shares less
+//    nomonth, slowmonth, oldserver
+//                    a friend's sheet while their month can't be loaded, takes long, or
+//                    comes from a server that says only how many prayers, not which
 //
 
 #if DEBUG
@@ -57,7 +62,8 @@ struct StreaksPreviewHarness: View {
     }
 
     var body: some View {
-        StreaksPage(records: records, now: sample.now, moment: sample.moment, model: model,
+        StreaksPage(records: records, now: sample.now, moment: sample.moment,
+                    isFriday: IslamicDay.isFriday(sample.now, in: .current), model: model,
                     myName: "Timur", myPhoto: sample.isDrawn ? StreaksSample.photo(1) : nil, myCode: "583267", memory: memory,
                     opensFriends: $opensFriends, opening: sample.sheet, startsSmall: sample.startsSmall,
                     onMark: { records[DayKey.string(for: sample.now), default: DayRecord()].fard.insert($0) })
@@ -81,6 +87,9 @@ struct StreaksSample {
     /// Nil for today.
     var shownDay: String?
     var answer = Answer.list
+    /// For a friend's months.
+    var months = Answer.list
+    var saysWhichPrayers = true
     var isDrawn = true
 
     init(_ screen: String) {
@@ -165,6 +174,17 @@ struct StreaksSample {
                 StreakEntry(id: "d", name: "عبد الرحمن", streak: 18, completedToday: [.fajr], nudgedToday: [.maghrib]),
             ]
             records = Self.days(1_132, week: [5, 5, 4, 5, 3])
+        case "friend", "mysheet", "streakonly", "nomonth", "slowmonth", "oldserver":
+            now = Self.at(13, 24, day: 25)
+            moment = .current(.dhuhr, ends: Self.at(14, 37, day: 25))
+            friends = [Self.friend("ahmed", 0, 64, [.fajr, .dhuhr]), Self.friend("yusuf", 2, 40, [.fajr]),
+                       StreakEntry(id: "bilal", name: "bilal", streak: 22, completedToday: [], avatar: Self.photo(3), privacy: .streakOnly)]
+            records = Self.days(44, week: [5, 5, 4, 5, 4])
+            records["2026-12-25"] = DayRecord(fard: [.fajr])
+            records["2026-12-08"] = DayRecord(fard: [.dhuhr, .asr, .isha])
+            sheet = .person(["mysheet": "you", "streakonly": "bilal"][screen.lowercased()] ?? "yusuf")
+            months = ["nomonth": .failure, "slowmonth": .nothing][screen.lowercased()] ?? .list
+            saysWhichPrayers = screen.lowercased() != "oldserver"
         case "offline": answer = .offline
         case "unreachable": answer = .unreachable
         case "loading": answer = .nothing
@@ -211,13 +231,13 @@ struct StreaksSample {
                     nudgedToday: nudged)
     }
 
-    /// December, all green but for a few days.
+    /// December, all green but for a few days. The first prayer was on November 9.
     static func calendar(_ month: String) -> [String: Int] {
+        guard month >= "2026-11" else { return [:] }
         var days: [String: Int] = [:]
-        let last = month == "2026-12" ? 24 : 30
-        for day in 1...last { days[String(format: "%@-%02d", month, day)] = 5 }
+        for day in (month == "2026-12" ? 1...24 : 9...30) { days[String(format: "%@-%02d", month, day)] = 5 }
         if month == "2026-12" {
-            for (day, count) in [(4, 4), (9, 4), (12, 2), (17, 4), (24, 3)] {
+            for (day, count) in [(4, 4), (9, 4), (12, 2), (17, 4), (22, 4)] {
                 days[String(format: "2026-12-%02d", day)] = count
             }
         }
@@ -227,9 +247,9 @@ struct StreaksSample {
     // MARK: Days
 
     /// Thursday, December 24, 2026.
-    private static func at(_ hour: Int, _ minute: Int) -> Date {
+    private static func at(_ hour: Int, _ minute: Int, day: Int = 24) -> Date {
         Calendar(identifier: .gregorian)
-            .date(from: DateComponents(year: 2026, month: 12, day: 24, hour: hour, minute: minute))!
+            .date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
     }
 
     /// So many days in a row, up to today or `before` that many days ago. `week` is how
@@ -316,7 +336,11 @@ private final class PreviewFriends: FriendsService {
     }
 
     func calendar(for username: String, month: String) async throws -> APIClient.FriendCalendar {
-        APIClient.FriendCalendar(username: username, month: month, days: StreaksSample.calendar(month), total: 0)
+        if sample.months == .failure { throw APIClient.APIError.unreachable }
+        if sample.months == .nothing { try await Task.sleep(for: .seconds(3_600)) }
+        let days = StreaksSample.calendar(month)
+        return APIClient.FriendCalendar(username: username, month: month, days: days, total: 0,
+                                        prayers: sample.saysWhichPrayers ? days.mapValues { Prayer.allCases.prefix($0).map(\.rawValue) } : nil)
     }
 }
 #endif

@@ -24,7 +24,7 @@ import httpx
 import jwt
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pymongo import MongoClient, ReplaceOne, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
@@ -375,6 +375,10 @@ class PrivacyBody(BaseModel):
     mode: str
 
 
+class PolicyBody(BaseModel):
+    version: int = Field(ge=1, le=1000)
+
+
 class UsernameBody(BaseModel):
     newUsername: str
 
@@ -449,6 +453,18 @@ FRIEND_PRIVACY_MODES = {"full", "streak_only"}
 def friend_privacy(user_doc: dict) -> str:
     """The user's friend-privacy mode, defaulting to 'full' when unset."""
     return user_doc.get("friendPrivacy") or "full"
+
+
+# The first version of the privacy policy that says friends also see which prayers
+# someone marked on past days.
+PAST_DAYS_POLICY = 3
+
+
+def shares_past_days(user_doc: dict) -> bool:
+    """Whether friends may see which prayers the user marked on past days, not only how
+    many. They must share their prayers and have accepted a policy that says so. Apps
+    before 1.4 never send what was accepted, so their users share only the counts."""
+    return friend_privacy(user_doc) == "full" and (user_doc.get("policyVersion") or 0) >= PAST_DAYS_POLICY
 
 
 # Reject oversized avatars (base64 chars). ~256px JPEG is well under this.
@@ -667,7 +683,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "17-apple", "appleKey": apple_key_status()}
+    return {"ok": True, "version": "19-policy", "appleKey": apple_key_status()}
 
 
 @app.get("/app-config")
@@ -780,6 +796,14 @@ PRIVACY_EFFECTIVE = "December 24, 2026"
 PRIVACY_EMAIL = "support@smartsalat.app"
 
 # Word for word what the app shows (PrivacyPolicy.swift); tests/test_privacy.py checks.
+# RELEASE DAY of app 1.4: the app already has policy version 3. Then, here:
+#   1. Set the date above to that day, the same as in the app.
+#   2. "Information Collected Automatically", after "Login session", add the line:
+#        • Privacy policy: which version of this policy you accepted.
+#   3. "Who Can See It", Friends, instead of "see which prayers you marked today and how
+#      many you prayed on each day," write:
+#        see which of the five daily prayers you marked, today and on past days,
+#   4. Empty WAITING in tests/test_privacy.py (WAITING = []) and run the tests.
 PRIVACY_SECTIONS = [
     ("Overview", """\
 SmartSalat ("the App", "we", "us") helps you track your daily prayers, see \
@@ -987,6 +1011,8 @@ def me(username: str = Depends(current_user)):
         "avatar": user.get("avatar"),
         # null when the user has never chosen — the app prompts them to pick.
         "friendPrivacy": user.get("friendPrivacy"),
+        # The privacy policy they accepted; null until an app says so.
+        "policyVersion": user.get("policyVersion"),
         "email": user.get("email"),
         "emailVerified": bool(user.get("emailVerified")),
         "displayName": user.get("displayName"),
@@ -1272,6 +1298,15 @@ def set_privacy(body: PrivacyBody, username: str = Depends(current_user)):
         raise HTTPException(status_code=400, detail="Invalid privacy mode")
     users.update_one({"_id": username}, {"$set": {"friendPrivacy": mode}})
     return {"friendPrivacy": mode}
+
+
+@app.put("/privacy/accepted")
+def accept_policy(body: PolicyBody, username: str = Depends(current_user)):
+    """Save which version of the privacy policy the user accepted in the app. It never
+    goes down: another phone that still shows an older policy doesn't undo it."""
+    user = users.find_one_and_update({"_id": username}, {"$max": {"policyVersion": body.version}},
+                                     return_document=ReturnDocument.AFTER) or {}
+    return {"policyVersion": user.get("policyVersion")}
 
 
 @app.get("/username-available")
@@ -1667,26 +1702,32 @@ def list_friends(username: str = Depends(current_user)):
 
 @app.get("/friends/calendar")
 def friend_calendar(username: str, month: str, viewer: str = Depends(current_user)):
-    """A month of a user's daily fard-prayer counts. Allowed for yourself or a
-    friend. `month` is YYYY-MM; returns {date: count} for days with >=1 prayer
-    plus the month total."""
+    """A month of a user's daily fard prayers. Allowed for yourself or a friend.
+    `month` is YYYY-MM; returns {date: count} for days with >=1 prayer and the month
+    total. Only for someone who agreed to it (shares_past_days), it also returns
+    "prayers", {date: [prayers]} for the same days. Older apps read only the counts."""
     if not MONTH_RE.match(month):
         raise HTTPException(status_code=400, detail="month must be YYYY-MM")
     target = username.strip().lower()
+    target_doc = users.find_one({"_id": target}) or {}
     if target != viewer:
         me = users.find_one({"_id": viewer}) or {}
         if target not in me.get("friends", []):
             raise HTTPException(status_code=403, detail="You can only view your friends")
         # A "streak_only" friend doesn't expose their daily prayer calendar.
-        target_doc = users.find_one({"_id": target}) or {}
         if friend_privacy(target_doc) == "streak_only":
             raise HTTPException(status_code=403, detail="This friend only shares their streak")
 
     days: dict[str, int] = {}
+    prayers: dict[str, list[str]] = {}
     total = 0
     for rec in records_col.find({"userId": target, "date": {"$regex": f"^{month}-"}}):
-        count = len(rec.get("fard", []))
-        if count > 0:
-            days[rec["date"]] = count
-            total += count
-    return {"username": target, "month": month, "days": days, "total": total}
+        fard = rec.get("fard", [])
+        if fard:
+            days[rec["date"]] = len(fard)
+            prayers[rec["date"]] = [p for p in PRAYERS if p in fard]
+            total += len(fard)
+    answer = {"username": target, "month": month, "days": days, "total": total}
+    if shares_past_days(target_doc):
+        answer["prayers"] = prayers
+    return answer

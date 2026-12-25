@@ -46,6 +46,7 @@
 		CF28529F9342CFB965CEF0A3 /* SparkSoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF449D20792DEF6B99B4D86C /* SparkSoundTests.swift */; };
 		D213611FA68ED189D25CF19E /* WidgetLeaderboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F064F718E1C272EAC273C434 /* WidgetLeaderboardTests.swift */; };
 		D36FBF1DF1C3E02E5BB4C9F1 /* NudgeStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F16D805E93FE800A8035296 /* NudgeStateTests.swift */; };
+		D3EA309AA80D684DD8A72A84 /* CalendarLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E428C55ED9FD6819D1DFD2D9 /* CalendarLogicTests.swift */; };
 		D400983361F20251C65EC7BA /* WidgetScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1DB462437A503106DB50E21 /* WidgetScheduleTests.swift */; };
 		D44BA607595B9FB83CC3E73C /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D53F7C11263226D80904C25 /* SharedStore.swift */; };
 		D5888DD4AF451AD90401916D /* StreaksModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DE3BF69FD3603C23FFBD872 /* StreaksModelTests.swift */; };
@@ -146,6 +147,7 @@
 		D32A6379426FFF7A7D7F21D1 /* StreakRankTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StreakRankTests.swift; sourceTree = "<group>"; };
 		DA1491E089DF983FDBF961B5 /* SalatWidgetsBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SalatWidgetsBundle.swift; sourceTree = "<group>"; };
 		E23A677A39258C8F6D372CAA /* CurrentPrayerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CurrentPrayerTests.swift; sourceTree = "<group>"; };
+		E428C55ED9FD6819D1DFD2D9 /* CalendarLogicTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CalendarLogicTests.swift; sourceTree = "<group>"; };
 		E79F07BA2FF87BD1004437BB /* salattracker.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = salattracker.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E96AE2733D2A66CF3085F0AD /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		EBE26929B26842D5A25730F7 /* WidgetTheme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetTheme.swift; sourceTree = "<group>"; };
@@ -289,6 +291,7 @@
 				7DE3BF69FD3603C23FFBD872 /* StreaksModelTests.swift */,
 				586C2E9AD8F587B1B06A7328 /* StreaksPageTests.swift */,
 				4F883A1104644B7BB3E3FF5A /* StreakReminderTests.swift */,
+				E428C55ED9FD6819D1DFD2D9 /* CalendarLogicTests.swift */,
 			);
 			path = salattrackerTests;
 			sourceTree = "<group>";
@@ -474,6 +477,7 @@
 				D5888DD4AF451AD90401916D /* StreaksModelTests.swift in Sources */,
 				CA5DAFF8EBC213CB9788B312 /* StreaksPageTests.swift in Sources */,
 				EEEC4124F1E6F6369AC673CC /* StreakReminderTests.swift in Sources */,
+				D3EA309AA80D684DD8A72A84 /* CalendarLogicTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

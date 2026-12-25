@@ -107,7 +107,10 @@ struct salattrackerApp: App {
                         // Pick up any prayers marked from the widget while away.
                         store.adoptSharedRecords()
                         WidgetReloader.reload()
-                        Task { await auth.checkAppleID() }
+                        Task {
+                            await auth.checkAppleID()
+                            await auth.sendAcceptedPolicy()
+                        }
                     }
                 }
                 .onReceive(NotificationCenter.default.publisher(
@@ -119,7 +122,7 @@ struct salattrackerApp: App {
     }
 
     /// The real app root, or — in DEBUG only, when launched with `-SKY_PREVIEW 1`,
-    /// `-QIBLA_PREVIEW 1` or `-STREAKS_PREVIEW A` — a preview harness that needs no sign-in.
+    /// `-QIBLA_PREVIEW 1`, `-STREAKS_PREVIEW A` or `-HISTORY_PREVIEW design` — a preview harness that needs no sign-in.
     @ViewBuilder
     private var rootContent: some View {
         #if DEBUG
@@ -129,6 +132,8 @@ struct salattrackerApp: App {
             QiblaPreviewHarness()
         } else if let screen = UserDefaults.standard.string(forKey: "STREAKS_PREVIEW") {
             StreaksPreviewHarness(screen: screen)
+        } else if let screen = UserDefaults.standard.string(forKey: "HISTORY_PREVIEW") {
+            HistoryPreviewHarness(screen: screen)
         } else {
             AppRootView()
         }
@@ -143,7 +148,7 @@ struct salattrackerApp: App {
 /// already logged in is shown a newer policy before going on.
 struct RootView: View {
     @EnvironmentObject private var auth: AuthManager
-    @AppStorage("acceptedPrivacyVersion") private var acceptedPrivacyVersion = 0
+    @AppStorage(PrivacyPolicy.acceptedKey) private var acceptedPrivacyVersion = 0
 
     var body: some View {
         ZStack {
@@ -152,6 +157,7 @@ struct RootView: View {
             } else if acceptedPrivacyVersion < PrivacyPolicy.currentVersion {
                 PrivacyPolicyView {
                     withAnimation { acceptedPrivacyVersion = PrivacyPolicy.currentVersion }
+                    Task { await auth.sendAcceptedPolicy() }
                 }
                 .transition(.opacity)
             } else {

@@ -6,13 +6,25 @@
 //  backend, which App Store Connect requires as a public URL) must say the same,
 //  word for word; backend/tests/test_privacy.py checks that.
 //
+//  BEFORE RELEASING 1.4: version 3 below says two things that the website doesn't say
+//  yet, and its date is still the one of version 2.
+//    1. Here: set `effectiveDate` to the release day, then delete the #warning.
+//    2. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and make the two changes
+//       written above PRIVACY_SECTIONS. The website changes when that is pushed to main.
+//
 
 import Foundation
 
 enum PrivacyPolicy {
     /// Bump this when the policy materially changes to force users to re-accept.
-    static let currentVersion = 2
+    /// From 3 on, friends may see which prayers were marked on past days: the server
+    /// sends them only for people who accepted that (PAST_DAYS_POLICY in app.py).
+    static let currentVersion = 3
+    #warning("Before releasing 1.4: set the privacy policy date to the release day, here and in backend/app.py")
     static let effectiveDate = "December 24, 2026"
+
+    /// Where this phone keeps the version that was accepted.
+    static let acceptedKey = "acceptedPrivacyVersion"
 
     static let sections: [(title: String, body: String)] = [
         ("Overview",
@@ -66,6 +78,7 @@ enum PrivacyPolicy {
          friends' nudges can reach you.
          • Login session: a random token keeps you logged in. It is kept in your \
          device's Keychain and stops working after 180 days.
+         • Privacy policy: which version of this policy you accepted.
          • Technical data: our server uses your IP address for a short time to \
          limit repeated attempts, and our hosting provider may process it whenever \
          the App connects, as with any online service.
@@ -85,7 +98,7 @@ enum PrivacyPolicy {
          """
          • Friends: people you are friends with see your display name, photo and \
          streak. If Friend Privacy is Full, which it is until you choose, they also \
-         see which prayers you marked today and how many you prayed on each day, \
+         see which of the five daily prayers you marked, today and on past days, \
          and they can nudge you. With Streak only, they see none of that. Your name \
          is shown when you send a friend request or a nudge. Your email address is \
          never shown to other users.

@@ -241,6 +241,22 @@ final class StreaksModelTests: XCTestCase {
         XCTAssertNotNil(model.problem)
     }
 
+    func testAFriendsMonthSaysWhichPrayersWhenTheServerDoes() async throws {
+        let model = await loaded()
+        let december = PrayerMonth(day: "2026-12-24")
+        let days = ["2026-12-03": 2, "2026-12-04": 5]
+        server.months["2026-12"] = .init(username: "yusuf", month: "2026-12", days: days, total: 7,
+                                         prayers: ["2026-12-03": ["fajr", "isha"], "2026-12-04": Prayer.allCases.map(\.rawValue)])
+        var answer = try await model.days(of: "yusuf", in: december)
+        XCTAssertEqual(answer, ["2026-12-03": .these([.fajr, .isha]), "2026-12-04": .these(Set(Prayer.allCases))])
+        XCTAssertEqual(server.calls.last, "calendar yusuf 2026-12")
+
+        // An older server says only how many.
+        server.months["2026-12"] = .init(username: "yusuf", month: "2026-12", days: days, total: 7)
+        answer = try await model.days(of: "yusuf", in: december)
+        XCTAssertEqual(answer, ["2026-12-03": .some(2), "2026-12-04": .these(Set(Prayer.allCases))])
+    }
+
     func testAWrongCodeSaysWhy() async {
         let model = await loaded()
         let problem = await model.add(code: "000000")
@@ -259,6 +275,7 @@ final class FakeFriends: FriendsService {
     /// What the next calls for the list answer with.
     var failures: [APIClient.APIError] = []
     var nudgeError: APIClient.APIError?
+    var months: [String: APIClient.FriendCalendar] = [:]
     private(set) var calls: [String] = []
 
     private func call(_ name: String) throws {
@@ -311,6 +328,6 @@ final class FakeFriends: FriendsService {
 
     func calendar(for username: String, month: String) async throws -> APIClient.FriendCalendar {
         try call("calendar \(username) \(month)")
-        return .init(username: username, month: month, days: [:], total: 0)
+        return months[month] ?? .init(username: username, month: month, days: [:], total: 0)
     }
 }

@@ -6,6 +6,15 @@ from pathlib import Path
 
 from server import ServerTest
 
+# RELEASE DAY of app 1.4: the app has these new words already, and the website gets them
+# that day. Then this can be emptied, and the two are compared as they are.
+WAITING = [
+    ("see which prayers you marked today and how many you prayed on each day,",
+     "see which of the five daily prayers you marked, today and on past days,"),
+    ("stops working after 180 days.\n• Technical data:",
+     "stops working after 180 days.\n• Privacy policy: which version of this policy you accepted.\n• Technical data:"),
+]
+
 SWIFT = Path(__file__).resolve().parents[2] / "salattracker/salattracker/PrivacyPolicy.swift"
 
 
@@ -21,7 +30,18 @@ class Privacy(ServerTest):
             text = "\n".join(line.strip() for line in body.replace("\\\n", "\x00").split("\n"))
             sections.append((title, re.sub(r"\x00\s*", "", text)))
         self.assertGreater(len(sections), 8)
-        self.assertEqual(self.app.PRIVACY_SECTIONS, sections)
+        website = []
+        for title, text in self.app.PRIVACY_SECTIONS:
+            for old, new in WAITING:
+                text = text.replace(old, new)
+            website.append((title, text))
+        self.assertEqual(website, sections)
+
+    def test_past_days_need_the_policy_that_says_so(self):
+        """Friends see past days from the version of the app's policy that has the words."""
+        swift = SWIFT.read_text()
+        self.assertIn("today and on past days", swift)
+        self.assertEqual(int(re.search(r"currentVersion = (\d+)", swift).group(1)), self.app.PAST_DAYS_POLICY)
 
     def test_the_page(self):
         page = self.ask("GET", "/privacy")

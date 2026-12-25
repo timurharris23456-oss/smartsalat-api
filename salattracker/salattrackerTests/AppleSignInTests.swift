@@ -40,6 +40,9 @@ private final class StubServer: URLProtocol {
     nonisolated(unsafe) static var answers: [String: (Int, String)] = [:]
     nonisolated(unsafe) static var asked: [String] = []
     nonisolated(unsafe) static var bodies: [String: [String: Any]] = [:]
+    /// Which privacy policy was reported, and with whose login: the app these tests run
+    /// in may be logged in too, and says it for itself.
+    nonisolated(unsafe) static var policies: [(login: String, body: [String: Any])] = []
 
     nonisolated override class func canInit(with request: URLRequest) -> Bool { true }
     nonisolated override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -50,6 +53,9 @@ private final class StubServer: URLProtocol {
             stream.open()
             defer { stream.close() }
             Self.bodies[name] = try? JSONSerialization.jsonObject(with: stream) as? [String: Any]
+            if name == "PUT /privacy/accepted" {
+                Self.policies.append((request.value(forHTTPHeaderField: "Authorization") ?? "", Self.bodies[name] ?? [:]))
+            }
         }
         let (status, body) = Self.answers[name] ?? (404, "{}")
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
@@ -82,6 +88,7 @@ final class AppleSignInTests: XCTestCase {
             .map { ($0, group.object(forKey: $0)) }
         let step = UserDefaults.standard.data(forKey: PendingAuth.key)
         let onboarded = UserDefaults.standard.object(forKey: "hasCompletedOnboarding")
+        let accepted = UserDefaults.standard.object(forKey: PrivacyPolicy.acceptedKey)
         restore = [{
             SharedKeychain.token = token
             SharedKeychain.pendingSignupToken = pending
@@ -90,7 +97,9 @@ final class AppleSignInTests: XCTestCase {
             for (key, value) in saved { group.set(value, forKey: key) }
             UserDefaults.standard.set(step, forKey: PendingAuth.key)
             UserDefaults.standard.set(onboarded, forKey: "hasCompletedOnboarding")
+            UserDefaults.standard.set(accepted, forKey: PrivacyPolicy.acceptedKey)
         }]
+        UserDefaults.standard.set(0, forKey: PrivacyPolicy.acceptedKey)
         PendingAuth.clear()
         SharedKeychain.token = nil
         SharedKeychain.appleUserID = nil
@@ -304,13 +313,16 @@ final class AppleSignInTests: XCTestCase {
         StubServer.answers = answers
         StubServer.asked = []
         StubServer.bodies = [:]
+        StubServer.policies = []
         URLProtocol.registerClass(StubServer.self)
         return AuthManager(store: PrayerStore(), apple: apple)
     }
 
-    private func me(hasPassword: Bool = false, usesApple: Bool = true, email: String = "null") -> (Int, String) {
+    private func me(hasPassword: Bool = false, usesApple: Bool = true, email: String = "null",
+                    policy: String = "null") -> (Int, String) {
         (200, #"{"username":"u9","friendCode":"654321","avatar":null,"friendPrivacy":"full","email":\#(email),"#
-            + #""emailVerified":\#(email != "null"),"displayName":"Noor","hasPassword":\#(hasPassword),"usesApple":\#(usesApple)}"#)
+            + #""emailVerified":\#(email != "null"),"displayName":"Noor","hasPassword":\#(hasPassword),"usesApple":\#(usesApple),"#
+            + #""policyVersion":\#(policy)}"#)
     }
 
     private func login(hasPassword: Bool = false) -> (Int, String) {
@@ -425,5 +437,108 @@ final class AppleSignInTests: XCTestCase {
         await flow.finishWorking()
         XCTAssertTrue(flow.problem?.message.contains("use your email") == true)
         XCTAssertEqual(apple.asked, [])
+    }
+
+    // MARK: The accepted privacy policy
+
+    private let saysIt = "PUT /privacy/accepted"
+    private var said: [[String: Any]] { StubServer.policies.filter { $0.login == "Bearer t9" }.map(\.body) }
+    private var timesSaid: Int { said.count }
+    private var saidVersion: Int? { said.last?["version"] as? Int }
+    private func accept(_ version: Int) { UserDefaults.standard.set(version, forKey: PrivacyPolicy.acceptedKey) }
+
+    func testVersion3SaysWhatFriendsSeeAndWhatIsSaved() {
+        XCTAssertGreaterThanOrEqual(PrivacyPolicy.currentVersion, 3)
+        XCTAssertTrue(PrivacyPolicy.sections.contains {
+            $0.title == "Who Can See It"
+                && $0.body.contains("which of the five daily prayers you marked, today and on past days, and they can nudge you.")
+        })
+        XCTAssertTrue(PrivacyPolicy.sections.contains {
+            $0.title == "Information Collected Automatically"
+                && $0.body.contains("\n• Privacy policy: which version of this policy you accepted.\n")
+        })
+    }
+
+    func testLoggingInTellsTheServerWhatWasAccepted() async throws {
+        accept(3)
+        let auth = try await signedIn([saysIt: (200, #"{"policyVersion":3}"#)])
+        XCTAssertEqual(timesSaid, 1)
+        XCTAssertEqual(saidVersion, 3)
+        XCTAssertEqual(said.last?.count, 1, "the version and nothing else")
+        await auth.sendAcceptedPolicy()
+        await auth.sendAcceptedPolicy()
+        XCTAssertEqual(timesSaid, 1, "once is enough")
+    }
+
+    func testTheServerKnowsAlready() async throws {
+        accept(3)
+        _ = try await signedIn(["GET /me": me(policy: "3")])
+        XCTAssertEqual(timesSaid, 0)
+    }
+
+    func testNothingWasAccepted() async throws {
+        let auth = try await signedIn([saysIt: (200, "{}")])
+        await auth.sendAcceptedPolicy()
+        XCTAssertEqual(timesSaid, 0, "never says more than was agreed to")
+    }
+
+    func testAnOlderVersionAndThenTheNewOne() async throws {
+        accept(2)
+        let auth = try await signedIn([saysIt: (200, "{}")])
+        XCTAssertEqual(saidVersion, 2, "exactly what was accepted, not the newest there is")
+        accept(PrivacyPolicy.currentVersion)
+        await auth.sendAcceptedPolicy()
+        XCTAssertEqual(saidVersion, PrivacyPolicy.currentVersion)
+        XCTAssertEqual(timesSaid, 2)
+    }
+
+    /// No connection, or a server from before this: the app goes on, and tries again.
+    func testItIsTriedAgainQuietly() async throws {
+        accept(3)
+        let auth = try await signedIn()
+        XCTAssertEqual(timesSaid, 1)
+        XCTAssertTrue(auth.isSignedIn)
+        XCTAssertNil(auth.errorMessage)
+        StubServer.answers[saysIt] = (200, "{}")
+        await auth.sendAcceptedPolicy()
+        await auth.sendAcceptedPolicy()
+        XCTAssertEqual(timesSaid, 2)
+    }
+
+    func testOneAtATime() async throws {
+        let auth = try await signedIn([saysIt: (200, "{}")])
+        accept(2)
+        let first = Task { await auth.sendAcceptedPolicy() }
+        let second = Task { await auth.sendAcceptedPolicy() }
+        _ = await (first.value, second.value)
+        XCTAssertEqual(timesSaid, 1, "opening the app asks twice, the server hears it once")
+
+        accept(3)
+        let third = Task { await auth.sendAcceptedPolicy() }
+        await Task.yield()
+        accept(4)   // agreed while 3 was on its way
+        await auth.sendAcceptedPolicy()
+        await third.value
+        XCTAssertEqual(saidVersion, 4, "and the newest is never left out")
+    }
+
+    func testTheNextAccountOnThisPhoneSaysItToo() async throws {
+        accept(3)
+        let auth = try await signedIn([saysIt: (200, "{}")])
+        auth.signOut()
+        await auth.sendAcceptedPolicy()
+        XCTAssertEqual(timesSaid, 1, "nobody is signed in")
+        _ = try await auth.continueWithApple(proof)
+        XCTAssertEqual(timesSaid, 2)
+    }
+
+    func testANewAccountSaysItAfterTheNameStep() async throws {
+        accept(3)
+        let auth = manager(["POST /display-name": (200, #"{"displayName":"Noor"}"#), "GET /records": (200, #"{"records":{}}"#),
+                            saysIt: (200, "{}")])
+        try await auth.completeSignup(token: "t9", username: "u9", friendCode: nil, email: nil,
+                                      usesApple: true, displayName: "Noor", photo: nil)
+        for _ in 0..<100 where timesSaid == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(saidVersion, 3)
     }
 }

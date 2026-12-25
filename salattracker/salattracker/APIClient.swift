@@ -59,6 +59,8 @@ struct APIClient {
         /// How they can log in. Nil from a server that doesn't know Apple yet.
         let hasPassword: Bool?
         let usesApple: Bool?
+        /// The newest privacy policy they accepted, as far as the server was told.
+        let policyVersion: Int?
     }
 
     /// Response from Continue with Apple (/auth/apple).
@@ -98,6 +100,8 @@ struct APIClient {
         let month: String
         let days: [String: Int]
         let total: Int
+        /// Which ones, for the same days. Older servers send only how many.
+        var prayers: [String: [String]]?
     }
 
     enum APIError: LocalizedError {
@@ -282,6 +286,11 @@ struct APIClient {
         _ = try await send("/privacy", method: "PUT", body: ["mode": mode], token: token)
     }
 
+    /// Save which version of the privacy policy this account accepted.
+    func acceptPolicy(version: Int, token: String) async throws {
+        _ = try await send("/privacy/accepted", method: "PUT", body: ["version": version], token: token)
+    }
+
     func fetchFriends(token: String) async throws -> [RemoteFriend] {
         let data = try await send("/friends", method: "GET", body: nil, token: token)
         struct Wrapper: Codable { let friends: [RemoteFriend] }
@@ -336,7 +345,7 @@ struct APIClient {
                            body: ["username": username, "prayer": prayer], token: token)
     }
 
-    /// A month (YYYY-MM) of a user's prayer counts — yourself or a friend.
+    /// A month (YYYY-MM) of a user's prayers — yourself or a friend.
     func friendCalendar(username: String, month: String, token: String) async throws -> FriendCalendar {
         let data = try await send("/friends/calendar", method: "GET", body: nil, token: token,
                                   query: [URLQueryItem(name: "username", value: username),

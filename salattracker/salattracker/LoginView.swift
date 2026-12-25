@@ -12,7 +12,7 @@ import SwiftUI
 
 struct LoginView: View {
     @EnvironmentObject private var auth: AuthManager
-    @AppStorage("acceptedPrivacyVersion") private var acceptedPrivacyVersion = 0
+    @AppStorage(PrivacyPolicy.acceptedKey) private var acceptedPrivacyVersion = 0
 
     private enum Screen: Equatable { case welcome, logIn, signUp, forgot }
     @State private var screen: Screen
