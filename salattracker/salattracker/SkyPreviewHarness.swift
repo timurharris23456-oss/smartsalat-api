@@ -78,15 +78,8 @@ struct SkyPreviewHarness: View {
             FloatingTabBar(selectedTab: $selectedTab)
         }
         .onChange(of: showHistory) { _, isShowing in if isShowing { historyCovers = true } }
-        .sheet(isPresented: $showHistory, onDismiss: { historyCovers = false }) {
-            NavigationStack {
-                HistoryView(store: store)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showHistory = false }
-                        }
-                    }
-            }
+        .fullScreenCover(isPresented: $showHistory, onDismiss: { historyCovers = false }) {
+            HistoryView(store: store)
         }
         .sensoryFeedback(.success, trigger: data.sky.phase == .allDone) { _, done in done }
     }

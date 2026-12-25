@@ -215,40 +215,6 @@ final class StreaksLogicTests: XCTestCase {
         XCTAssertEqual(StreakWords.code("583267"), "583 267")
     }
 
-    // MARK: A month
-
-    func testTheDaysOfAMonth() {
-        let month = PrayerMonth(containing: now)
-        XCTAssertEqual(month.key, "2026-12")
-        XCTAssertEqual(month.dayCount, 31)
-        XCTAssertEqual(month.moved(by: 1).key, "2027-01")
-        XCTAssertEqual(month.moved(by: -10).key, "2026-02")
-        XCTAssertEqual(month.moved(by: -10).dayCount, 28)
-        XCTAssertTrue(month.moved(by: -1).isBefore(month))
-        XCTAssertFalse(month.isBefore(month))
-        var sundays = Calendar(identifier: .gregorian)
-        sundays.firstWeekday = 1
-        XCTAssertEqual(PrayerMonth(containing: now, calendar: sundays).leadingBlanks, 2, "December 1, 2026 is a Tuesday")
-        sundays.firstWeekday = 2
-        XCTAssertEqual(PrayerMonth(containing: now, calendar: sundays).leadingBlanks, 1)
-    }
-
-    func testTheColorsOfAMonth() {
-        let month = PrayerMonth(containing: now)
-        let counts = ["2026-12-03": 5, "2026-12-04": 4, "2026-12-12": 2, "2026-12-24": 3]
-        func mark(_ day: Int, start: String? = "2026-12-03") -> PrayerMonth.Mark {
-            month.mark(day, counts: counts, start: start, today: "2026-12-24")
-        }
-        XCTAssertEqual(mark(3), .all)
-        XCTAssertEqual(mark(4), .missedOne)
-        XCTAssertEqual(mark(12), .missedMore)
-        XCTAssertEqual(mark(13), .missedMore, "none at all")
-        XCTAssertEqual(mark(24), .today, "still open")
-        XCTAssertEqual(mark(25), .blank)
-        XCTAssertEqual(mark(2), .blank, "before they started")
-        XCTAssertEqual(mark(2, start: nil), .missedMore)
-    }
-
     // MARK: Layout
 
     private let layout = StreaksLayout(size: CGSize(width: 393, height: 852), top: 59, bottom: 111)

@@ -2,11 +2,11 @@
 //  HistoryView.swift
 //  salattracker
 //
-//  Prayer history: a month calendar coloured by how complete each day was, with
-//  month stats, and a day editor for fixing a day you forgot to mark. Editing a
-//  day uses the app's normal marking path (store.toggleFard), so it updates the
-//  streak, syncs to the backend and refreshes the widgets exactly like marking
-//  on the main screen.
+//  My past prayers: the month in rings, its numbers, and the selected day, where one tap
+//  marks a prayer that was forgotten. Marking takes the app's normal path
+//  (store.toggleFard), so the streak, the reminder, the widgets and the server follow
+//  exactly as when marking on the main screen. `HistoryView` connects the page to the
+//  app; `HistoryPage` draws it from plain values.
 //
 
 import SwiftUI
@@ -14,451 +14,321 @@ import SwiftUI
 struct HistoryView: View {
     @ObservedObject var store: PrayerStore
 
-    @State private var month: Date = Calendar.current.startOfDay(
-        for: Calendar.current.date(from: Calendar.current.dateComponents([.year, .month], from: Date()))!)
-    @State private var editingDay: Date?
+    @State private var now = Date()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
 
-    private let cal = Calendar.current
-    private let missedRed = Color(hex: 0xF87171)
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                monthHeader
-                weekdayHeader
-                calendarGrid
-                legend
-                statCards
-                Text("Tap a day to fix a missed prayer")
-                    .font(Theme.font(.footnote))
-                    .foregroundStyle(Theme.subtle)
-            }
-            .padding()
-        }
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Prayer history")
-        .navigationBarTitleDisplayMode(.inline)
-        .overlay {
-            if let day = editingDay {
-                dayEditorOverlay(day)
-            }
-        }
-        .animation(Theme.motion, value: editingDay)
-        // Seven columns can't fit the very largest sizes.
-        .dynamicTypeSize(...SkyTone.largestType)
-    }
-
-    // MARK: - Month header
-
-    private var monthHeader: some View {
-        HStack {
-            Button { changeMonth(-1) } label: { ChevronLabel("chevron.left") }
-            .accessibilityLabel("Previous month")
-            .disabled(!canGoBackMonth)
-            .opacity(canGoBackMonth ? 1 : 0.3)
-            Spacer()
-            Text(month.formatted(.dateTime.month(.wide).year()))
-                .font(Theme.font(.headline))
-                .foregroundStyle(Theme.text)
-            Spacer()
-            Button { changeMonth(1) } label: { ChevronLabel("chevron.right") }
-            .accessibilityLabel("Next month")
-            .disabled(!canGoForwardMonth)
-            .opacity(canGoForwardMonth ? 1 : 0.3)
-        }
-        .foregroundStyle(Theme.primary)
-        .padding(.horizontal, 4)
-    }
-
-    private var weekdayHeader: some View {
-        HStack(spacing: 6) {
-            ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                Text(symbol)
-                    .font(Theme.font(.caption2, .semibold))
-                    .foregroundStyle(Theme.subtle)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-        .accessibilityHidden(true)   // each day reads out its own weekday
-    }
-
-    // MARK: - Calendar grid
-
-    private var calendarGrid: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
-        return LazyVGrid(columns: columns, spacing: 6) {
-            ForEach(Array(gridDays.enumerated()), id: \.offset) { _, day in
-                if let day {
-                    dayCell(day)
-                } else {
-                    Color.clear.frame(height: 40)
-                }
-            }
-        }
-    }
-
-    private func dayCell(_ date: Date) -> some View {
-        let style = cellStyle(for: date)
-        return Button {
-            if style.tappable { editingDay = cal.startOfDay(for: date) }
-        } label: {
-            Text("\(cal.component(.day, from: date))")
-                .font(Theme.monoNumber(.subheadline, .semibold))
-                .foregroundStyle(style.textColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .frame(maxWidth: .infinity)
-                .frame(height: 40)
-                .background(style.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .strokeBorder(style.ring, lineWidth: 2)
-                )
-        }
-        .buttonStyle(.plain)
-        .disabled(!style.tappable)
-        .accessibilityLabel(accessibilityLabel(for: date, style: style))
-    }
-
-    private struct CellStyle {
-        var fill: Color
-        var textColor: Color
-        var ring: Color
-        var tappable: Bool
-    }
-
-    private func cellStyle(for date: Date) -> CellStyle {
-        let today = cal.startOfDay(for: Date())
-        let day = cal.startOfDay(for: date)
-        let count = store.record(for: day).fard.count
-
-        // Future days: not tracked yet, faint, not tappable.
-        if day > today {
-            return CellStyle(fill: .clear, textColor: Theme.subtle.opacity(0.4),
-                             ring: .clear, tappable: false)
-        }
-        // Today: orange ring (matches the legend), filled green only when done.
-        if cal.isDate(day, inSameDayAs: today) {
-            return CellStyle(fill: count == 5 ? Theme.accent : Theme.subtle.opacity(0.14),
-                             textColor: count == 5 ? Theme.onFill : Theme.text,
-                             ring: Theme.primary, tappable: true)
-        }
-        // Before the user started: not tracked — no colour, but still fixable.
-        if day < cal.startOfDay(for: store.startDate) {
-            return CellStyle(fill: .clear, textColor: Theme.subtle.opacity(0.55),
-                             ring: .clear, tappable: true)
-        }
-        // Days since the user started are coloured by how complete they were.
-        switch count {
-        case 5:  return CellStyle(fill: Theme.accent, textColor: Theme.onFill, ring: .clear, tappable: true)
-        case 4:  return CellStyle(fill: Theme.primary, textColor: Theme.onFill, ring: .clear, tappable: true)
-        default: return CellStyle(fill: missedRed, textColor: Theme.onFill, ring: .clear, tappable: true)
-        }
-    }
-
-    // MARK: - Legend + stats
-
-    private var legend: some View {
-        HStack(spacing: 14) {
-            legendItem(Theme.accent, "All 5")
-            legendItem(Theme.primary, "Missed 1")
-            legendItem(missedRed, "Missed more")
-            legendItem(.clear, "Today", ring: Theme.primary)
-        }
-        .font(Theme.font(.caption2, .medium))
-        .foregroundStyle(Theme.subtle)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func legendItem(_ color: Color, _ label: String, ring: Color = .clear) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(color)
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(ring, lineWidth: 2))
-                .frame(width: 14, height: 14)
-            Text(label)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-        }
-    }
-
-    private var statCards: some View {
-        HStack(spacing: 12) {
-            statCard(title: "THIS MONTH", value: "\(monthDone)/\(monthPossible)")
-            statCard(title: "STREAK", value: "🔥 \(store.streak)")
-        }
-    }
-
-    private func statCard(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(Theme.font(.caption2, .semibold))
-                .foregroundStyle(Theme.subtle)
-            Text(value)
-                .font(Theme.monoNumber(.title3, .bold))
-                .foregroundStyle(Theme.text)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .softCard()
-    }
-
-    // MARK: - Day editor
-
-    @ViewBuilder
-    private func dayEditorOverlay(_ day: Date) -> some View {
-        ZStack {
-            Color.black.opacity(0.45)
-                .ignoresSafeArea()
-                .onTapGesture { editingDay = nil }
-                .accessibilityHidden(true)
-            DayEditorCard(
-                store: store,
-                day: day,
-                canGoPrev: canEdit(cal.date(byAdding: .day, value: -1, to: day)),
-                canGoNext: canEdit(cal.date(byAdding: .day, value: 1, to: day)),
-                onPrev: { if let d = cal.date(byAdding: .day, value: -1, to: day) { editingDay = d } },
-                onNext: { if let d = cal.date(byAdding: .day, value: 1, to: day) { editingDay = d } },
-                onClose: { editingDay = nil }
-            )
-            .padding(.horizontal, 16)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            // VoiceOver stays inside the editor; the escape gesture closes it.
-            .accessibilityAddTraits(.isModal)
-            .accessibilityAction(.escape) { editingDay = nil }
-        }
-    }
-
-    // MARK: - Derived
-
-    private var weekdaySymbols: [String] {
-        let formatter = DateFormatter()
-        formatter.calendar = cal
-        let symbols = formatter.veryShortStandaloneWeekdaySymbols ?? ["S", "M", "T", "W", "T", "F", "S"]
-        let first = cal.firstWeekday - 1
-        return Array(symbols[first...] + symbols[..<first])
-    }
-
-    /// Calendar cells for `month`: leading nils for the first-week offset, then
-    /// one date per day of the month.
-    private var gridDays: [Date?] {
-        guard let range = cal.range(of: .day, in: .month, for: month),
-              let firstOfMonth = cal.date(from: cal.dateComponents([.year, .month], from: month))
-        else { return [] }
-        let weekday = cal.component(.weekday, from: firstOfMonth)
-        let leading = (weekday - cal.firstWeekday + 7) % 7
-        var cells: [Date?] = Array(repeating: nil, count: leading)
-        for day in range {
-            cells.append(cal.date(byAdding: .day, value: day - 1, to: firstOfMonth))
-        }
-        return cells
-    }
-
-    private var isCurrentMonth: Bool {
-        cal.isDate(month, equalTo: Date(), toGranularity: .month)
-    }
-
-    /// The month's days that count: from the day the user started, up to today —
-    /// the same days the calendar colours.
-    private var trackedDays: [Date] {
-        let today = cal.startOfDay(for: Date())
-        let start = cal.startOfDay(for: store.startDate)
-        return gridDays.compactMap { $0 }.filter { $0 >= start && $0 <= today }
-    }
-
-    private var monthDone: Int {
-        trackedDays.reduce(0) { $0 + store.record(for: $1).fard.count }
-    }
-
-    private var monthPossible: Int { trackedDays.count * 5 }
-
-    private var canGoBackMonth: Bool { month > startMonth }
-
-    private var startMonth: Date {
-        cal.date(from: cal.dateComponents([.year, .month], from: store.startDate))
-            ?? month
-    }
-
-    private var canGoForwardMonth: Bool { !isCurrentMonth }
-
-    private func changeMonth(_ delta: Int) {
-        if let m = cal.date(byAdding: .month, value: delta, to: month) {
-            withAnimation(Theme.motion) { month = m }
-        }
-    }
-
-    /// A day is editable if it isn't in the future.
-    private func canEdit(_ date: Date?) -> Bool {
-        guard let date else { return false }
-        return cal.startOfDay(for: date) <= cal.startOfDay(for: Date())
-    }
-
-    private func accessibilityLabel(for date: Date, style: CellStyle) -> String {
-        let count = store.record(for: date).fard.count
-        let day = date.formatted(.dateTime.weekday(.wide).month(.wide).day())
-        if !style.tappable { return "\(day), upcoming" }
-        return "\(cal.isDateInToday(date) ? "Today, " : "")\(day), \(count) of 5 prayed"
-    }
-}
-
-/// A ‹ or › with a finger-sized tap area.
-private struct ChevronLabel: View {
-    let symbol: String
-    init(_ symbol: String) { self.symbol = symbol }
-
-    var body: some View {
-        Image(systemName: symbol)
-            .font(.headline)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-    }
-}
-
-// MARK: - Day editor card
-
-private struct DayEditorCard: View {
-    @ObservedObject var store: PrayerStore
-    let day: Date
-    let canGoPrev: Bool
-    let canGoNext: Bool
-    let onPrev: () -> Void
-    let onNext: () -> Void
-    let onClose: () -> Void
-
-    /// Unsaved changes by day, so moving with ‹ › doesn't throw them away.
-    @State private var edits: [Date: Set<Prayer>] = [:]
     private let service = PrayerTimeService()
 
-    private var pending: Set<Prayer> { edits[day] ?? store.record(for: day).fard }
-
-    private var isFriday: Bool { IslamicDay.isFriday(day, in: .current) }
-
-    private var times: [Prayer: Date] {
-        guard let p = service.prayers(on: day, at: store.currentCoordinate,
-                                      timeZone: store.displayTimeZone) else { return [:] }
-        return [.fajr: p.fajr, .dhuhr: p.dhuhr, .asr: p.asr,
-                .maghrib: p.maghrib, .isha: p.isha]
+    var body: some View {
+        HistoryPage(records: store.records, streak: store.streak, clock: clock,
+                    onToggle: { store.toggleFard($0, on: $1) }, onClose: { dismiss() })
+            // At the start of every minute the next prayer may have come, or a new day.
+            .task(id: scenePhase == .active) {
+                while scenePhase == .active, !Task.isCancelled {
+                    now = Date()
+                    let wait = 60 - now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+                    try? await Task.sleep(for: .seconds(wait + 0.05))
+                }
+            }
     }
+
+    private var clock: PrayerClock {
+        PrayerClock(now: now) { day in
+            service.prayers(on: day, at: store.currentCoordinate, timeZone: store.displayTimeZone)
+                .map { [.fajr: $0.fajr, .dhuhr: $0.dhuhr, .asr: $0.asr, .maghrib: $0.maghrib, .isha: $0.isha] } ?? [:]
+        }
+    }
+}
+
+// MARK: - Page
+
+struct HistoryPage: View {
+    let records: [String: DayRecord]
+    let streak: Int
+    let clock: PrayerClock
+    let onToggle: (Prayer, Date) -> Void
+    let onClose: () -> Void
+
+    @State private var month: PrayerMonth
+    @State private var selected: String
+    @State private var marks = 0
+
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var type: CGFloat = 1
+
+    init(records: [String: DayRecord], streak: Int, clock: PrayerClock,
+         onToggle: @escaping (Prayer, Date) -> Void, onClose: @escaping () -> Void) {
+        self.records = records
+        self.streak = streak
+        self.clock = clock
+        self.onToggle = onToggle
+        self.onClose = onClose
+        _month = State(initialValue: PrayerMonth(day: clock.today))
+        _selected = State(initialValue: clock.today)
+    }
+
+    private var thisMonth: PrayerMonth { PrayerMonth(day: clock.today) }
+    private var start: String { records.firstPrayerDay ?? clock.today }
 
     var body: some View {
-        let times = times
-        VStack(spacing: 14) {
-            header
-            VStack(spacing: 8) {
-                ForEach(Prayer.allCases) { prayer in
-                    row(prayer, time: times[prayer])
-                }
-            }
-            Button(action: save) {
-                Text("Save")
-                    .font(Theme.font(.headline))
-                    .foregroundStyle(Theme.onFill)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 50)
-                    .background(Theme.primary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-            .buttonStyle(PressableStyle())
-        }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(Theme.surface)
-                .shadow(color: Theme.shadow.opacity(0.25), radius: 24, y: 10)
-        )
-    }
-
-    private var header: some View {
-        HStack {
-            Button(action: onPrev) { ChevronLabel("chevron.left") }
-                .accessibilityLabel("Previous day")
-                .disabled(!canGoPrev).opacity(canGoPrev ? 1 : 0.3)
-            Spacer(minLength: 0)
-            VStack(spacing: 2) {
-                Text(day.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                    .font(Theme.font(.headline))
-                    .foregroundStyle(Theme.text)
-                Text("\(pending.count) of 5 prayed · tap to change")
-                    .font(Theme.font(.caption))
-                    .foregroundStyle(Theme.subtle)
-            }
-            .multilineTextAlignment(.center)
-            Spacer(minLength: 0)
-            Button(action: onNext) { ChevronLabel("chevron.right") }
-                .accessibilityLabel("Next day")
-                .disabled(!canGoNext).opacity(canGoNext ? 1 : 0.3)
-        }
-        .foregroundStyle(Theme.primary)
-    }
-
-    private func row(_ prayer: Prayer, time: Date?) -> some View {
-        let on = pending.contains(prayer)
-        // Same rule as the tracker: today's later prayers can't be marked yet.
-        let isUpcoming = time.map { $0 > Date() } ?? false
-        return Button {
-            edits[day] = pending.symmetricDifference([prayer])
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: trackerSymbol(for: prayer))
-                    .font(.system(size: 15))
-                    .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
-                    .background(iconGradient(prayer), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                let name = Text(prayer.displayName(friday: isFriday))
-                    .font(Theme.font(.subheadline, .semibold))
-                    .foregroundStyle(Theme.text)
-                // As on the tracker: the Arabic name shows when both fit.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        name
-                        Text(prayer.displayArabicName(friday: isFriday))
-                            .font(Theme.font(.caption))
-                            .foregroundStyle(Theme.subtle)
+        GeometryReader { proxy in
+            let isWide = verticalSizeClass == .compact
+            // Two columns on a phone on its side, otherwise one that isn't too wide.
+            let width = min(proxy.size.width - 37, isWide ? 760 : 480)
+            VStack(spacing: 0) {
+                topBar.frame(width: width)
+                ScrollView {
+                    Group {
+                        if isWide { columns(width) } else { column(width) }
                     }
-                    name
+                    .padding(.top, 13)
+                    .padding(.bottom, 20)
+                    .frame(maxWidth: .infinity)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
+                // What scrolls up fades away below the title.
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 11)
+                        Color.black
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .background { HistorySky() }
+        .dynamicTypeSize(...SkyTone.largestType)
+        .sensoryFeedback(.impact(weight: .light), trigger: marks)
+        .accessibilityAction(.escape, onClose)
+        .onChange(of: month) { _, new in withAnimation(motion) { show(new) } }
+        .onChange(of: clock.today) { old, new in
+            // Midnight: whoever was looking at today still is.
+            guard selected == old else { return }
+            selected = new
+            month = thisMonth
+        }
+    }
+
+    private var motion: Animation { reduceMotion ? .easeInOut(duration: 0.2) : Theme.motion }
+
+    /// The selected day is always one that can be seen.
+    private func show(_ month: PrayerMonth) {
+        guard !selected.hasPrefix(month.key) else { return }
+        selected = month == thisMonth ? clock.today : month.key(of: month.dayCount)
+    }
+
+    // MARK: Parts
+
+    private var topBar: some View {
+        HStack {
+            Text("History")
+                .font(Theme.exactFont(size: 32 * min(type, 1.15), .semibold))
+                .foregroundStyle(.white)
+                .fixedSize()
+                .capCentered(32)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: onClose) { RoundSymbol(name: "xmark", size: 42, symbol: 15) }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Close")
+        }
+        .padding(.leading, 4)
+        .frame(height: 42)
+        .padding(.top, 1)
+    }
+
+    private func column(_ width: CGFloat) -> some View {
+        let layout = RingLayout(.large, card: width)
+        return VStack(spacing: 12) {
+            boxes
+            calendar(layout)
+            dayCard(layout)
+            note
+        }
+        .frame(width: width)
+    }
+
+    private func columns(_ width: CGFloat) -> some View {
+        let layout = RingLayout(.large, card: (width - 14) / 2)
+        return HStack(alignment: .top, spacing: 14) {
+            calendar(layout)
+            VStack(spacing: 12) {
+                boxes
+                dayCard(layout)
+                note
+            }
+            .frame(width: layout.card)
+        }
+    }
+
+    private func calendar(_ layout: RingLayout) -> some View {
+        // The month on screen stays, also when its only prayers were just taken away.
+        RingCalendar(months: thisMonth.since(min(start, month.key(of: 1))), month: $month, selected: $selected,
+                     layout: layout, days: days)
+    }
+
+    private func days(of month: PrayerMonth) -> [CalendarDay] {
+        month.days(start: start, clock: clock) { .these(records[$0]?.fard ?? []) }
+    }
+
+    @ViewBuilder
+    private func dayCard(_ layout: RingLayout) -> some View {
+        if let day = days(of: PrayerMonth(day: selected)).first(where: { $0.key == selected }) {
+            DayCard(title: day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()), note: "Tap to fix it",
+                    day: day, clock: clock, layout: layout) { prayer in
+                marks += 1
+                withAnimation(motion) { onToggle(prayer, day.date) }
+            }
+        }
+    }
+
+    // MARK: Numbers
+
+    private var numbers: MonthNumbers { MonthNumbers(month, records: records, clock: clock) }
+
+    private var boxes: some View {
+        let numbers = numbers
+        let rank = StreakRank.earned(by: streak)
+        return HStack(spacing: 8.6) {
+            box("Prayers", spoken: "\(numbers.prayed) of \(numbers.possible) prayers") {
+                Text("\(big(numbers.prayed))\(Text("/\(numbers.possible)").font(.system(size: 16 * min(type, 1.35), weight: .medium)).foregroundStyle(.white.opacity(0.66)))")
+                    .contentTransition(rolling(numbers.prayed))
+            }
+            box(numbers.perfectDays == 1 ? "Perfect day" : "Perfect days",
+                spoken: "\(numbers.perfectDays) perfect \(numbers.perfectDays == 1 ? "day" : "days")") {
+                big(numbers.perfectDays).contentTransition(rolling(numbers.perfectDays))
+            }
+            box("Day streak", spoken: "\(StreakWords.number(streak)) day streak, \(rank.name) rank") {
+                HStack(spacing: 0) {
+                    let size = 26 * min(type, 1.35)
+                    // Its light reaches further down than the numbers.
+                    (streak == 0 ? RankPicture(smoke: size, lift: 0.085) : RankPicture(flame: rank, size: size))
+                        .padding(.vertical, -6)
+                        .offset(y: -0.5)
+                    big(streak).contentTransition(rolling(streak))
+                }
+            }
+        }
+    }
+
+    private func big(_ number: Int) -> Text {
+        Text(StreakWords.number(number)).font(.system(size: 24 * min(type, 1.35), weight: .bold)).foregroundStyle(.white)
+    }
+
+    /// The digits roll to the new number, or fade with Reduce Motion.
+    private func rolling(_ number: Int) -> ContentTransition {
+        reduceMotion ? .opacity : .numericText(value: Double(number))
+    }
+
+    private func box(_ label: String, spoken: String, @ViewBuilder _ number: () -> some View) -> some View {
+        VStack(spacing: 2) {
+            number()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(height: 29 * min(type, 1.35))
+            Text(label)
+                .font(.system(size: 12.3 * min(type, 1.35), weight: .semibold))
+                .foregroundStyle(.white.opacity(0.72))
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
+                .frame(height: 16 * min(type, 1.35))
+        }
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 9.8)
+        .padding(.bottom, 15.5)
+        .background(StreakCardBackground(corner: 21))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    // MARK: The last card
+
+    @ViewBuilder
+    private var note: some View {
+        if let note = MonthNote(numbers) {
+            HStack(spacing: 13.5) {
+                switch note {
+                case .hardest(let prayer, _):
+                    PrayerTile(prayer: prayer, size: 44)
+                case .allPrayed:
+                    Tick(size: 18, line: 3)
+                        .foregroundStyle(RingTone.onFull)
+                        .frame(width: 44, height: 44)
+                        .background(RingTone.full, in: RoundedRectangle(cornerRadius: 12.8, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    switch note {
+                    case .hardest(let prayer, let share):
+                        Text("\(prayer.name) is your hardest one")
+                            .font(.system(size: 16 * type, weight: .bold))
+                            .foregroundStyle(.white)
+                        Text("You prayed \(share.prayed) of \(share.of) \(when)")
+                            .font(.system(size: 13.3 * type, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.72))
+                    case .allPrayed:
+                        Text("MashaAllah, you prayed them all \(when)")
+                            .font(.system(size: 16 * type, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let t = time {
-                    Text(t.formatted(Date.FormatStyle(date: .omitted, time: .shortened,
-                                                      timeZone: store.displayTimeZone)))
-                        .font(Theme.monoNumber(.caption, .medium))
-                        .foregroundStyle(Theme.subtle)
-                        .fixedSize()
-                }
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 26))
-                    .foregroundStyle(on ? Theme.accent : Theme.subtle.opacity(0.4))
-                    .contentTransition(.symbolEffect(.replace))
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
+            .padding(.leading, 14.8)
+            .padding(.trailing, 14)
+            .padding(.vertical, 13)
+            .background(StreakCardBackground(corner: 22))
+            .accessibilityElement(children: .combine)
+            .transition(.opacity)
         }
-        .buttonStyle(.plain)
-        .disabled(isUpcoming && !on)
-        .opacity(isUpcoming && !on ? 0.45 : 1)
-        .sensoryFeedback(.impact(weight: .light), trigger: on)
-        .accessibilityLabel("\(prayer.shortDisplayName(friday: isFriday)), \(on ? "prayed" : isUpcoming ? "upcoming" : "not prayed")")
     }
 
-    /// Apply only the prayers that changed, via the normal marking path.
-    private func save() {
-        for (day, marks) in edits {
-            for prayer in marks.symmetricDifference(store.record(for: day).fard) {
-                store.toggleFard(prayer, on: day)
+    /// "this month", "in November" or "in November 2025"
+    private var when: String {
+        if month == thisMonth { return "this month" }
+        return "in \(month.year == thisMonth.year ? month.name : month.title)"
+    }
+}
+
+// MARK: - Sky
+
+/// A quiet evening sky that goes over into the dark page behind the cards.
+private struct HistorySky: View {
+    /// The design's colours by height, on a screen 852 high.
+    private static let stops: [Gradient.Stop] = [
+        (0, 0x3B2249), (60, 0x45254F), (89, 0x4A2851), (117, 0x532C55), (148, 0x5A2C57), (167, 0x592C50),
+        (201, 0x572B47), (229, 0x542A3F), (257, 0x512836), (285, 0x462432), (313, 0x3C1E2D), (341, 0x341D29),
+        (369, 0x281922), (397, 0x211920), (425, 0x1E171A), (482, 0x1B1414), (510, 0x171310), (566, 0x15110D),
+    ].map { Gradient.Stop(color: Color(hex: $1), location: $0 / 852) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let k = proxy.size.height / 852
+            ZStack(alignment: .top) {
+                LinearGradient(stops: Self.stops, startPoint: .top, endPoint: .bottom)
+                // Lighter in the middle.
+                Ellipse()
+                    .fill(RadialGradient(colors: [Color(hex: 0xFCA469).opacity(0.15), Color(hex: 0xFCA469).opacity(0)],
+                                         center: .center, startRadius: 0, endRadius: 190))
+                    .frame(width: 380, height: 380)
+                    .scaleEffect(x: proxy.size.width / 393, y: k)
+                    .position(x: proxy.size.width / 2, y: 104 * k)
+                StarField(count: 64, seed: 5, maxY: 1, opacity: 0.75, textAreas: Self.clear, size: 1.2)
+                    .frame(height: 196 * k)
             }
         }
-        onClose()
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
     }
 
-    private func iconGradient(_ prayer: Prayer) -> LinearGradient {
-        let colors: [Color] = switch prayer {
-        case .fajr: [Color(hex: 0x6366F1), Color(hex: 0xF59E0B)]
-        case .dhuhr: [Color(hex: 0xFBBF24), Color(hex: 0xF97316)]
-        case .asr: [Color(hex: 0xFB923C), Color(hex: 0xEF4444)]
-        case .maghrib: [Color(hex: 0xF472B6), Color(hex: 0x7C3AED)]
-        case .isha: [Color(hex: 0x4F46E5), Color(hex: 0x1E1B4B)]
-        }
-        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
+    /// Status bar, title, and the numbers in the boxes.
+    private static let clear = [
+        CGRect(x: 0, y: 0, width: 1, height: 0.22), CGRect(x: 0.04, y: 0.30, width: 0.32, height: 0.24),
+        CGRect(x: 0.05, y: 0.62, width: 0.90, height: 0.28),
+    ]
 }

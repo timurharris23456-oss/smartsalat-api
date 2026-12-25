@@ -19,6 +19,7 @@ enum DayKey {
     }()
 
     static func string(for date: Date) -> String { formatter.string(from: date) }
+    static func date(of day: String) -> Date? { formatter.date(from: day) }
 }
 
 enum StreakMath {

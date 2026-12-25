@@ -119,7 +119,7 @@ struct salattrackerApp: App {
     }
 
     /// The real app root, or — in DEBUG only, when launched with `-SKY_PREVIEW 1`,
-    /// `-QIBLA_PREVIEW 1` or `-STREAKS_PREVIEW A` — a preview harness that needs no sign-in.
+    /// `-QIBLA_PREVIEW 1`, `-STREAKS_PREVIEW A` or `-HISTORY_PREVIEW design` — a preview harness that needs no sign-in.
     @ViewBuilder
     private var rootContent: some View {
         #if DEBUG
@@ -129,6 +129,8 @@ struct salattrackerApp: App {
             QiblaPreviewHarness()
         } else if let screen = UserDefaults.standard.string(forKey: "STREAKS_PREVIEW") {
             StreaksPreviewHarness(screen: screen)
+        } else if let screen = UserDefaults.standard.string(forKey: "HISTORY_PREVIEW") {
+            HistoryPreviewHarness(screen: screen)
         } else {
             AppRootView()
         }

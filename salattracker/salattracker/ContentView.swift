@@ -145,15 +145,8 @@ struct ContentView: View {
             .environmentObject(store)
         }
         .onChange(of: showHistory) { _, isShowing in if isShowing { historyCovers = true } }
-        .sheet(isPresented: $showHistory, onDismiss: { historyCovers = false }) {
-            NavigationStack {
-                HistoryView(store: store)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showHistory = false }
-                        }
-                    }
-            }
+        .fullScreenCover(isPresented: $showHistory, onDismiss: { historyCovers = false }) {
+            HistoryView(store: store)
         }
         .onChange(of: showSettings) { _, isShowing in
             if !isShowing {
