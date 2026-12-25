@@ -87,9 +87,11 @@ struct StreakLook: Equatable {
             .init(color: top.color, location: 0),
             .init(color: top.mixed(0.14, Self.page).color, location: 0.16),
             .init(color: top.mixed(0.60, Self.page).mixed(0.02, .white).color, location: 0.40),
-            .init(color: Self.page.mixed(0.03, .white).color, location: 0.80),
+            .init(color: sheetBottom, location: 0.80),
         ], startPoint: .top, endPoint: .bottom)
     }
+
+    var sheetBottom: Color { Self.page.mixed(0.03, .white).color }
 
     /// Along the ring from its start to the light at its end.
     var ring: [Gradient.Stop] {

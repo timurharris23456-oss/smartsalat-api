@@ -143,6 +143,14 @@ struct FriendSheet: View {
         .padding(.horizontal, 23)
         .padding(.top, 8)
         .padding(.bottom, 7)
+        // On a small phone the month goes on below the button: it fades out there.
+        .background(alignment: .bottom) {
+            LinearGradient(stops: [.init(color: look.sheetBottom.opacity(0), location: 0),
+                                   .init(color: look.sheetBottom, location: 0.45)],
+                           startPoint: .top, endPoint: .bottom)
+                .padding(.top, -14)
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private func wide(isGold: Bool) -> StreakButtonStyle {

@@ -185,11 +185,12 @@ struct StreakListRow: View {
     private var action: RowAction { RowAction(for: entry, at: moment) }
 
     var body: some View {
-        // A high streak beside "Nudge" can be too much for a small phone: then the
-        // button is only its bell.
+        // "Nudge" loses its bell on a small phone, and beside a very high streak or
+        // large text only the bell is left.
         ViewThatFits(in: .horizontal) {
-            row(isTight: false)
-            row(isTight: true)
+            row(.bellAndWord)
+            row(.word)
+            row(.bell)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -204,14 +205,17 @@ struct StreakListRow: View {
         }
     }
 
+    /// What there is room for in the button.
+    private enum ButtonRoom { case bellAndWord, word, bell }
+
     /// All of the row opens the person; the button sits on top of it.
-    private func row(isTight: Bool) -> some View {
+    private func row(_ room: ButtonRoom) -> some View {
         Button(action: onOpen) {
-            content(isTight).contentShape(Rectangle())
+            content(room).contentShape(Rectangle())
         }
         .buttonStyle(RowPressStyle())
         .overlay(alignment: .trailing) {
-            trailing(isTight, isReal: true).padding(.trailing, 11)
+            trailing(room, isReal: true).padding(.trailing, 11)
         }
     }
 
@@ -222,7 +226,7 @@ struct StreakListRow: View {
         return min(96, max(88, name + (rank.badge == nil ? 0 : 7 + 23 * min(type, 1.3))))
     }
 
-    private func content(_ isTight: Bool) -> some View {
+    private func content(_ room: ButtonRoom) -> some View {
         HStack(spacing: 0) {
             Text("\(placed.place).")
                 .font(.system(size: 15 * min(type, 1.25), weight: .bold).monospacedDigit())
@@ -264,7 +268,7 @@ struct StreakListRow: View {
                     .contentTransition(.numericText(value: Double(entry.streak)))
             }
             .padding(.leading, 6)
-            trailing(isTight, isReal: false).padding(.leading, 11)
+            trailing(room, isReal: false).padding(.leading, 11)
         }
         .padding(.leading, 12)
         .padding(.trailing, 11)
@@ -274,7 +278,7 @@ struct StreakListRow: View {
 
     /// `isReal` false only keeps the place free, below the one that can be tapped.
     @ViewBuilder
-    private func trailing(_ isTight: Bool, isReal: Bool) -> some View {
+    private func trailing(_ room: ButtonRoom, isReal: Bool) -> some View {
         Group {
             switch action {
             case .prayed:
@@ -285,14 +289,14 @@ struct StreakListRow: View {
             case .nudge(let prayer):
                 Button { onNudge(prayer) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "bell").font(.system(size: 13 * min(type, 1.3), weight: .bold))
-                        if !isTight { Text("Nudge") }
+                        if room != .word { Image(systemName: "bell").font(.system(size: 13 * min(type, 1.3), weight: .bold)) }
+                        if room != .bell { Text("Nudge") }
                     }
                 }
                 .buttonStyle(StreakButtonStyle(side: 12, size: 13.7 * min(type, 1.3)))
             case .nudged:
                 Group {
-                    if isTight { Image(systemName: "bell.fill") } else { Text("Nudged") }
+                    if room == .bell { Image(systemName: "bell.fill") } else { Text("Nudged") }
                 }
                 .font(.system(size: 13.5 * min(type, 1.3), weight: .bold))
                 .foregroundStyle(.white.opacity(0.68))
