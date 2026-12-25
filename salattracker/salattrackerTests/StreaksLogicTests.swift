@@ -32,6 +32,8 @@ final class StreaksLogicTests: XCTestCase {
         XCTAssertEqual(streak.mood, .waiting)
         XCTAssertEqual(streak.streak, 42, "the streak so far")
         XCTAssertEqual(streak.invitation, "Pray today to make it 43")
+        XCTAssertEqual(streak.rank, .gold, "kept until the day is over")
+        XCTAssertEqual(streak.ring, 42.0 / 60, accuracy: 0.0001)
         XCTAssertEqual(StreakLook.of(streak), .dusk)
     }
 
@@ -40,7 +42,7 @@ final class StreaksLogicTests: XCTestCase {
         XCTAssertEqual(streak.mood, .ended)
         XCTAssertEqual(streak.streak, 0)
         XCTAssertEqual(streak.invitation, "Pray today to start again")
-        XCTAssertEqual(streak.rank, .gold)
+        XCTAssertEqual(streak.rank, .starter)
         XCTAssertEqual(StreakLook.of(streak), .dusk)
     }
 
@@ -63,8 +65,8 @@ final class StreaksLogicTests: XCTestCase {
     }
 
     func testLightingUpPlaysOnceADay() {
-        let current = MyStreak(streak: 43, best: 43, today: [.fajr])
-        let before = MyStreak(streak: 42, best: 42, today: [])
+        let current = MyStreak(streak: 43, today: [.fajr])
+        let before = MyStreak(streak: 42, today: [])
         XCTAssertEqual(StreakMoment.steps(from: before, to: current, hasLitUp: true, newRank: nil), [.change(current)],
                        "unmarked and marked again")
         XCTAssertEqual(StreakMoment.steps(from: current, to: before, hasLitUp: true, newRank: nil), [.change(before)])
@@ -72,14 +74,14 @@ final class StreaksLogicTests: XCTestCase {
     }
 
     func testASecondPrayerOnlyChangesTheDay() {
-        let one = MyStreak(streak: 43, best: 43, today: [.fajr])
-        let two = MyStreak(streak: 43, best: 43, today: [.fajr, .dhuhr])
+        let one = MyStreak(streak: 43, today: [.fajr])
+        let two = MyStreak(streak: 43, today: [.fajr, .dhuhr])
         XCTAssertEqual(StreakMoment.steps(from: one, to: two, hasLitUp: true, newRank: nil), [.change(two)])
     }
 
     func testANewRankFollowsTheLight() {
-        let before = MyStreak(streak: 59, best: 59, today: [])
-        let current = MyStreak(streak: 60, best: 60, today: [.fajr])
+        let before = MyStreak(streak: 59, today: [])
+        let current = MyStreak(streak: 60, today: [.fajr])
         var full = current
         full.rank = .gold
         XCTAssertEqual(StreakMoment.steps(from: before, to: current, hasLitUp: false, newRank: .platinum),
@@ -90,7 +92,7 @@ final class StreaksLogicTests: XCTestCase {
     }
 
     func testAfterAnUpdateOnlyTheRankIsShown() {
-        let waiting = MyStreak(streak: 42, best: 42, today: [])
+        let waiting = MyStreak(streak: 42, today: [])
         XCTAssertEqual(StreakMoment.steps(from: waiting, to: waiting, hasLitUp: false, newRank: .gold), [.newRank(.gold)])
     }
 

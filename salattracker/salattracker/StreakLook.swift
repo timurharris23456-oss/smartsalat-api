@@ -211,6 +211,8 @@ enum RankArt {
 struct RankPicture: View {
     let image: UIImage
     let size: CGFloat
+    /// Makes a dark picture stand out from a dark row.
+    private var lift = 0.0
 
     init(flame rank: StreakRank, size: CGFloat) {
         image = RankArt.flame(rank, size: size)
@@ -223,15 +225,14 @@ struct RankPicture: View {
         self.size = size
     }
 
-    init(smoke size: CGFloat) {
+    init(smoke size: CGFloat, lift: Double = 0) {
         image = RankArt.smoke(size: size)
         self.size = size
+        self.lift = lift
     }
 
     var body: some View {
-        Image(uiImage: image)
-            .resizable()
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        let picture = Image(uiImage: image).resizable().frame(width: size, height: size).accessibilityHidden(true)
+        if lift > 0 { picture.brightness(lift) } else { picture }
     }
 }

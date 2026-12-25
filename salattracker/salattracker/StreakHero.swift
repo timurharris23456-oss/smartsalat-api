@@ -126,7 +126,7 @@ struct StreakHero: View {
         .padding(.leading, (mine.rank.next == nil ? 15 : 6.5) * layout.k)
         .padding(.trailing, 13 * layout.k)
         .frame(height: 31.5 * layout.k)
-        .background(Color(hex: 0x1C152E).opacity(0.94), in: Capsule())
+        .background(Color(hex: 0x1C152E), in: Capsule())
         .overlay(Capsule().strokeBorder(.white.opacity(0.11), lineWidth: 1))
         .fixedSize()
         .position(x: layout.ring.x, y: layout.goalY)

@@ -219,11 +219,14 @@ struct StreakListRow: View {
         }
     }
 
+    private let nameGap: CGFloat = 10
+
     /// What the name and its badge ask for, so a short name leaves room for "Nudge".
     private var nameWidth: CGFloat {
         let font = UIFont.systemFont(ofSize: 16.5 * type, weight: .bold)
         let name = (entry.name as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
-        return min(96, max(88, name + (rank.badge == nil ? 0 : 7 + 23 * min(type, 1.3))))
+        let badge = rank.badge == nil ? 0 : 7 + 23 * min(type, 1.3)
+        return min(96 * max(1, type), max(88, nameGap + name + badge))
     }
 
     private func content(_ room: ButtonRoom) -> some View {
@@ -256,11 +259,11 @@ struct StreakListRow: View {
                     TodayBars(prayed: entry.completedToday)
                 }
             }
-            .padding(.leading, 10)
+            .padding(.leading, nameGap)
             .frame(minWidth: nameWidth, idealWidth: nameWidth, maxWidth: .infinity, alignment: .leading)
             .layoutPriority(-1)
             HStack(spacing: 1.5) {
-                RankPicture(flame: rank, size: 25 * min(type, 1.3))
+                flame
                 Text(StreakWords.number(entry.streak))
                     .font(.system(size: 18 * min(type, 1.4), weight: .heavy))
                     .foregroundStyle(.white)
@@ -274,6 +277,12 @@ struct StreakListRow: View {
         .padding(.trailing, 11)
         .frame(minHeight: 62 * max(1, 0.35 + 0.65 * type))
         .background(StreakCardBackground(isMine: entry.isYou))
+    }
+
+    /// Out, like the big one, when there is no streak.
+    var flame: RankPicture {
+        let size = 25 * min(type, 1.3)
+        return entry.streak == 0 ? RankPicture(smoke: size, lift: 0.085) : RankPicture(flame: rank, size: size)
     }
 
     /// `isReal` false only keeps the place free, below the one that can be tapped.

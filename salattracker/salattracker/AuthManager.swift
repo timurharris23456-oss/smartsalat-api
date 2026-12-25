@@ -140,8 +140,7 @@ final class AuthManager: ObservableObject {
             completedToday: Set(f.completedToday.compactMap(Prayer.init(rawValue:))),
             avatar: f.avatar.flatMap { Data(base64Encoded: $0) },
             nudgedToday: Set((f.nudgedToday ?? []).compactMap(Prayer.init(rawValue:))),
-            privacy: FriendPrivacy.from(f.privacy),
-            bestStreak: f.bestStreak
+            privacy: FriendPrivacy.from(f.privacy)
         )
     }
 

@@ -421,7 +421,7 @@ struct RanksSheet: View {
             ScrollView {
                 VStack(spacing: 7) {
                     ForEach(StreakRank.allCases) { row($0) }
-                    Text("You keep your best rank, even if your streak ends")
+                    Text("Your rank goes with your streak.\nMiss a full day and you start over.")
                         .font(.system(size: 13 * type, weight: .medium))
                         .foregroundStyle(StreakTone.subtle)
                         .multilineTextAlignment(.center)

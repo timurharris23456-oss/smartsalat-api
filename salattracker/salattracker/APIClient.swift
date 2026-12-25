@@ -83,8 +83,6 @@ struct APIClient {
         /// The friend's privacy mode; "streak_only" means the server has already
         /// withheld their prayer data.
         let privacy: String?
-        /// Their best streak ever. Nil from an older server and for "streak_only".
-        let bestStreak: Int?
     }
 
     /// A day's record as the server represents it.

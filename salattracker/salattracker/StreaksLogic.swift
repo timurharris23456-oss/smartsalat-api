@@ -21,22 +21,23 @@ struct MyStreak: Equatable {
     }
 
     var streak: Int
-    var best: Int
     var today: Set<Prayer>
+    /// Whether there ever was a streak, also one that is over.
+    var hadStreak: Bool
     /// The rank the page is dressed in.
     var rank: StreakRank
 
-    init(streak: Int, best: Int, today: Set<Prayer>) {
+    init(streak: Int, today: Set<Prayer>, hadStreak: Bool = false) {
         self.streak = streak
-        self.best = max(best, streak)
         self.today = today
-        rank = .earned(by: self.best)
+        self.hadStreak = hadStreak || streak > 0
+        rank = .earned(by: streak)
     }
 
     init(records: [String: DayRecord], now: Date, calendar: Calendar = .current) {
         self.init(streak: StreakMath.current(records: records, now: now, calendar: calendar),
-                  best: StreakMath.best(records: records),
-                  today: records[DayKey.string(for: now)]?.fard ?? [])
+                  today: records[DayKey.string(for: now)]?.fard ?? [],
+                  hadStreak: records.values.contains(where: \.countsForStreak))
     }
 
     /// The same streak before anything was marked today, for the moment it lights up.
@@ -49,15 +50,14 @@ struct MyStreak: Equatable {
     var mood: Mood {
         if !today.isEmpty { return .lit }
         if streak > 0 { return .waiting }
-        return best > 0 ? .ended : .new
+        return hadStreak ? .ended : .new
     }
 
     var isLit: Bool { mood == .lit }
 
     // MARK: The ring
 
-    /// How full the ring is on the way to the next rank. After a loss the new streak
-    /// counts toward the next rank I don't have yet. A Legend's ring is always full.
+    /// How full the ring is on the way to the next rank. A Legend's ring is always full.
     var ring: Double {
         guard let next = rank.next else { return 1 }
         return min(1, Double(streak) / Double(next.days))
@@ -75,10 +75,7 @@ struct MyStreak: Equatable {
 
     /// Under the ring, after the rank's name.
     var progress: String {
-        guard let next = rank.next else {
-            // With a new streak after a loss, the ring already has that number.
-            return streak < best ? "best \(StreakWords.days(best))" : StreakWords.days(streak)
-        }
+        guard let next = rank.next else { return StreakWords.days(streak) }
         let left = daysLeft(to: next)
         return left == 0 ? "\(next.name) reached" : "\(StreakWords.number(left)) more to \(next.name)"
     }
@@ -144,7 +141,7 @@ enum StreakMoment: Equatable {
     case lightUp(MyStreak)
     /// Anything else, without ado.
     case change(MyStreak)
-    /// The screen for a rank that wasn't shown before.
+    /// The screen for a rank that wasn't shown in this streak yet.
     case newRank(StreakRank)
 
     /// What the page shows when it opens. A day that was begun on the prayer page (or

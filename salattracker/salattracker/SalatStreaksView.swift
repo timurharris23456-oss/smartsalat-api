@@ -176,10 +176,11 @@ struct StreaksPage: View {
                 pins: verticalSizeClass != .compact)
             ZStack(alignment: .topLeading) {
                 StreakSky(look: look, layout: layout, scroll: scroll)
-                // Exactly the free space, however far the sky and the hero reach.
+                StreakHero(mine: shown, layout: layout, scroll: scroll, isLive: isLive, reduceMotion: reduceMotion)
+                // On top of the ring, whose small marks reach down to the line below it.
+                // It has exactly the free space, however far the sky and the hero reach.
                 list(layout)
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                StreakHero(mine: shown, layout: layout, scroll: scroll, isLive: isLive, reduceMotion: reduceMotion)
                 StreaksTopBar(layout: layout, scroll: scroll, requests: model.requests.count) { sheet = .friends }
                     .frame(width: layout.size.width)
                     .ignoresSafeArea()
@@ -251,8 +252,9 @@ struct StreaksPage: View {
     /// the way, and then begun again from what is shown.
     private func play() async {
         guard canPlay else { return }
-        let steps = StreakMoment.steps(from: shown, to: current, hasLitUp: memory.hasLitUp(on: today),
-                                       newRank: memory.rankToCelebrate(best: current.best))
+        let newRank = memory.rankToCelebrate(streak: current.streak, since: StreakMath.start(records: records, now: now))
+        if newRank == nil { memory.rankWasSeen(current.rank, on: today) }
+        let steps = StreakMoment.steps(from: shown, to: current, hasLitUp: memory.hasLitUp(on: today), newRank: newRank)
         for step in steps {
             switch step {
             case .lightUp(let next):
@@ -266,9 +268,9 @@ struct StreaksPage: View {
                 withAnimation(.easeInOut(duration: 0.6)) { shown = next }
             case .newRank(let rank):
                 guard await pause(0.5) else { return }
-                memory.rankWasShown(rank)
+                memory.rankWasSeen(rank, on: today)
                 // It fades in by itself. The rest follows when it has gone again.
-                withoutAnimation { newRank = rank }
+                withoutAnimation { self.newRank = rank }
                 return
             }
         }
@@ -356,7 +358,7 @@ struct StreaksPage: View {
 
     private var me: StreakEntry {
         StreakEntry(id: "you", name: "You", streak: shown.streak, completedToday: current.today, isYou: true,
-                    avatar: myPhoto, bestStreak: shown.best)
+                    avatar: myPhoto)
     }
 
     private var everyone: [PlacedEntry] { Leaderboard.placed([me] + model.friends) }

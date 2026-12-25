@@ -2,9 +2,9 @@
 //  StreakRank.swift
 //  salattracker
 //
-//  The eight ranks. A rank comes from the best streak someone ever had, so it stays
-//  when a streak ends. (Place, "1st" or "2nd", is something else: it comes from the
-//  streak now.) Plain values and no drawing, tested in StreakRankTests.
+//  The eight ranks. A rank goes with the streak someone has now: when the streak ends,
+//  they are a Starter again. (Place, "1st" or "2nd", is something else: it compares
+//  the streaks of friends.) Plain values and no drawing, tested in StreakRankTests.
 //
 
 import Foundation
@@ -47,38 +47,22 @@ enum StreakRank: Int, CaseIterable, Identifiable, Comparable {
 
     var next: StreakRank? { StreakRank(rawValue: rawValue + 1) }
 
-    static func earned(by best: Int) -> StreakRank {
-        allCases.last { best >= $0.days } ?? .starter
+    static func earned(by streak: Int) -> StreakRank {
+        allCases.last { streak >= $0.days } ?? .starter
     }
 
     static func < (a: StreakRank, b: StreakRank) -> Bool { a.rawValue < b.rawValue }
 }
 
 extension StreakMath {
-    /// The longest run of days in a row with at least one fard prayer, ever. The
-    /// server works it out the same way for friends (best_streak_from_records).
-    static func best(records: [String: DayRecord]) -> Int {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!   // no day of 23 or 25 hours
-        var best = 0, run = 0
-        var previous: Int?
-        let days = records.filter(\.value.countsForStreak).keys
-            .compactMap { dayNumber($0, calendar) }.sorted()
-        for day in days {
-            run = previous == day - 1 ? run + 1 : 1
-            best = max(best, run)
-            previous = day
-        }
-        return best
-    }
-
-    /// Counts days, so that days in a row are numbers in a row.
-    private static func dayNumber(_ key: String, _ calendar: Calendar) -> Int? {
-        let parts = key.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        let day = DateComponents(year: parts[0], month: parts[1], day: parts[2])
-        guard day.isValidDate(in: calendar), let date = calendar.date(from: day) else { return nil }
-        return Int((date.timeIntervalSinceReferenceDate / 86_400).rounded(.down))
+    /// The first day of the streak that is alive now ("2026-12-01"). Nil without one.
+    static func start(records: [String: DayRecord], now: Date, calendar: Calendar = .current) -> String? {
+        let streak = current(records: records, now: now, calendar: calendar)
+        guard streak > 0 else { return nil }
+        // Before the day's first prayer the streak goes up to yesterday.
+        let hasToday = records[DayKey.string(for: now)]?.countsForStreak ?? false
+        let first = calendar.date(byAdding: .day, value: hasToday ? 1 - streak : -streak, to: calendar.startOfDay(for: now))
+        return first.map { DayKey.string(for: $0) }
     }
 }
 
@@ -91,21 +75,25 @@ struct StreakMemory {
     private var rankKey: String { "streakRankShown_\(account)" }
     private var litKey: String { "streakLitDay_\(account)" }
 
-    /// The highest rank whose screen was shown. Nil if there never was one.
-    var shownRank: StreakRank? {
-        (defaults.object(forKey: rankKey) as? Int).flatMap(StreakRank.init(rawValue:))
+    /// The last day each rank was seen here ("2026-12-24"), by the rank's number.
+    private var seen: [String: String] { defaults.dictionary(forKey: rankKey) as? [String: String] ?? [:] }
+
+    /// Someone was seen with this rank, so also with the ones below it.
+    func rankWasSeen(_ rank: StreakRank, on day: String) {
+        var days = seen
+        for lower in StreakRank.allCases where lower != .starter && lower <= rank { days["\(lower.rawValue)"] = day }
+        if days != seen { defaults.set(days, forKey: rankKey) }
     }
 
-    func rankWasShown(_ rank: StreakRank) {
-        defaults.set(max(rank, shownRank ?? rank).rawValue, forKey: rankKey)
-    }
-
-    /// The rank to celebrate now, if there is one: only the highest, also for someone
-    /// who earned several before ranks existed. Starter is never celebrated, and
-    /// neither is a rank that was shown before.
-    func rankToCelebrate(best: Int) -> StreakRank? {
-        let rank = StreakRank.earned(by: best)
-        return rank > (shownRank ?? .starter) ? rank : nil
+    /// The rank to celebrate now, if there is one: once in every streak, and only the
+    /// highest for someone who had several before ranks existed. Starter is never
+    /// celebrated. `start` is the first day of the streak: a rank seen on or after it was
+    /// seen in this same streak, also if a prayer was unmarked and marked again since.
+    func rankToCelebrate(streak: Int, since start: String?) -> StreakRank? {
+        let rank = StreakRank.earned(by: streak)
+        guard rank != .starter, let start else { return nil }
+        if let day = seen["\(rank.rawValue)"], day >= start { return nil }
+        return rank
     }
 
     /// The day the flame was last seen lighting up ("2026-12-24").

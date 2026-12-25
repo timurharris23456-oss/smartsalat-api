@@ -36,12 +36,8 @@ struct StreakEntry: Identifiable, Codable, Equatable {
     var avatar: Data? = nil
     var nudgedToday: Set<Prayer> = []
     var privacy: FriendPrivacy = .full
-    /// Their best streak ever. Nil if the server didn't send it (an older server, or
-    /// someone who shares only their streak).
-    var bestStreak: Int? = nil
 
-    /// From the best streak we know of.
-    var rank: StreakRank { .earned(by: max(streak, bestStreak ?? 0)) }
+    var rank: StreakRank { .earned(by: streak) }
 
     /// A friend who only shares their streak — hide their prayer data, calendar
     /// and Nudge button. Never applies to your own row.
@@ -71,8 +67,8 @@ struct StreakEntry: Identifiable, Codable, Equatable {
     }
 }
 
-/// A leaderboard row: an entry plus its place (every row has one). The place comes
-/// from the streak now; the entry's `rank` (Gold, Platinum) from the best one.
+/// A leaderboard row: an entry plus its place (every row has one). The place (1st, 2nd)
+/// is something else than the entry's `rank` (Gold, Platinum).
 struct PlacedEntry: Identifiable {
     let entry: StreakEntry
     let place: Int

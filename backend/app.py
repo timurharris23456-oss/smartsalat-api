@@ -663,27 +663,11 @@ def streak_from_records(day_records: dict, today) -> int:
     return streak
 
 
-def best_streak_from_records(day_records: dict) -> int:
-    """The longest run of days in a row with >=1 fard, ever. Ranks come from it."""
-    best = run = 0
-    previous = None
-    # ISO dates sort in time order. A day that isn't a real date is left out.
-    for day in sorted(d for d, r in day_records.items() if len(r.get("fard", [])) >= 1):
-        try:
-            current = date.fromisoformat(day)
-        except ValueError:
-            continue
-        run = run + 1 if previous and current - previous == timedelta(days=1) else 1
-        best = max(best, run)
-        previous = current
-    return best
-
-
 # --------------------------------------------------------------------- Auth
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "18-ranks", "appleKey": apple_key_status()}
+    return {"ok": True, "version": "17-apple", "appleKey": apple_key_status()}
 
 
 @app.get("/app-config")
@@ -1668,7 +1652,7 @@ def list_friends(username: str = Depends(current_user)):
         else:
             completed_today = day_records.get(today.isoformat(), {}).get("fard", [])
             nudged_today = nudged.get(name, {}).get(today.isoformat(), [])
-        friend = {
+        friends.append({
             "username": name,                       # stable id for actions
             "displayName": display_name_of(fdoc),   # what's shown
             "streak": streak_from_records(day_records, today),
@@ -1676,13 +1660,7 @@ def list_friends(username: str = Depends(current_user)):
             "avatar": fdoc.get("avatar"),
             "nudgedToday": nudged_today,
             "privacy": privacy,
-        }
-        # For their rank (app 1.4 and later). Someone who shares only their streak
-        # was promised that friends see nothing else, so theirs isn't sent; the app
-        # then goes by the streak it can see.
-        if privacy != "streak_only":
-            friend["bestStreak"] = best_streak_from_records(day_records)
-        friends.append(friend)
+        })
     friends.sort(key=lambda f: f["streak"], reverse=True)
     return {"friends": friends}
 

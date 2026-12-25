@@ -12,7 +12,8 @@
 //    rankup          the same, and it earns Platinum
 //    markrank        nothing prayed yet; "Mark" earns Platinum
 //    update          Gold from before there were ranks, nothing prayed yet
-//    lost            Legend with a new streak of 5
+//    again           a lost Gold streak, and today's prayer earns Bronze once more
+//    zero            friends whose streak is over: their flames are out
 //    new             never prayed, no friends
 //    requests        three people waiting
 //    gap, night      between sunrise and Dhuhr; after midnight
@@ -40,7 +41,7 @@ struct StreaksPreviewHarness: View {
         defaults.removePersistentDomain(forName: "streaks.preview")
         let memory = StreakMemory(account: "preview", defaults: defaults)
         if sample.isLitUp { memory.litUp(on: DayKey.string(for: sample.now)) }
-        if let rank = sample.shownRank { memory.rankWasShown(rank) }
+        if let rank = sample.shownRank { memory.rankWasSeen(rank, on: sample.shownDay ?? DayKey.string(for: sample.now)) }
         self.memory = memory
         _records = State(initialValue: sample.records)
         _model = StateObject(wrappedValue: {
@@ -77,6 +78,8 @@ struct StreaksSample {
     var startsSmall = false
     var isLitUp = true
     var shownRank: StreakRank? = .legend
+    /// Nil for today.
+    var shownDay: String?
     var answer = Answer.list
     var isDrawn = true
 
@@ -125,8 +128,14 @@ struct StreaksSample {
             records = Self.days(60, week: [5, 5, 4, 5, 0])
             isLitUp = false
             shownRank = .gold
-        case "lost":
-            records = Self.days(5, week: [5, 5, 4, 5, 4]).merging(Self.days(372, before: 40, week: [])) { new, _ in new }
+        case "again":
+            records = Self.days(3, week: [0, 0, 5, 5, 1]).merging(Self.days(43, before: 6, week: [])) { new, _ in new }
+            isLitUp = false
+            shownRank = .gold
+            shownDay = "2026-12-05"
+        case "zero":
+            friends = Self.evening + [Self.friend("zaid", 6, 0, [.maghrib]), Self.friend("sami", 1, 0, [])]
+            startsSmall = true
         case "new":
             records = [:]
             friends = []
@@ -150,10 +159,10 @@ struct StreaksSample {
         case "long":
             isDrawn = false
             friends = [
-                StreakEntry(id: "a", name: "Muhammad Abdur-Rahman ibn Abdullah", streak: 1_024, completedToday: [.fajr, .dhuhr], bestStreak: 1_024),
-                StreakEntry(id: "b", name: "Fatimah Az-Zahra", streak: 12_345, completedToday: Set(Prayer.allCases), bestStreak: 12_345),
+                StreakEntry(id: "a", name: "Muhammad Abdur-Rahman ibn Abdullah", streak: 1_024, completedToday: [.fajr, .dhuhr]),
+                StreakEntry(id: "b", name: "Fatimah Az-Zahra", streak: 12_345, completedToday: Set(Prayer.allCases)),
                 StreakEntry(id: "c", name: "Khadijah bint Khuwaylid", streak: 187, completedToday: [], privacy: .streakOnly),
-                StreakEntry(id: "d", name: "عبد الرحمن", streak: 18, completedToday: [.fajr], nudgedToday: [.maghrib], bestStreak: 80),
+                StreakEntry(id: "d", name: "عبد الرحمن", streak: 18, completedToday: [.fajr], nudgedToday: [.maghrib]),
             ]
             records = Self.days(1_132, week: [5, 5, 4, 5, 3])
         case "offline": answer = .offline
@@ -199,7 +208,7 @@ struct StreaksSample {
     private static func friend(_ name: String, _ look: Int, _ streak: Int, _ prayed: [Prayer],
                                nudged: Set<Prayer> = []) -> StreakEntry {
         StreakEntry(id: name, name: name, streak: streak, completedToday: Set(prayed), avatar: photo(look),
-                    nudgedToday: nudged, bestStreak: streak)
+                    nudgedToday: nudged)
     }
 
     /// December, all green but for a few days.

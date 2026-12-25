@@ -32,7 +32,7 @@ final class StreaksModelTests: XCTestCase {
     }
 
     private func friend(_ id: String, _ streak: Int, _ prayed: Set<Prayer> = []) -> StreakEntry {
-        StreakEntry(id: id, name: id, streak: streak, completedToday: prayed, bestStreak: streak + 10)
+        StreakEntry(id: id, name: id, streak: streak, completedToday: prayed)
     }
 
     private func model(now: Date? = nil, onLoaded: @escaping ([StreakEntry]) -> Void = { _ in }) -> StreaksModel {
