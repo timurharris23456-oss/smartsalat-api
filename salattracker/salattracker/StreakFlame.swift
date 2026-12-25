@@ -20,12 +20,15 @@ struct StreakFlame: UIViewRepresentable {
     var moves = true
     /// False freezes it where it is, to pick up again later.
     var isRunning = true
+    /// How much of its light and sparks are left (none in the small card).
+    var air: CGFloat = 1
 
     func makeUIView(context: Context) -> StreakFlameView {
         let view = StreakFlameView()
         view.show(rank: rank, isLit: isLit, size: size, animated: false)
         view.moves = moves
         view.isRunning = isRunning
+        view.air = air
         return view
     }
 
@@ -33,6 +36,7 @@ struct StreakFlame: UIViewRepresentable {
         view.show(rank: rank, isLit: isLit, size: size, animated: context.transaction.animation != nil)
         view.moves = moves
         view.isRunning = isRunning
+        view.air = air
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: StreakFlameView, context: Context) -> CGSize? {
@@ -78,17 +82,29 @@ final class StreakFlameView: UIView {
     private let halo = CALayer()
     private let flame = CALayer()
     private let reveal = CAGradientLayer()
+    private let sky = CALayer()
     private let sparkLayers = StreakFlameView.sparks.map { _ in CALayer() }
     private var look: Look?
 
     var moves = false { didSet { if moves != oldValue { updateAnimations() } } }
     var isRunning = true { didSet { if isRunning != oldValue { updateClock() } } }
+    var air: CGFloat = 1 {
+        didSet {
+            guard air != oldValue else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            halo.opacity = Float(air)
+            sky.opacity = Float(air)
+            CATransaction.commit()
+        }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         layer.addSublayer(body)
+        layer.addSublayer(sky)
         body.addSublayer(smoke)
         body.addSublayer(fire)
         fire.addSublayer(halo)
@@ -103,7 +119,7 @@ final class StreakFlameView: UIView {
         reveal.endPoint = CGPoint(x: 0.5, y: 1)
         for spark in sparkLayers {
             spark.opacity = 0
-            layer.addSublayer(spark)
+            sky.addSublayer(spark)
         }
     }
 
@@ -138,7 +154,9 @@ final class StreakFlameView: UIView {
         body.anchorPoint = Self.foot
         body.position = CGPoint(x: size * Self.foot.x, y: size * Self.foot.y)
         let margin = size * RankArt.haloMargin
-        for layer in [smoke, fire, flame] { layer.frame = box }
+        for layer in [fire, flame, sky] { layer.frame = box }
+        // Smoke is a little smaller than fire.
+        smoke.frame = CGRect(x: size * 0.0425, y: size * 0.053, width: size * 0.915, height: size * 0.915)
         halo.frame = box.insetBy(dx: -margin, dy: -margin)
         for (layer, spark) in zip(sparkLayers, Self.sparks) {
             let width = spark.width * size / 166

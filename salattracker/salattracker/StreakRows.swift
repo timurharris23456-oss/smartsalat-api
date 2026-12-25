@@ -144,6 +144,8 @@ struct StreakCardBackground: View {
     var isMine = false
     var hasGoldEdge = false
     var corner: CGFloat = 20
+    /// Fainter, for a sheet full of cards.
+    var isQuiet = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
@@ -153,7 +155,7 @@ struct StreakCardBackground: View {
                 shape.fill(LinearGradient(colors: [Color(hex: 0xC98518).opacity(0.38), Color(hex: 0xB47614).opacity(0.13)],
                                           startPoint: .leading, endPoint: .trailing))
             } else {
-                shape.fill(StreakTone.card)
+                shape.fill(StreakTone.card).opacity(isQuiet ? 0.58 : 1)
             }
             if isMine || hasGoldEdge {
                 shape.strokeBorder(StreakTone.goldEdge.opacity(isMine ? 0.95 : 0.75), lineWidth: 1.25)
@@ -170,6 +172,8 @@ struct StreakListRow: View {
     let placed: PlacedEntry
     let moment: PrayerMoment
     var isFriday = false
+    /// Mine while the page still shows the one before (`StreakMoment`).
+    var shownRank: StreakRank?
     let onOpen: () -> Void
     let onMark: (Prayer) -> Void
     let onNudge: (Prayer) -> Void
@@ -177,6 +181,7 @@ struct StreakListRow: View {
     @ScaledMetric(relativeTo: .body) private var type: CGFloat = 1
 
     private var entry: StreakEntry { placed.entry }
+    private var rank: StreakRank { shownRank ?? entry.rank }
     private var action: RowAction { RowAction(for: entry, at: moment) }
 
     var body: some View {
@@ -210,6 +215,13 @@ struct StreakListRow: View {
         }
     }
 
+    /// What the name and its badge ask for, so a short name leaves room for "Nudge".
+    private var nameWidth: CGFloat {
+        let font = UIFont.systemFont(ofSize: 16.5 * type, weight: .bold)
+        let name = (entry.name as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+        return min(96, max(88, name + (rank.badge == nil ? 0 : 7 + 23 * min(type, 1.3))))
+    }
+
     private func content(_ isTight: Bool) -> some View {
         HStack(spacing: 0) {
             Text("\(placed.place).")
@@ -227,7 +239,7 @@ struct StreakListRow: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    if let badge = RankPicture(badge: entry.rank, size: 23 * min(type, 1.3)) { badge }
+                    if let badge = RankPicture(badge: rank, size: 23 * min(type, 1.3)) { badge }
                 }
                 .frame(height: 20 * type)
                 if entry.isStreakOnly {
@@ -241,10 +253,10 @@ struct StreakListRow: View {
                 }
             }
             .padding(.leading, 10)
-            .frame(minWidth: 96, idealWidth: 96, maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: nameWidth, idealWidth: nameWidth, maxWidth: .infinity, alignment: .leading)
             .layoutPriority(-1)
             HStack(spacing: 1.5) {
-                RankPicture(flame: entry.rank, size: 25 * min(type, 1.3))
+                RankPicture(flame: rank, size: 25 * min(type, 1.3))
                 Text(StreakWords.number(entry.streak))
                     .font(.system(size: 18 * min(type, 1.4), weight: .heavy))
                     .foregroundStyle(.white)
@@ -302,7 +314,7 @@ struct StreakListRow: View {
 
     private var spoken: String {
         var parts = ["\(StreakWords.place(placed.place)) place", entry.name]
-        if entry.rank != .starter { parts.append("\(entry.rank.name) rank") }
+        if rank != .starter { parts.append("\(rank.name) rank") }
         parts.append("\(StreakWords.number(entry.streak)) day streak")
         if entry.isStreakOnly {
             parts.append("shares only the streak")

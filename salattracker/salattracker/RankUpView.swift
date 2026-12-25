@@ -6,7 +6,9 @@
 //  Everything on it is still; it only fades in and out.
 //
 
+import LinkPresentation
 import SwiftUI
+import UIKit
 
 struct RankUpView: View {
     let rank: StreakRank
@@ -55,23 +57,24 @@ struct RankUpView: View {
         .presentationBackground(.clear)
         .onAppear { withAnimation(.easeInOut(duration: 0.7)) { isVisible = true } }
         .sensoryFeedback(.success, trigger: isVisible) { _, isVisible in isVisible }
-        .sheet(item: $share) { ActivityView(items: [$0.image]).presentationDetents([.medium, .large]) }
+        .sheet(item: $share) { ActivityView(items: [RankShareItem(rank: rank, image: $0.image)]).presentationDetents([.medium, .large]) }
     }
 
     private func words(k: CGFloat) -> some View {
         VStack(spacing: 0) {
             Text("NEW RANK")
-                .font(.system(size: 13 * type, weight: .bold))
+                .font(.system(size: 13.4 * type, weight: .heavy))
                 .tracking(2.4)
+                .padding(.top, 1.5)
                 .foregroundStyle(.white.opacity(0.88))
             Text(rank.name)
-                .font(Theme.exactFont(size: 77 * k, .semibold))
+                .font(Theme.exactFont(size: 63.5 * k, .semibold))
                 .foregroundStyle(LinearGradient(colors: [.white, Color(hex: 0xF4ECDF)], startPoint: .top, endPoint: .bottom))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
+                .fixedSize()
                 .shadow(color: .black.opacity(0.25), radius: 10, y: 3)
                 .frame(height: 74 * k)
-                .capCentered(77 * k)
+                .capCentered(63.5 * k)
+                .padding(.top, -4 * k)
             Text("\(StreakWords.days(rank.days)) in a row, MashaAllah.\nYour flame has a new color.")
                 .font(.system(size: 17 * type, weight: .semibold))
                 .lineSpacing(4.5)
@@ -148,6 +151,9 @@ private struct RankLight: View {
                         .init(color: .clear, location: 0.10), .init(color: .black, location: 0.25),
                         .init(color: .black.opacity(0.8), location: 0.42), .init(color: .clear, location: 0.68),
                     ], center: middle, startRadius: 0, endRadius: reach))
+                    // Gone before the buttons.
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.52), .init(color: .clear, location: 0.85)],
+                                         startPoint: .top, endPoint: .bottom))
                 RadialGradient(colors: [look.glow.color.opacity(0.34), .clear], center: middle,
                                startRadius: 0, endRadius: min(proxy.size.width, proxy.size.height) * 0.62)
                 StarField(count: 70, seed: 23, maxY: 0.66, opacity: 0.75,
@@ -179,6 +185,29 @@ private struct RankLight: View {
 }
 
 // MARK: - To share
+
+/// The picture, with a name and a small preview at the top of the share sheet.
+private final class RankShareItem: NSObject, UIActivityItemSource {
+    let rank: StreakRank
+    let image: UIImage
+
+    init(rank: StreakRank, image: UIImage) {
+        self.rank = rank
+        self.image = image
+    }
+
+    func activityViewControllerPlaceholderItem(_ controller: UIActivityViewController) -> Any { image }
+
+    func activityViewController(_ controller: UIActivityViewController,
+                                itemForActivityType type: UIActivity.ActivityType?) -> Any? { image }
+
+    func activityViewControllerLinkMetadata(_ controller: UIActivityViewController) -> LPLinkMetadata? {
+        let metadata = LPLinkMetadata()
+        metadata.title = "\(rank.name) · \(StreakWords.days(rank.days)) in a row"
+        metadata.iconProvider = NSItemProvider(object: RankArt.badge(rank, size: 60) ?? image)
+        return metadata
+    }
+}
 
 /// A 1080 × 1920 picture of the badge.
 struct RankShareCard: View {

@@ -47,6 +47,19 @@ extension View {
     func streakSheet(_ look: StreakLook) -> some View { modifier(StreakSheet(look: look)) }
 }
 
+private extension View {
+    /// What scrolls up under a sheet's title fades away instead of being cut off.
+    func fadesUnderTitle() -> some View {
+        mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 10)
+                Color.black
+            }
+            .ignoresSafeArea(edges: .bottom)
+        }
+    }
+}
+
 struct SheetTitle: View {
     let title: String
     @Environment(\.dismiss) private var dismiss
@@ -62,8 +75,8 @@ struct SheetTitle: View {
             CloseButton { dismiss() }
         }
         .padding(.horizontal, 22.5)
-        .padding(.top, 32)
-        .padding(.bottom, 8)
+        .padding(.top, 31)
+        .padding(.bottom, 3)
     }
 }
 
@@ -107,10 +120,10 @@ struct PartingButtons: View {
 extension View {
     /// Asks before anything is done.
     func confirms(_ parting: Binding<Parting?>, _ model: StreaksModel, then: @escaping () -> Void = {}) -> some View {
-        confirmationDialog(
+        alert(
             parting.wrappedValue?.title ?? "",
             isPresented: Binding(get: { parting.wrappedValue != nil }, set: { if !$0 { parting.wrappedValue = nil } }),
-            titleVisibility: .visible, presenting: parting.wrappedValue
+            presenting: parting.wrappedValue
         ) { chosen in
             Button(chosen.button, role: .destructive) {
                 Task { await model.part(from: chosen.friend.id, chosen.farewell) }
@@ -207,7 +220,7 @@ struct FriendsSheet: View {
                     }
                     heading("Your friend code")
                     codeCard
-                    heading("Have a friend's code?")
+                    heading("Have a friend’s code?")
                     AddByCode(model: model)
                     if !model.friends.isEmpty {
                         heading("Your friends")
@@ -221,6 +234,7 @@ struct FriendsSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.basedOnSize)
+            .fadesUnderTitle()
         }
         .overlay(alignment: .bottom) { ProblemNote(model: model) }
         .confirms($parting, model)
@@ -239,7 +253,7 @@ struct FriendsSheet: View {
 
     private var codeCard: some View {
         VStack(spacing: 11) {
-            FriendCodeText(code: code, size: 38)
+            FriendCodeText(code: code, size: 39)
             FriendCodeButtons(code: code, wideHeight: 45)
         }
         .padding(.horizontal, 13)
@@ -329,6 +343,7 @@ private struct AddByCode: View {
                 .font(.system(size: 16 * type, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white)
                 .keyboardType(.numberPad)
+                .tint(StreakTone.goldText)
                 .focused($isFocused)
                 .onChange(of: code) { _, new in
                     let digits = String(new.filter { ("0"..."9").contains($0) }.prefix(6))
@@ -413,10 +428,11 @@ struct RanksSheet: View {
                         .padding(.top, 7)
                 }
                 .padding(.horizontal, 18.5)
-                .padding(.top, 9)
+                .padding(.top, 10)
                 .padding(.bottom, 16)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .fadesUnderTitle()
         }
         .streakSheet(look)
     }
@@ -425,7 +441,7 @@ struct RanksSheet: View {
         let isMine = rank == mine.rank
         return HStack(spacing: 0) {
             Group {
-                if let badge = RankPicture(badge: rank, size: 44) { badge } else { RankPicture(flame: rank, size: 50) }
+                if let badge = RankPicture(badge: rank, size: 52) { badge } else { RankPicture(flame: rank, size: 50) }
             }
             .frame(width: 68)
             VStack(alignment: .leading, spacing: 1.5) {
@@ -435,12 +451,13 @@ struct RanksSheet: View {
                 Text(rank == .starter ? "Where everyone starts" : StreakWords.days(rank.days))
                     .font(.system(size: 13.5 * type, weight: .medium))
                     .foregroundStyle(StreakTone.subtle)
+                    .lineLimit(type > 1.3 ? 2 : 1)
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.leading, 3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if rank != .starter { RankPicture(flame: rank, size: 37) }
+            if rank != .starter { RankPicture(flame: rank, size: 39) }
             state(rank)
                 .font(.system(size: 14 * type, weight: .bold))
                 .lineLimit(1)
@@ -449,7 +466,7 @@ struct RanksSheet: View {
                 .padding(.trailing, 14.5)
         }
         .frame(minHeight: 66 * max(1, 0.4 + 0.6 * type))
-        .background(StreakCardBackground(isMine: isMine))
+        .background(StreakCardBackground(isMine: isMine, isQuiet: true))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(rank))
     }

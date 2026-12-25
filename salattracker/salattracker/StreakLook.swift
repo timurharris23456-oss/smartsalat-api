@@ -72,7 +72,7 @@ struct StreakLook: Equatable {
         let full: [(Tint, Double)] = [(sky[0], 0), (sky[1], 0.20), (sky[2], 0.42), (sky[3], 0.56), (page, 0.70)]
         let small: [(Tint, Double)] = [
             (sky[1].mixed(0.3, sky[0]), 0), (sky[2].mixed(0.45, sky[1]).mixed(0.25, page), 0.15),
-            (sky[2].mixed(0.45, sky[1]).mixed(0.25, page).mixed(0.35, sky[3]), 0.205), (sky[3], 0.262), (page, 0.52),
+            (sky[2].mixed(0.45, sky[1]).mixed(0.25, page).mixed(0.35, sky[3]), 0.205), (sky[3].mixed(0.15, page), 0.262), (page, 0.52),
         ]
         return zip(full, small).map { full, small in
             Gradient.Stop(color: full.0.mixed(collapsed, small.0).color,
@@ -82,7 +82,7 @@ struct StreakLook: Equatable {
 
     /// The colours of a sheet over the page.
     var sheet: LinearGradient {
-        let top = sky[1].mixed(0.49, sky[0]).mixed(0.18, Self.page)
+        let top = sky[1].mixed(0.49, sky[0]).mixed(0.05, sky[2]).mixed(0.24, Self.page)
         return LinearGradient(stops: [
             .init(color: top.color, location: 0),
             .init(color: top.mixed(0.14, Self.page).color, location: 0.16),

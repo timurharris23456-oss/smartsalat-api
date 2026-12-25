@@ -61,7 +61,10 @@ struct FriendSheet: View {
                     PartingButtons(friend: entry) { parting = $0 }
                 } label: {
                     RoundSymbol(name: "ellipsis", symbol: 16)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
+                .padding(-3)
                 .accessibilityLabel("More")
             }
         }

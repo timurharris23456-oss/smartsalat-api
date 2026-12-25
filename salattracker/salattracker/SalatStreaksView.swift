@@ -370,6 +370,7 @@ struct StreaksPage: View {
                             onAccept: { Task { await model.answer(request, accept: true) } },
                             onDecline: { Task { await model.answer(request, accept: false) } },
                             onSeeAll: { sheet = .friends })
+                    .padding(.top, 1.5)
                     .padding(.bottom, 13)
                     .transition(.opacity)
             }
@@ -422,6 +423,7 @@ struct StreaksPage: View {
     @ViewBuilder
     private func row(_ placed: PlacedEntry) -> some View {
         let row = StreakListRow(placed: placed, moment: moment, isFriday: isFriday,
+                                shownRank: placed.entry.isYou ? shown.rank : nil,
                                 onOpen: { sheet = .person(placed.id) }, onMark: mark,
                                 onNudge: { prayer in Task { await model.nudge(placed.id, for: prayer) } })
         if placed.entry.isYou {

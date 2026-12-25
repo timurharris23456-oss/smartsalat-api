@@ -29,6 +29,13 @@ struct StreakSky: View {
                 .frame(width: 472 * layout.k, height: 472 * layout.k)
                 .position(x: layout.ring.x, y: layout.ring.y - away)
                 .opacity(look.isDusk ? 0 : 1 - small)
+            // What is left of it behind the small card.
+            Ellipse()
+                .fill(RadialGradient(colors: [look.glow.mixed(0.5, look.sky[2]).color.opacity(0.24), .clear],
+                                     center: .center, startRadius: 0, endRadius: 190 * layout.k))
+                .frame(width: 380 * layout.k, height: 380 * layout.k)
+                .position(x: layout.ring.x, y: layout.cardTop)
+                .opacity(look.isDusk ? 0 : small)
             StarField(count: 78, seed: 11, maxY: 0.98, opacity: 0.8, textAreas: Self.clear, size: 1.25)
                 .frame(height: layout.ring.y + 20 * layout.k)
                 .opacity(1 - 1.4 * small)
@@ -61,7 +68,7 @@ struct StreakHero: View {
         let away = layout.pins && !reduceMotion ? 0 : max(0, scroll.offset)
         ZStack(alignment: .topLeading) {
             if small > 0.01 {
-                card.opacity(reduceMotion ? ramp(small, 0.75, 1) : ramp(small, 0.45, 0.95))
+                card(small).opacity(reduceMotion ? ramp(small, 0.75, 1) : ramp(small, 0.5, 0.95))
             }
             Group {
                 ring(morph)
@@ -78,11 +85,23 @@ struct StreakHero: View {
         .accessibilityHidden(true)
     }
 
+    // MARK: On the way
+
+    /// The ring grows smaller with the flame and the number still in it. Only in the
+    /// second half do they part and go to their places in the card.
+    private func radius(_ small: CGFloat) -> CGFloat { blend(layout.ringRadius, Self.smallRadius, small) }
+
+    private func place(_ below: CGFloat, to end: CGPoint, _ small: CGFloat) -> CGPoint {
+        let inRing = CGPoint(x: layout.ring.x,
+                             y: blend(layout.ring.y, middle, small) + below * radius(small) / layout.ringRadius)
+        let share = ramp(small, 0.42, 0.96)
+        return blend(inRing, end, share * share * (3 - 2 * share))
+    }
+
     // MARK: The big ring
 
     private func ring(_ small: CGFloat) -> some View {
-        let place = blend(layout.ring, smallRing, small)
-        let radius = blend(layout.ringRadius, Self.smallRadius, small)
+        let radius = radius(small)
         return ZStack {
             // It is drawn once at its full size; scrolling only makes the drawing smaller.
             StreakRing(fraction: mine.ring, look: look, radius: layout.ringRadius, line: layout.ringLine,
@@ -94,17 +113,17 @@ struct StreakHero: View {
                     .opacity(ramp(small, 0.45, 0.8))
             }
         }
-        .position(place)
+        .position(place(0, to: smallRing, small))
     }
 
     private func goal(_ small: CGFloat) -> some View {
-        HStack(spacing: 7.5 * layout.k) {
-            if let next = mine.rank.next { RankPicture(badge: next, size: 24.5 * layout.k) }
+        HStack(spacing: 5.5 * layout.k) {
+            if let next = mine.rank.next { RankPicture(badge: next, size: 27 * layout.k) }
             Text(mine.goal)
                 .font(.system(size: 14.7 * layout.k, weight: .bold))
                 .foregroundStyle(.white)
         }
-        .padding(.leading, (mine.rank.next == nil ? 15 : 8) * layout.k)
+        .padding(.leading, (mine.rank.next == nil ? 15 : 6.5) * layout.k)
         .padding(.trailing, 13 * layout.k)
         .frame(height: 31.5 * layout.k)
         .background(Color(hex: 0x1C152E).opacity(0.94), in: Capsule())
@@ -116,10 +135,10 @@ struct StreakHero: View {
 
     private func flame(_ small: CGFloat) -> some View {
         StreakFlame(rank: mine.rank, isLit: mine.isLit, size: layout.flameSize,
-                    moves: !reduceMotion, isRunning: isLive)
+                    moves: !reduceMotion, isRunning: isLive, air: 1 - ramp(small, 0.35, 0.9))
             .frame(width: layout.flameSize, height: layout.flameSize)
-            .scaleEffect(blend(1, Self.smallFlame / layout.flameSize, small))
-            .position(blend(layout.flame, cardFlame, small))
+            .scaleEffect(max(Self.smallFlame / layout.flameSize, radius(small) / layout.ringRadius))
+            .position(place(layout.flame.y - layout.ring.y, to: cardFlame, small))
     }
 
     private func number(_ small: CGFloat) -> some View {
@@ -134,8 +153,8 @@ struct StreakHero: View {
             .contentTransition(reduceMotion ? .opacity : .numericText(value: Double(mine.streak)))
             .shadow(color: .black.opacity(0.42), radius: 9 * layout.k, y: 2)
             .fixedSize()
-            .scaleEffect(blend(1, smallNumberSize / size, small))
-            .position(blend(CGPoint(x: layout.ring.x, y: layout.numberY), cardNumber, small))
+            .scaleEffect(max(min(1, smallNumberSize / size), radius(small) / layout.ringRadius))
+            .position(place(layout.numberY - layout.ring.y, to: cardNumber, small))
     }
 
     // MARK: The small card
@@ -151,7 +170,7 @@ struct StreakHero: View {
     private var cardFlame: CGPoint { CGPoint(x: layout.margin + 31, y: middle - 2) }
     private var cardNumber: CGPoint { CGPoint(x: layout.margin + 61 + smallNumberWidth / 2, y: middle + 0.5) }
 
-    private var card: some View {
+    private func card(_ small: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
         let words = layout.margin + 61 + smallNumberWidth + 11
         return ZStack(alignment: .topLeading) {
@@ -171,10 +190,13 @@ struct StreakHero: View {
             .minimumScaleFactor(0.6)
             .frame(width: max(40, smallRing.x - 28 - words), height: layout.cardHeight, alignment: .leading)
             .offset(x: words, y: layout.cardTop)
+            // Once the number and the ring are out of the way.
+            .opacity(reduceMotion ? 1 : ramp(small, 0.84, 1))
             Text("\(mine.today.count)/5")
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(.white)
                 .position(smallRing)
+                .opacity(reduceMotion ? 1 : ramp(small, 0.84, 1))
             if reduceMotion {
                 // Nothing flies into the card, so it has its own flame, number and ring.
                 Group {
@@ -243,8 +265,8 @@ struct StreakRing: View, Animatable {
         let angle = share * 2 * .pi
         return ZStack {
             Circle()
-                .fill(RadialGradient(colors: [.white.opacity(0.75), .white.opacity(0)], center: .center,
-                                     startRadius: line * 0.2, endRadius: line * 0.72))
+                .fill(RadialGradient(colors: [.white.opacity(0.55), .white.opacity(0)], center: .center,
+                                     startRadius: line * 0.2, endRadius: line * 0.66))
                 .frame(width: line * 1.44, height: line * 1.44)
             Circle().fill(.white).frame(width: line * 0.62, height: line * 0.62)
         }
@@ -305,6 +327,11 @@ struct StreakLine: View {
     let mine: MyStreak
     let type: CGFloat
 
+    /// One goes before the other comes, so their words are never on top of each other.
+    private static let swap = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.easeInOut(duration: 0.6).delay(0.5)),
+        removal: .opacity.animation(.easeOut(duration: 0.4)))
+
     var body: some View {
         ZStack {
             if let invitation = mine.invitation {
@@ -317,7 +344,7 @@ struct StreakLine: View {
                     .frame(height: 32 * type)
                     .background(StreakTone.gold, in: Capsule())
                     .shadow(color: Color(hex: 0xF2A02E).opacity(0.35), radius: 9, y: 3)
-                    .transition(.opacity)
+                    .transition(Self.swap)
             } else {
                 HStack(spacing: 8) {
                     if let badge = RankPicture(badge: mine.rank, size: 25 * type) { badge }
@@ -327,7 +354,7 @@ struct StreakLine: View {
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .transition(.opacity)
+                .transition(Self.swap)
             }
         }
         .padding(.horizontal, 20)
