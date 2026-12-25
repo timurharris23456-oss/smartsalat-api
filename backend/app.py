@@ -796,8 +796,14 @@ PRIVACY_EFFECTIVE = "December 24, 2026"
 PRIVACY_EMAIL = "support@smartsalat.app"
 
 # Word for word what the app shows (PrivacyPolicy.swift); tests/test_privacy.py checks.
-# RELEASE DAY of app 1.4: the app already has policy version 3. Put its new words under
-# "Who Can See It" here too, and set the date above and in the app to that day.
+# RELEASE DAY of app 1.4: the app already has policy version 3. Then, here:
+#   1. Set the date above to that day, the same as in the app.
+#   2. "Information Collected Automatically", after "Login session", add the line:
+#        • Privacy policy: which version of this policy you accepted.
+#   3. "Who Can See It", Friends, instead of "see which prayers you marked today and how
+#      many you prayed on each day," write:
+#        see which of the five daily prayers you marked, today and on past days,
+#   4. Empty WAITING in tests/test_privacy.py (WAITING = []) and run the tests.
 PRIVACY_SECTIONS = [
     ("Overview", """\
 SmartSalat ("the App", "we", "us") helps you track your daily prayers, see \

@@ -447,11 +447,15 @@ final class AppleSignInTests: XCTestCase {
     private var saidVersion: Int? { said.last?["version"] as? Int }
     private func accept(_ version: Int) { UserDefaults.standard.set(version, forKey: PrivacyPolicy.acceptedKey) }
 
-    func testVersion3SaysWhatFriendsSee() {
+    func testVersion3SaysWhatFriendsSeeAndWhatIsSaved() {
         XCTAssertGreaterThanOrEqual(PrivacyPolicy.currentVersion, 3)
         XCTAssertTrue(PrivacyPolicy.sections.contains {
             $0.title == "Who Can See It"
                 && $0.body.contains("which of the five daily prayers you marked, today and on past days, and they can nudge you.")
+        })
+        XCTAssertTrue(PrivacyPolicy.sections.contains {
+            $0.title == "Information Collected Automatically"
+                && $0.body.contains("\n• Privacy policy: which version of this policy you accepted.\n")
         })
     }
 

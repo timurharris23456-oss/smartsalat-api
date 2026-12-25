@@ -6,11 +6,11 @@
 //  backend, which App Store Connect requires as a public URL) must say the same,
 //  word for word; backend/tests/test_privacy.py checks that.
 //
-//  BEFORE RELEASING 1.4: version 3 below has new words under "Who Can See It" that the
-//  website doesn't have yet, and its date is still the one of version 2.
+//  BEFORE RELEASING 1.4: version 3 below says two things that the website doesn't say
+//  yet, and its date is still the one of version 2.
 //    1. Here: set `effectiveDate` to the release day, then delete the #warning.
-//    2. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and copy the new words
-//       into PRIVACY_SECTIONS. The website changes when that is pushed to main.
+//    2. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and make the two changes
+//       written above PRIVACY_SECTIONS. The website changes when that is pushed to main.
 //
 
 import Foundation
@@ -78,6 +78,7 @@ enum PrivacyPolicy {
          friends' nudges can reach you.
          • Login session: a random token keeps you logged in. It is kept in your \
          device's Keychain and stops working after 180 days.
+         • Privacy policy: which version of this policy you accepted.
          • Technical data: our server uses your IP address for a short time to \
          limit repeated attempts, and our hosting provider may process it whenever \
          the App connects, as with any online service.
