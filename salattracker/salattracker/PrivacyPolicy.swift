@@ -6,7 +6,7 @@
 //  backend, which App Store Connect requires as a public URL) must say the same,
 //  word for word; backend/tests/test_privacy.py checks that.
 //
-//  BEFORE RELEASING 1.4: version 3 below says two things that the website doesn't say
+//  BEFORE RELEASING 1.5: version 3 below says two things that the website doesn't say
 //  yet, and its date is still the one of version 2.
 //    1. Here: set `effectiveDate` to the release day, then delete the #warning.
 //    2. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and make the two changes
@@ -20,7 +20,7 @@ enum PrivacyPolicy {
     /// From 3 on, friends may see which prayers were marked on past days: the server
     /// sends them only for people who accepted that (PAST_DAYS_POLICY in app.py).
     static let currentVersion = 3
-    #warning("Before releasing 1.4: set the privacy policy date to the release day, here and in backend/app.py")
+    #warning("Before releasing 1.5: set the privacy policy date to the release day, here and in backend/app.py")
     static let effectiveDate = "December 24, 2026"
 
     /// Where this phone keeps the version that was accepted.

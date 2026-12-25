@@ -76,7 +76,7 @@ extension PrayerMoment {
 /// What is known about the prayers of a day.
 enum DayPrayers: Equatable {
     case these(Set<Prayer>)
-    /// So many, but not which ones: all that a server from before app 1.4 says about a
+    /// So many, but not which ones: all that a server from before app 1.5 says about a
     /// friend's past days.
     case some(Int)
 

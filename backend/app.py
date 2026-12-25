@@ -463,7 +463,7 @@ PAST_DAYS_POLICY = 3
 def shares_past_days(user_doc: dict) -> bool:
     """Whether friends may see which prayers the user marked on past days, not only how
     many. They must share their prayers and have accepted a policy that says so. Apps
-    before 1.4 never send what was accepted, so their users share only the counts."""
+    before 1.5 never send what was accepted, so their users share only the counts."""
     return friend_privacy(user_doc) == "full" and (user_doc.get("policyVersion") or 0) >= PAST_DAYS_POLICY
 
 
@@ -796,7 +796,7 @@ PRIVACY_EFFECTIVE = "December 24, 2026"
 PRIVACY_EMAIL = "support@smartsalat.app"
 
 # Word for word what the app shows (PrivacyPolicy.swift); tests/test_privacy.py checks.
-# RELEASE DAY of app 1.4: the app already has policy version 3. Then, here:
+# RELEASE DAY of app 1.5: the app already has policy version 3. Then, here:
 #   1. Set the date above to that day, the same as in the app.
 #   2. "Information Collected Automatically", after "Login session", add the line:
 #        • Privacy policy: which version of this policy you accepted.

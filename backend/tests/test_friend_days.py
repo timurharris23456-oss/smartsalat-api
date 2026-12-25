@@ -114,7 +114,7 @@ class FriendDays(ServerTest):
         self.app.users.update_one({"_id": self.amina["username"]}, {"$unset": {"policyVersion": ""}})
 
     def test_never_accepted(self):
-        """Everyone with an app before 1.4: nothing was ever said to the server."""
+        """Everyone with an app before 1.5: nothing was ever said to the server."""
         self.forget_acceptance()
         self.assert_only_counts(self.month(self.amina, self.bilal))
         self.assertIsNone(self.ask("GET", "/me", token=self.amina["token"]).json()["policyVersion"])

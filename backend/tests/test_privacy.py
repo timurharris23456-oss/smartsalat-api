@@ -6,7 +6,7 @@ from pathlib import Path
 
 from server import ServerTest
 
-# RELEASE DAY of app 1.4: the app has these new words already, and the website gets them
+# RELEASE DAY of app 1.5: the app has these new words already, and the website gets them
 # that day. Then this can be emptied, and the two are compared as they are.
 WAITING = [
     ("see which prayers you marked today and how many you prayed on each day,",
