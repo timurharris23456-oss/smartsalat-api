@@ -72,7 +72,7 @@ final class OnboardingCoordinator: ObservableObject {
                  isCircle: true),
         TourStep(spotlight: .addFriend, tab: .streaks,
                  title: "Streak With Friends",
-                 message: "Add friends by their code for a shared leaderboard. Nudge them when they've missed a prayer, earn the All-5 badge, and tap anyone to see their prayer calendar.",
+                 message: "Add friends by their code for a shared leaderboard. Nudge them when they haven't prayed yet, reach new ranks with your streak, and tap anyone to see their prayer calendar.",
                  isCircle: true),
         TourStep(spotlight: .settings, tab: .tracker,
                  title: "Settings",

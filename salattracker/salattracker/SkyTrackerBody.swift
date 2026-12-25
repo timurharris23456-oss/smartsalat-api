@@ -37,6 +37,8 @@ struct SkyTrackerBody: View {
     let onToggleFard: (Prayer) -> Void
     let onSettings: () -> Void
     let onHistory: () -> Void
+    /// A tap on the streak chip.
+    let onStreak: () -> Void
     /// The streak chip has come to rest on a new number.
     var onStreakSettled: (Int) -> Void = { _ in }
 
@@ -79,6 +81,7 @@ struct SkyTrackerBody: View {
          onToggleFard: @escaping (Prayer) -> Void,
          onSettings: @escaping () -> Void,
          onHistory: @escaping () -> Void,
+         onStreak: @escaping () -> Void,
          onStreakSettled: @escaping (Int) -> Void = { _ in }) {
         self.data = data
         self.reduceMotion = reduceMotion
@@ -88,6 +91,7 @@ struct SkyTrackerBody: View {
         self.onToggleFard = onToggleFard
         self.onSettings = onSettings
         self.onHistory = onHistory
+        self.onStreak = onStreak
         self.onStreakSettled = onStreakSettled
         _counter = State(initialValue: StreakCounter(data.streak))
     }
@@ -252,34 +256,40 @@ struct SkyTrackerBody: View {
     }
 
     private var streakChip: some View {
-        HStack(spacing: 5) {
-            Text("🔥").font(.system(size: 15))
-                .modifier(FlamePop(trigger: celebration, reduceMotion: reduceMotion))
-                .modifier(FlameFlare(trigger: counter.landings))
-                .sparkEnd(.flame, active: counter.play != nil)
-            RollingNumber(counter.shown)
-                .font(Theme.monoNumber(.subheadline, .bold))
-                .foregroundStyle(.white)
-                // Completing the day rolls the number into place again.
-                .id(celebration)
-                .transition(reduceMotion ? .opacity : .push(from: .bottom))
+        Button(action: onStreak) {
+            HStack(spacing: 5) {
+                Text("🔥").font(.system(size: 15))
+                    .modifier(FlamePop(trigger: celebration, reduceMotion: reduceMotion))
+                    .modifier(FlameFlare(trigger: counter.landings))
+                    .sparkEnd(.flame, active: counter.play != nil)
+                RollingNumber(counter.shown)
+                    .font(Theme.monoNumber(.subheadline, .bold))
+                    .foregroundStyle(.white)
+                    // Completing the day rolls the number into place again.
+                    .id(celebration)
+                    .transition(reduceMotion ? .opacity : .push(from: .bottom))
+            }
+            .animation(TrackerMotion.roll, value: counter.shown)
+            .animation(reduceMotion ? TrackerMotion.fade : .spring(response: 0.6, dampingFraction: 0.75).delay(0.7),
+                       value: celebration)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .frame(minHeight: 34)
+            .background(chipGlow(.fill))
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(SkyTone.glass, lineWidth: 1))
+            .contentShape(Capsule().inset(by: -5))
         }
-        .animation(TrackerMotion.roll, value: counter.shown)
-        .animation(reduceMotion ? TrackerMotion.fade : .spring(response: 0.6, dampingFraction: 0.75).delay(0.7),
-                   value: celebration)
-        .lineLimit(1)
-        .fixedSize()
-        .padding(.horizontal, 12)
-        .frame(minHeight: 34)
-        .background(chipGlow(.fill))
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(SkyTone.glass, lineWidth: 1))
+        .buttonStyle(PressableStyle())
         .onGeometryChange(for: Bool.self) { [space = Self.scrollSpace] proxy in
             proxy.frame(in: .named(space)).midY > 0
         } action: { chipIsVisible = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Streak \(data.streak) days")
-        .accessibilityAddTraits(.isStaticText)
+        .accessibilityHint("Opens SalatStreaks")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onStreak() }
         // Outside the element, so VoiceOver's frame stays the size of the chip.
         .overlay(chipGlow(.edge))
         .background(chipGlow(.halo))

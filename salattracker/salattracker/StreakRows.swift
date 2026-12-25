@@ -1,0 +1,528 @@
+//
+//  StreakRows.swift
+//  salattracker
+//
+//  The pieces of the friends list: photos, buttons, a row for everyone, and the cards
+//  for a request and for my friend code. The sheets use them too.
+//
+
+import ImageIO
+import SwiftUI
+import UIKit
+
+// MARK: - Photo
+
+/// A profile photo, or the first letter of the name on a colour of its own.
+struct StreakAvatar: View {
+    let id: String
+    let name: String
+    let photo: Data?
+    let size: CGFloat
+    var edge = Color.white.opacity(0.22)
+    var line: CGFloat = 1.5
+
+    var body: some View {
+        Group {
+            if let photo, let image = AvatarThumbnails.image(photo, size: size) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Text(name.prefix(1).uppercased())
+                    .font(.system(size: size * 0.44, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(LinearGradient(colors: Self.colors(of: id), startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(edge, lineWidth: line))
+        .accessibilityHidden(true)
+    }
+
+    private static let palette: [(UInt, UInt)] = [
+        (0x74A9D8, 0x3F6FA3), (0xE8AE7E, 0xB4703F), (0x8CC9A0, 0x4A8F66), (0xA993DC, 0x6A52A8),
+        (0xDCBF63, 0xA08230), (0x72C2C0, 0x35817F), (0xE290A2, 0xAD5369), (0xB6A79A, 0x7A6A5C),
+    ]
+
+    /// Always the same for the same person.
+    private static func colors(of id: String) -> [Color] {
+        let sum = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        let pair = palette[sum % palette.count]
+        return [Color(hex: pair.0), Color(hex: pair.1)]
+    }
+}
+
+/// Photos at the size they are shown, so that a long list scrolls smoothly.
+private enum AvatarThumbnails {
+    private static let cache: NSCache<NSData, NSDictionary> = {
+        let cache = NSCache<NSData, NSDictionary>()
+        cache.countLimit = 160
+        return cache
+    }()
+
+    static func image(_ data: Data, size: CGFloat) -> UIImage? {
+        let pixels = Int(size * 3)
+        let key = data as NSData
+        let made = cache.object(forKey: key) as? [Int: UIImage] ?? [:]
+        if let image = made[pixels] { return image }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: pixels,
+        ]
+        guard let source = CGImageSourceCreateWithData(key, nil),
+              let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: picture)
+        cache.setObject(made.merging([pixels: image]) { $1 } as NSDictionary, forKey: key)
+        return image
+    }
+}
+
+// MARK: - Buttons
+
+/// Gold for the one thing to do, grey for the rest.
+struct StreakButtonStyle: ButtonStyle {
+    var isGold = true
+    /// Nil lets it be as wide as its words need.
+    var width: CGFloat? = nil
+    var height: CGFloat = 34
+    var side: CGFloat = 13
+    var size: CGFloat = 13.7
+    var corner: CGFloat? = nil
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: corner ?? height / 2, style: corner == nil ? .circular : .continuous)
+        configuration.label
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(isGold ? StreakTone.onGold : .white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.horizontal, width == nil ? side : 6)
+            .frame(maxWidth: width)
+            .frame(height: height)
+            .background {
+                if isGold {
+                    shape.fill(StreakTone.gold)
+                        .shadow(color: Color(hex: 0xF2A02E).opacity(0.30), radius: 8, y: 3)
+                } else {
+                    shape.fill(StreakTone.button)
+                        .overlay(shape.strokeBorder(.white.opacity(0.10), lineWidth: 1))
+                }
+            }
+            // Room for a finger, without taking any room on the page.
+            .padding(.vertical, max(0, (44 - height) / 2))
+            .contentShape(Rectangle())
+            .padding(.vertical, -max(0, (44 - height) / 2))
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(Theme.quickMotion, value: configuration.isPressed)
+    }
+}
+
+/// A round button with a symbol: close, more, decline.
+struct RoundSymbol: View {
+    let name: String
+    var size: CGFloat = 38
+    var symbol: CGFloat = 14
+    var weight: Font.Weight = .bold
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: symbol, weight: weight))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(StreakTone.button, in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.10), lineWidth: 1))
+            .padding(max(0, (44 - size) / 2))
+            .contentShape(Circle())
+            .padding(-max(0, (44 - size) / 2))
+    }
+}
+
+struct StreakCardBackground: View {
+    var isMine = false
+    var hasGoldEdge = false
+    var corner: CGFloat = 20
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        ZStack {
+            if isMine {
+                shape.fill(Color(hex: 0x221705).opacity(0.55))
+                shape.fill(LinearGradient(colors: [Color(hex: 0xC98518).opacity(0.38), Color(hex: 0xB47614).opacity(0.13)],
+                                          startPoint: .leading, endPoint: .trailing))
+            } else {
+                shape.fill(StreakTone.card)
+            }
+            if isMine || hasGoldEdge {
+                shape.strokeBorder(StreakTone.goldEdge.opacity(isMine ? 0.95 : 0.75), lineWidth: 1.25)
+            } else {
+                shape.strokeBorder(StreakTone.edge, lineWidth: 1)
+            }
+        }
+    }
+}
+
+// MARK: - A row
+
+struct StreakListRow: View {
+    let placed: PlacedEntry
+    let moment: PrayerMoment
+    var isFriday = false
+    let onOpen: () -> Void
+    let onMark: (Prayer) -> Void
+    let onNudge: (Prayer) -> Void
+
+    @ScaledMetric(relativeTo: .body) private var type: CGFloat = 1
+
+    private var entry: StreakEntry { placed.entry }
+    private var action: RowAction { RowAction(for: entry, at: moment) }
+
+    var body: some View {
+        // A high streak beside "Nudge" can be too much for a small phone: then the
+        // button is only its bell.
+        ViewThatFits(in: .horizontal) {
+            row(isTight: false)
+            row(isTight: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen() }
+        .accessibilityActions {
+            switch action {
+            case .mark(let prayer): Button("Mark \(name(of: prayer))") { onMark(prayer) }
+            case .nudge(let prayer): Button("Nudge for \(name(of: prayer))") { onNudge(prayer) }
+            case .prayed, .nudged, .none: EmptyView()
+            }
+        }
+    }
+
+    /// All of the row opens the person; the button sits on top of it.
+    private func row(isTight: Bool) -> some View {
+        Button(action: onOpen) {
+            content(isTight).contentShape(Rectangle())
+        }
+        .buttonStyle(RowPressStyle())
+        .overlay(alignment: .trailing) {
+            trailing(isTight, isReal: true).padding(.trailing, 11)
+        }
+    }
+
+    private func content(_ isTight: Bool) -> some View {
+        HStack(spacing: 0) {
+            Text("\(placed.place).")
+                .font(.system(size: 15 * min(type, 1.25), weight: .bold).monospacedDigit())
+                .foregroundStyle(entry.isYou ? StreakTone.goldText : .white.opacity(0.62))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(width: 28, alignment: .leading)
+                .padding(.trailing, 2.5)
+            StreakAvatar(id: entry.id, name: entry.name, photo: entry.avatar, size: 44)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 7) {
+                    Text(entry.name)
+                        .font(.system(size: 16.5 * type, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if let badge = RankPicture(badge: entry.rank, size: 23 * min(type, 1.3)) { badge }
+                }
+                .frame(height: 20 * type)
+                if entry.isStreakOnly {
+                    Label("Streak only", systemImage: "lock.fill")
+                        .labelStyle(TightLabel())
+                        .font(.system(size: 11 * type, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .frame(height: 4.5)
+                } else {
+                    TodayBars(prayed: entry.completedToday)
+                }
+            }
+            .padding(.leading, 10)
+            .frame(minWidth: 96, idealWidth: 96, maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(-1)
+            HStack(spacing: 1.5) {
+                RankPicture(flame: entry.rank, size: 25 * min(type, 1.3))
+                Text(StreakWords.number(entry.streak))
+                    .font(.system(size: 18 * min(type, 1.4), weight: .heavy))
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                    .contentTransition(.numericText(value: Double(entry.streak)))
+            }
+            .padding(.leading, 6)
+            trailing(isTight, isReal: false).padding(.leading, 11)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 11)
+        .frame(minHeight: 62 * max(1, 0.35 + 0.65 * type))
+        .background(StreakCardBackground(isMine: entry.isYou))
+    }
+
+    /// `isReal` false only keeps the place free, below the one that can be tapped.
+    @ViewBuilder
+    private func trailing(_ isTight: Bool, isReal: Bool) -> some View {
+        Group {
+            switch action {
+            case .prayed:
+                PrayedCheck()
+            case .mark(let prayer):
+                Button("Mark") { onMark(prayer) }
+                    .buttonStyle(StreakButtonStyle(side: 12, size: 13.7 * min(type, 1.3)))
+            case .nudge(let prayer):
+                Button { onNudge(prayer) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bell").font(.system(size: 13 * min(type, 1.3), weight: .bold))
+                        if !isTight { Text("Nudge") }
+                    }
+                }
+                .buttonStyle(StreakButtonStyle(side: 12, size: 13.7 * min(type, 1.3)))
+            case .nudged:
+                Group {
+                    if isTight { Image(systemName: "bell.fill") } else { Text("Nudged") }
+                }
+                .font(.system(size: 13.5 * min(type, 1.3), weight: .bold))
+                .foregroundStyle(.white.opacity(0.68))
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(.white.opacity(0.13), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.09), lineWidth: 1))
+            case .none:
+                EmptyView()
+            }
+        }
+        .fixedSize()
+        .opacity(isReal ? 1 : 0)
+        .allowsHitTesting(isReal && action.isButton)
+        .transition(.opacity)
+    }
+
+    private func name(of prayer: Prayer) -> String { prayer.shortDisplayName(friday: isFriday) }
+
+    private var spoken: String {
+        var parts = ["\(StreakWords.place(placed.place)) place", entry.name]
+        if entry.rank != .starter { parts.append("\(entry.rank.name) rank") }
+        parts.append("\(StreakWords.number(entry.streak)) day streak")
+        if entry.isStreakOnly {
+            parts.append("shares only the streak")
+        } else {
+            parts.append("\(entry.completedCount) of 5 prayed today")
+            if let subject = moment.subject {
+                parts.append(entry.completedToday.contains(subject) ? "\(name(of: subject)) prayed" : "\(name(of: subject)) not yet")
+            }
+        }
+        if action == .nudged { parts.append("nudged") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+private extension RowAction {
+    var isButton: Bool {
+        switch self {
+        case .mark, .nudge: true
+        case .prayed, .nudged, .none: false
+        }
+    }
+}
+
+/// Answers a tap without moving.
+struct RowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(.white.opacity(configuration.isPressed ? 0.06 : 0)))
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+private struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.imageScale(.small)
+            configuration.title
+        }
+        .fixedSize()
+    }
+}
+
+struct PrayedCheck: View {
+    var body: some View {
+        Tick(size: 13.5, line: 2.5)
+            .foregroundStyle(StreakTone.good)
+            .frame(width: 33.5, height: 33.5)
+            .background(StreakTone.good.opacity(0.17), in: Circle())
+    }
+}
+
+/// A wide, calm check mark in the current colour.
+struct Tick: View {
+    let size: CGFloat
+    let line: CGFloat
+
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: line / 2, y: size * 0.36))
+            path.addLine(to: CGPoint(x: size * 0.38, y: size * 0.66 - line / 4))
+            path.addLine(to: CGPoint(x: size - line / 2, y: line / 2))
+        }
+        .stroke(style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
+        .frame(width: size, height: size * 0.68)
+    }
+}
+
+/// Fajr to Isha, green once prayed.
+struct TodayBars: View {
+    let prayed: Set<Prayer>
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Prayer.allCases) { prayer in
+                Capsule()
+                    .fill(prayed.contains(prayer) ? StreakTone.bar : .white.opacity(0.17))
+                    .frame(width: 14, height: 4.5)
+            }
+        }
+    }
+}
+
+// MARK: - Cards
+
+struct RequestCard: View {
+    let request: FriendRequest
+    /// More people waiting, shown on this one card with a way to see them all.
+    var others = 0
+    var hasGoldEdge = true
+    let onAccept: () -> Void
+    let onDecline: () -> Void
+    var onSeeAll: () -> Void = {}
+
+    @ScaledMetric(relativeTo: .body) private var type: CGFloat = 1
+
+    var body: some View {
+        HStack(spacing: 10) {
+            StreakAvatar(id: request.id, name: request.name, photo: nil, size: 44)
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 16.5 * type, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(others == 0 ? "wants to be friends" : "want to be friends")
+                    .font(.system(size: 13.5 * type, weight: .medium))
+                    .foregroundStyle(StreakTone.subtle)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if others == 0 {
+                Button("Accept", action: onAccept)
+                    .buttonStyle(StreakButtonStyle())
+                    .fixedSize()
+                    .accessibilityLabel("Accept \(request.name)")
+                Button(action: onDecline) { RoundSymbol(name: "xmark", size: 34, symbol: 13) }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("Decline \(request.name)")
+            } else {
+                Button("See all \(others + 1)", action: onSeeAll)
+                    .buttonStyle(StreakButtonStyle())
+                    .fixedSize()
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 13)
+        .frame(minHeight: 66 * max(1, 0.4 + 0.6 * type))
+        .background(StreakCardBackground(hasGoldEdge: hasGoldEdge, corner: 21))
+    }
+
+    private var title: String {
+        switch others {
+        case 0: request.name
+        case 1: "\(request.name) and 1 other"
+        default: "\(request.name) and \(others) others"
+        }
+    }
+}
+
+/// My friend code below a short list.
+struct FriendCodeCard: View {
+    let code: String?
+
+    @ScaledMetric(relativeTo: .body) private var type: CGFloat = 1
+
+    var body: some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Your friend code")
+                    .font(.system(size: 13 * type, weight: .medium))
+                    .foregroundStyle(StreakTone.subtle)
+                FriendCodeText(code: code, size: 25 * min(type, 1.3))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            FriendCodeButtons(code: code)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 13)
+        .frame(minHeight: 70 * max(1, 0.4 + 0.6 * type))
+        .background(StreakCardBackground())
+    }
+}
+
+struct FriendCodeText: View {
+    let code: String?
+    let size: CGFloat
+
+    var body: some View {
+        Text(code.map { StreakWords.code($0) } ?? "––– –––")
+            .font(.system(size: size, weight: .heavy).monospacedDigit())
+            .tracking(size * 0.07)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            // Digit by digit, not "five hundred eighty-three thousand".
+            .accessibilityLabel(code.map { "Your friend code: " + $0.map(String.init).joined(separator: " ") }
+                                ?? "Your friend code is loading")
+    }
+}
+
+struct FriendCodeButtons: View {
+    let code: String?
+    /// Nil for small ones, otherwise two wide ones of this height.
+    var wideHeight: CGFloat? = nil
+
+    @State private var copies = 0
+    @State private var copied = false
+
+    var body: some View {
+        HStack(spacing: wideHeight == nil ? 8 : 10) {
+            Button(copied ? "Copied" : "Copy", action: copy)
+                .buttonStyle(style(isGold: false))
+                .sensoryFeedback(.impact(weight: .light), trigger: copies)
+            ShareLink(item: shareText) { Text("Share").frame(maxWidth: wideHeight == nil ? nil : .infinity) }
+                .buttonStyle(style(isGold: true))
+        }
+        .fixedSize(horizontal: wideHeight == nil, vertical: false)
+        .disabled(code == nil)
+        .task(id: copies) {
+            guard copies > 0 else { return }
+            copied = true
+            try? await Task.sleep(for: .seconds(1.6))
+            if !Task.isCancelled { copied = false }
+        }
+    }
+
+    private func style(isGold: Bool) -> StreakButtonStyle {
+        guard let wideHeight else { return StreakButtonStyle(isGold: isGold) }
+        return StreakButtonStyle(isGold: isGold, width: .infinity, height: wideHeight, size: 15.5)
+    }
+
+    private var shareText: String {
+        "Add me on SmartSalat so we can keep our prayer streaks going 🔥 My friend code: \(code ?? "") \(AppInfo.appStoreURL)"
+    }
+
+    private func copy() {
+        guard let code else { return }
+        UIPasteboard.general.string = code
+        copies += 1
+        AccessibilityNotification.Announcement("Copied").post()
+    }
+}

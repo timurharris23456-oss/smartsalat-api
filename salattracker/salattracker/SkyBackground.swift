@@ -312,6 +312,8 @@ struct StarField: View {
     let opacity: Double
     /// Where there is text, as fractions of the sky.
     var textAreas = StarField.trackerText
+    /// How large the stars are drawn.
+    var size: CGFloat = 1
 
     private static let trackerText = [
         CGRect(x: 0.00, y: 0.10, width: 0.54, height: 0.12),   // logo and name
@@ -327,7 +329,7 @@ struct StarField: View {
             // The limit only guards against a count that can't fit.
             for _ in 0..<(count * 40) where placed.count < count {
                 let spot = CGPoint(x: rng.nextUnit(), y: rng.nextUnit() * maxY)
-                let r = 0.8 + CGFloat(rng.nextUnit()) * 1.3
+                let r = (0.8 + CGFloat(rng.nextUnit()) * 1.3) * self.size
                 let a = opacity * (0.35 + rng.nextUnit() * 0.65)
                 // Evenly scattered: no clumps, which read as dust rather than stars.
                 guard !textAreas.contains(where: { $0.contains(spot) }),

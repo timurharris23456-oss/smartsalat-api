@@ -140,13 +140,14 @@ final class AuthManager: ObservableObject {
             completedToday: Set(f.completedToday.compactMap(Prayer.init(rawValue:))),
             avatar: f.avatar.flatMap { Data(base64Encoded: $0) },
             nudgedToday: Set((f.nudgedToday ?? []).compactMap(Prayer.init(rawValue:))),
-            privacy: FriendPrivacy.from(f.privacy)
+            privacy: FriendPrivacy.from(f.privacy),
+            bestStreak: f.bestStreak
         )
     }
 
-    func addFriend(code: String) async throws {
-        guard let token else { return }
-        try await api.addFriend(code: code, token: token)
+    func addFriend(code: String) async throws -> String? {
+        guard let token else { return nil }
+        return try await api.addFriend(code: code, token: token)
     }
 
     /// People who have requested to be your friend (id + display name).
@@ -412,6 +413,7 @@ final class AuthManager: ObservableObject {
 
     private func clearSession() {
         PendingAuth.clear()
+        if let username { SavedFriends(account: username).forget() }
         token = nil
         username = nil
         displayName = nil
