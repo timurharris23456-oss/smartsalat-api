@@ -30,11 +30,9 @@ struct MarkView: View {
                                 .foregroundStyle(W.name)
                                 .widgetAccentable()
                                 .fixedSize()
-                            Countdown(time: next.time)
+                            Countdown(time: next.time, now: entry.date)
                                 .font(.system(size: 14 * unit, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
                         }
                         .offset(y: 2 * unit)
                         .accessibilityElement(children: .combine)
@@ -68,7 +66,7 @@ struct MarkView: View {
             Text(prayer.name)
                 .font(.system(size: 12 * unit, weight: .bold))
                 .foregroundStyle(.white)
-            Text(trackerTime(time, in: .current).clock)
+            Text(trackerTime(time, in: entry.data.timeZone).clock)
                 .font(.system(size: 12 * unit, weight: .medium).monospacedDigit())
                 .foregroundStyle(.white.opacity(0.92))
         }
@@ -77,7 +75,7 @@ struct MarkView: View {
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .accessibilityElement()
-        .accessibilityLabel("\(prayer.name), \(time.map(clockString) ?? "")")
+        .accessibilityLabel("\(prayer.name), \(time.map { clockString($0, in: entry.data.timeZone) } ?? "")")
         .accessibilityValue(state(of: prayer).spoken)
     }
 

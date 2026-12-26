@@ -12,6 +12,7 @@ import WidgetKit
 
 struct FullDayView: View {
     let entry: SalatEntry
+    @Environment(\.widgetRenderingMode) private var mode
     private var next: ScheduledPrayer? { entry.data.nextPrayer(after: entry.date) }
 
     var background: some View {
@@ -63,11 +64,11 @@ struct FullDayView: View {
             PrayerName(text: next?.prayer.name ?? "—", size: 37 * unit)
             HStack(spacing: 10 * unit) {
                 if let next {
-                    Text(clockString(next.time))
+                    Text(clockString(next.time, in: entry.data.timeZone))
                         .font(.system(size: 15 * unit, weight: .bold).monospacedDigit())
                         .foregroundStyle(.white)
                         .fixedSize()
-                    CountdownCapsule(time: next.time, unit: unit)
+                    CountdownCapsule(time: next.time, now: entry.date, unit: unit)
                 }
             }
             .frame(height: 22 * unit)
@@ -81,7 +82,7 @@ struct FullDayView: View {
     private func row(_ prayer: Prayer, _ unit: CGFloat) -> some View {
         let isDone = entry.data.marked.contains(prayer)
         let isNext = next?.prayer == prayer && next?.isTomorrow == false
-        let time = trackerTime(entry.data.todayTimes[prayer], in: .current)
+        let time = trackerTime(entry.data.todayTimes[prayer], in: entry.data.timeZone)
         return HStack(spacing: 0) {
             HStack(spacing: 0) {
                 PrayerTile(prayer: prayer, size: 26 * unit)
@@ -91,7 +92,7 @@ struct FullDayView: View {
                     .foregroundStyle(.white)
                 Text(prayer.arabicName)
                     .font(Theme.exactFont(size: 14 * unit))
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(.white.opacity(mode.isFlat ? 0.85 : 0.62))
                     .padding(.leading, 7 * unit)
                     .accessibilityHidden(true)
                 Spacer(minLength: 4 * unit)

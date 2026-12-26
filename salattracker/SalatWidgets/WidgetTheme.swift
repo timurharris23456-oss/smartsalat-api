@@ -53,21 +53,58 @@ extension CGSize {
 // MARK: - Text
 
 /// A time like "5:02 PM", the way this language writes it.
-func clockString(_ date: Date) -> String {
-    date.formatted(.dateTime.hour().minute())
+func clockString(_ date: Date, in timeZone: TimeZone = .current) -> String {
+    var style = Date.FormatStyle.dateTime.hour().minute()
+    style.timeZone = timeZone
+    return date.formatted(style)
 }
 
 /// "in 18 min" or "in 10 hr, 25 min", counting down by itself.
+///
+/// Three things only show on a real home screen:
+/// - Not every live text keeps counting there. `.dateRange` with `.components` stands still;
+///   `.durationOffset` with `.units` runs.
+/// - The time until a prayer is negative, so it starts with a minus. That is cut off.
+/// - A live text takes all the room it is given. Hidden texts that stand still, as wide as the
+///   widest one until the next entry, hold its place.
 struct Countdown: View {
     let time: Date
+    /// The date of the entry that shows it.
+    let now: Date
 
-    var body: some View { Text("in \(left)") }
+    var body: some View {
+        Text("in \(widest)").hidden()
+            .overlay(alignment: .leading) { Text("in") }
+            .overlay(alignment: .trailing) {
+                Text(widest).hidden()
+                    .overlay(alignment: .trailing) { left }
+                    .clipped()
+            }
+            .monospacedDigit()
+            .multilineTextAlignment(.leading)
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("in \(Text(time, style: .relative))"))
+    }
 
-    private var left: Text {
+    private var room: Duration { WidgetSchedule.widestCountdown(from: now, to: time) }
+
+    private var widest: String {
+        if #unavailable(iOS 18.0), room < .seconds(3600) {
+            // iOS 17 also counts the seconds in the last hour.
+            return (room + .seconds(59)).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
+        }
+        return room.formatted(WidgetSchedule.countdownStyle)
+    }
+
+    @ViewBuilder
+    private var left: some View {
         if #available(iOS 18.0, *) {
-            // Whole minutes, and never "0 min" while there is still time left.
-            Text(.dateRange(endingAt: time.addingTimeInterval(59)),
-                 format: .components(style: .abbreviated, fields: [.hour, .minute]))
+            // As wide as the text with its minus, so the minus ends up outside the clipped part.
+            Text((.zero - room).formatted(WidgetSchedule.countdownStyle)).hidden().fixedSize()
+                .overlay(alignment: .leading) {
+                    Text(.durationOffset(to: time), format: WidgetSchedule.countdownStyle)
+                }
         } else {
             Text(time, style: .relative)
         }
@@ -77,6 +114,7 @@ struct Countdown: View {
 /// The countdown with an hourglass on dark glass.
 struct CountdownCapsule: View {
     let time: Date
+    let now: Date
     let unit: CGFloat
     @Environment(\.widgetRenderingMode) private var mode
 
@@ -85,10 +123,8 @@ struct CountdownCapsule: View {
             Image(systemName: "hourglass")
                 .font(.system(size: 10 * unit, weight: .semibold))
                 .accessibilityHidden(true)
-            Countdown(time: time)
+            Countdown(time: time, now: now)
                 .font(.system(size: 12.5 * unit, weight: .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 9 * unit)

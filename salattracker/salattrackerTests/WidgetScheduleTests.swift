@@ -85,9 +85,9 @@ final class WidgetScheduleTests: XCTestCase {
         XCTAssertEqual(dates, dates.sorted())
     }
 
-    // The countdown moves up beside the name once it is short.
+    // The countdown moves up beside the name once it is short, and needs less room at the end.
     func testRefreshWhenACountdownGetsShort() {
-        XCTAssertEqual(dates(from: 17.5), [t(18).addingTimeInterval(60), t(19)])
+        XCTAssertEqual(dates(from: 17.5), [t(18).addingTimeInterval(60), t(19).addingTimeInterval(-9 * 60), t(19)])
     }
 
     // Fajr's sky ends at sunrise, not at the next prayer.
@@ -109,5 +109,51 @@ final class WidgetScheduleTests: XCTestCase {
         // "Midnight" on the same moment as a prayer.
         let dates = dates(from: 0, days: 2, midnight: 29)
         XCTAssertEqual(dates.count, Set(dates).count)
+    }
+
+    // MARK: The countdown
+
+    private func words(_ left: Duration) -> String {
+        left.formatted(WidgetSchedule.countdownStyle.locale(Locale(identifier: "en_US")))
+    }
+
+    private func widest(_ minutesLeft: Double) -> String {
+        words(WidgetSchedule.widestCountdown(from: t(0), to: t(0).addingTimeInterval(minutesLeft * 60)))
+    }
+
+    func testCountdownWords() {
+        XCTAssertEqual(words(.seconds(18 * 60)), "18 min")
+        XCTAssertEqual(words(.seconds((10 * 60 + 25) * 60)), "10 hr, 25 min")
+        XCTAssertEqual(words(.seconds(3600)), "1 hr")
+        // Rounded up: a prayer that is still ahead is never "0 min" away.
+        XCTAssertEqual(words(.seconds(61)), "2 min")
+        XCTAssertEqual(words(.seconds(1)), "1 min")
+        // On the widget the time left is negative, and only a sign in front is cut off.
+        XCTAssertEqual(words(.seconds(-61)).dropFirst(), "2 min")
+        XCTAssertEqual(words(.seconds(-(3600 + 61))).dropFirst(), "1 hr, 2 min")
+    }
+
+    // The pill around the countdown is as wide as the widest text until the next change.
+    func testWidestCountdown() {
+        XCTAssertEqual(widest(625), "10 hr, 59 min")
+        XCTAssertEqual(widest(120), "2 hr, 59 min")
+        XCTAssertEqual(widest(60), "1 hr, 59 min")
+        XCTAssertEqual(widest(59.5), "1 hr, 59 min")
+        XCTAssertEqual(widest(59), "59 min")
+        XCTAssertEqual(widest(18), "59 min")
+        XCTAssertEqual(widest(9), "9 min")
+        XCTAssertEqual(widest(0.5), "9 min")
+    }
+
+    // From an entry until the next one (59 and 9 minutes before the prayer, then the prayer)
+    // the text never gets longer than the place that is kept for it.
+    func testNoCountdownIsWiderThanItsPlace() {
+        for start in stride(from: 1, through: 780, by: 7) {
+            let place = widest(Double(start))
+            for left in (start > 59 ? 60 : start > 9 ? 10 : 1)...start {
+                let text = words(.seconds(left * 60))
+                XCTAssertLessThanOrEqual(text.count, place.count, "\(text) in \(place)")
+            }
+        }
     }
 }

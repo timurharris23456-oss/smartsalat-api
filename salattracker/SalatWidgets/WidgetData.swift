@@ -36,6 +36,8 @@ struct WidgetData {
     var todayTimes: [Prayer: Date]
     var tomorrowFajr: Date?
     var sunrise: Date?
+    /// The clock of the chosen city, or of this phone.
+    var timeZone: TimeZone = .current
     var marked: Set<Prayer>
     var streak: Int
     /// Whether there ever was a streak, also one that is over.
@@ -104,6 +106,7 @@ struct WidgetData {
             todayTimes: times,
             tomorrowFajr: tomorrow?.fajr,
             sunrise: day?.sunrise,
+            timeZone: tz,
             marked: mine.today,
             streak: mine.streak,
             hadStreak: mine.hadStreak,

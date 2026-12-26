@@ -35,6 +35,19 @@ enum WidgetSchedule {
     /// From this long before a prayer its countdown is short: "59 min" instead of "1 hr".
     static let shortCountdown: TimeInterval = 59 * 60
 
+    /// "10 hr, 25 min" or "18 min". Rounded up, so it never says 0 while there is time left.
+    static let countdownStyle = Duration.UnitsFormatStyle(
+        allowedUnits: [.hours, .minutes], width: .abbreviated,
+        fractionalPart: .hide(rounded: .awayFromZero))
+
+    /// How much room a countdown needs from `now` until the widget's next change (`refreshDates`):
+    /// "1 hr, 6 min" still becomes "1 hr" and "59 min", "48 min" becomes "10 min".
+    static func widestCountdown(from now: Date, to time: Date) -> Duration {
+        let minutes = Int((time.timeIntervalSince(now) / 60).rounded(.up))
+        if minutes >= 60 { return .seconds((minutes / 60 * 60 + 59) * 60) }
+        return .seconds((minutes >= 10 ? 59 : 9) * 60)
+    }
+
     struct Day {
         let times: [Prayer: Date]
         let sunrise: Date?
@@ -47,6 +60,7 @@ enum WidgetSchedule {
     static func refreshDates(now: Date, days: [Day], midnight: Date?) -> [Date] {
         let prayers = days.flatMap(\.times.values)
         let dates = prayers + prayers.map { $0.addingTimeInterval(-shortCountdown) }
+            + prayers.map { $0.addingTimeInterval(-9 * 60) }    // one digit less, so a smaller pill
             + days.compactMap(\.sunrise) + [midnight].compactMap { $0 }
         return Set(dates.filter { $0 > now }).sorted()
     }

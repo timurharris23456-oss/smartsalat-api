@@ -33,12 +33,12 @@ struct NextPrayerView: View {
                     Spacer(minLength: 0)
                     PrayerName(text: next?.prayer.name ?? "—", size: 33 * unit)
                     if let next {
-                        Text(clockString(next.time))
+                        Text(clockString(next.time, in: entry.data.timeZone))
                             .font(.system(size: 14.5 * unit, weight: .bold).monospacedDigit())
                             .foregroundStyle(.white)
                             .lineLimit(1)
                             .padding(.top, 3 * unit)
-                        CountdownCapsule(time: next.time, unit: unit)
+                        CountdownCapsule(time: next.time, now: entry.date, unit: unit)
                             .padding(.top, 9 * unit)
                     }
                 }
@@ -135,7 +135,7 @@ struct ProgressRingView: View {
                 .accessibilityHidden(true)
         } else if let next {
             let name = Text(next.prayer.name).font(.system(size: 13 * unit, weight: .bold)).foregroundStyle(.white)
-            let left = Countdown(time: next.time)
+            let left = Countdown(time: next.time, now: entry.date)
                 .font(.system(size: 13 * unit, weight: .medium))
                 .foregroundStyle(.white.opacity(0.92))
             // An hour or more gets a line of its own, or the letters would be tiny.
