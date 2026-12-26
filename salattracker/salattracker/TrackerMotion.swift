@@ -61,7 +61,7 @@ struct PrayerCheck: View {
                 .animation(animation(TrackerMotion.fill), value: isOn)
                 .opacity(isOn ? 1 : 0)
                 .animation(animation(.easeOut(duration: 0.07)), value: isOn)
-            Tick()
+            CheckTick()
                 .trim(from: 0, to: isOn || reduceMotion ? 1 : 0)
                 .stroke(SkyTone.onGreen, style: StrokeStyle(lineWidth: size * 0.092,
                                                             lineCap: .round, lineJoin: .round))
@@ -102,20 +102,6 @@ struct PrayerCheck: View {
     private struct Ring {
         var scale: CGFloat = 0.9
         var opacity: Double = 0
-    }
-
-    /// The check's path, in proportion to the circle and centred by eye.
-    private struct Tick: Shape {
-        func path(in rect: CGRect) -> Path {
-            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                CGPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * y)
-            }
-            var path = Path()
-            path.move(to: point(0.300, 0.520))
-            path.addLine(to: point(0.440, 0.655))
-            path.addLine(to: point(0.705, 0.365))
-            return path
-        }
     }
 }
 

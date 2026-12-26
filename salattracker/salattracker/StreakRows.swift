@@ -30,25 +30,13 @@ struct StreakAvatar: View {
                     .font(.system(size: size * 0.44, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(LinearGradient(colors: Self.colors(of: id), startPoint: .top, endPoint: .bottom))
+                    .background(LinearGradient(colors: AvatarColors.of(id), startPoint: .top, endPoint: .bottom))
             }
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(Circle().strokeBorder(edge, lineWidth: line))
         .accessibilityHidden(true)
-    }
-
-    private static let palette: [(UInt, UInt)] = [
-        (0x74A9D8, 0x3F6FA3), (0xE8AE7E, 0xB4703F), (0x8CC9A0, 0x4A8F66), (0xA993DC, 0x6A52A8),
-        (0xDCBF63, 0xA08230), (0x72C2C0, 0x35817F), (0xE290A2, 0xAD5369), (0xB6A79A, 0x7A6A5C),
-    ]
-
-    /// Always the same for the same person.
-    private static func colors(of id: String) -> [Color] {
-        let sum = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-        let pair = palette[sum % palette.count]
-        return [Color(hex: pair.0), Color(hex: pair.1)]
     }
 }
 

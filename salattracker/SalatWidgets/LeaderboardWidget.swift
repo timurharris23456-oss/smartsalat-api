@@ -2,114 +2,198 @@
 //  LeaderboardWidget.swift
 //  SalatWidgets
 //
-//  Medium SalatStreaks leaderboard (#5): three rows chosen around your rank,
-//  using the same ranking as the app. Your row is highlighted; empty slots deep
-//  link to add a friend.
+//  Medium SalatStreaks widget (#5): the top 3, or the top 2 and me, in the order of the
+//  app. My row is gold. Free places and the "Add friends" button deep link to adding a
+//  friend.
 //
 
-import WidgetKit
 import SwiftUI
+import WidgetKit
 
 struct LeaderboardView: View {
-    var entry: SalatEntry
+    let entry: SalatEntry
     private var addFriendURL: URL { URL(string: "\(AppGroup.urlScheme)://addfriend")! }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label {
-                    Text("SalatStreaks").font(W.title(.subheadline, .bold)).foregroundStyle(W.textPrimary)
-                } icon: {
-                    Image(systemName: "trophy.fill").foregroundStyle(W.orange)
-                }
-                Spacer()
-                Text("Friends").font(Theme.font(.caption2)).foregroundStyle(W.textSubtle)
-            }
+    var background: some View {
+        WidgetRankSky(look: .of(entry.data.mine.rank), stars: WidgetLook.friendsStars,
+                      light: .init(x: 0.84, y: 1.02), reach: 0.95, strength: 0.46)
+    }
 
-            if WidgetLeaderboard.hasNoFriends(entry.data.leaderboard) {
-                noFriends
-            } else {
-                let slots = WidgetLeaderboard.slots(entry.data.leaderboard,
-                                                    meID: entry.data.meID ?? "you")
-                VStack(spacing: 4) {
-                    ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
-                        slotRow(slot)
+    var body: some View {
+        WidgetCanvas(design: .mediumWidget) { unit in
+            VStack(alignment: .leading, spacing: 0) {
+                Text("SalatStreaks")
+                    .font(Theme.exactFont(size: 18.5 * unit, .bold))
+                    .foregroundStyle(W.name)
+                    .offset(y: 1.6 * unit)
+                    .frame(height: 20 * unit)
+                    .widgetAccentable()
+                    .padding(.leading, 4.5 * unit)
+                    .padding(.top, 12 * unit)
+                    .padding(.bottom, 5.5 * unit)
+                if WidgetLeaderboard.hasNoFriends(entry.data.leaderboard) {
+                    noFriends(unit)
+                } else {
+                    let slots = WidgetLeaderboard.slots(entry.data.leaderboard, meID: entry.data.meID ?? "you")
+                    let widest = WidgetLeaderboard.widestStreak(slots)
+                    VStack(spacing: 4.2 * unit) {
+                        ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
+                            switch slot {
+                            case let .row(row): FriendRow(row: row, widest: widest, unit: unit)
+                            case .addFriend: freePlace(unit)
+                            }
+                        }
                     }
                 }
             }
+            .padding(.horizontal, 13 * unit)
+            .padding(.bottom, 10 * unit)
+            .frame(maxHeight: .infinity, alignment: .top)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func freePlace(_ unit: CGFloat) -> some View {
+        Link(destination: addFriendURL) {
+            HStack(spacing: 8 * unit) {
+                Image(systemName: "plus.circle.fill").font(.system(size: 17 * unit))
+                Text("Add a friend").font(.system(size: 14 * unit, weight: .semibold))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.white.opacity(0.92))
+            .padding(.horizontal, 10 * unit)
+            .frame(maxHeight: .infinity)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 11 * unit, style: .continuous))
+        }
+    }
+
+    private func noFriends(_ unit: CGFloat) -> some View {
+        let me = entry.data.leaderboard.first(where: \.isYou)
+            ?? LeaderEntry(id: "you", name: "You", streak: entry.data.streak,
+                           completedCount: entry.data.markedCount, isYou: true, prayed: entry.data.marked)
+        return VStack(spacing: 0) {
+            FriendRow(row: LeaderRow(entry: me, rank: 1), widest: me.streak, unit: unit)
+                .frame(height: 40 * unit)
+            HStack(spacing: 8 * unit) {
+                Text("Pray with your friends")
+                    .font(.system(size: 14.5 * unit, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.leading, 4 * unit)
+                Spacer(minLength: 0)
+                Link(destination: addFriendURL) { AddFriendsButton(unit: unit) }
+            }
+            .frame(maxHeight: .infinity)
+        }
+    }
+}
+
+private struct AddFriendsButton: View {
+    let unit: CGFloat
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        Text("Add friends")
+            .font(.system(size: 14 * unit, weight: .bold))
+            .foregroundStyle(mode.isFlat ? .white : StreakTone.onGold)
+            .padding(.horizontal, 15 * unit)
+            .frame(height: 32 * unit)
+            .background(mode.isFlat ? AnyShapeStyle(.white.opacity(0.24)) : AnyShapeStyle(StreakTone.gold), in: Capsule())
+    }
+}
+
+/// Place, photo, name, rank badge, today's prayers and streak.
+private struct FriendRow: View {
+    let row: LeaderRow
+    /// The streak that needs the most room, so that the bars and flames line up.
+    let widest: Int
+    let unit: CGFloat
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        let entry = row.entry
+        HStack(spacing: 0) {
+            Text("\(row.rank)")
+                .font(.system(size: 14 * unit, weight: .semibold).monospacedDigit())
+                .foregroundStyle(entry.isYou ? StreakTone.goldText : .white.opacity(0.92))
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 5 * unit)
+                .frame(width: 27 * unit)
+            WidgetAvatar(entry: entry, size: 27.5 * unit)
+                .padding(.trailing, 7.5 * unit)
+            Text(entry.name)
+                .font(.system(size: 14.5 * unit, weight: .bold))
+                .foregroundStyle(.white)
+                .truncationMode(.tail)
+            RankBadge(rank: .earned(by: entry.streak), size: 18 * unit)
+                .padding(.leading, 6 * unit)
+            Spacer(minLength: 8 * unit)
+            if let prayed = entry.prayed { PrayerDashes(prayed: prayed, unit: unit) }
+            SmallFlame(streak: entry.streak, height: 16 * unit)
+                .padding(.leading, 12 * unit)
+                .padding(.trailing, 4 * unit)
+            Text(StreakWords.number(widest)).hidden()
+                .overlay(alignment: .trailing) { Text(StreakWords.number(entry.streak)) }
+                .font(.system(size: 14.5 * unit, weight: .bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(minWidth: 19 * unit, alignment: .trailing)
+                .layoutPriority(1)
+        }
+        .lineLimit(1)
+        .padding(.trailing, 10 * unit)
+        .frame(maxHeight: .infinity)
+        .background { background }
+        .accessibilityElement()
+        .accessibilityLabel(spoken)
     }
 
     @ViewBuilder
-    private func slotRow(_ slot: LeaderSlot) -> some View {
-        switch slot {
-        case let .row(row):
-            rowView(row)
-        case .addFriend:
-            Link(destination: addFriendURL) {
-                HStack(spacing: 8) {
-                    Image(systemName: "plus.circle.fill").foregroundStyle(W.orange)
-                    Text("Add a friend").font(Theme.font(.subheadline)).foregroundStyle(W.textSubtle)
-                    Spacer()
-                }
-                .padding(.vertical, 5).padding(.horizontal, 8)
-            }
+    private var background: some View {
+        let shape = RoundedRectangle(cornerRadius: 11 * unit, style: .continuous)
+        if row.entry.isYou {
+            shape.fill(.black.opacity(mode.isFlat ? 0 : 0.12))
+            shape.fill(LinearGradient(colors: [Color(hex: 0xFFC97A).opacity(0.24), Color(hex: 0xFFB04A).opacity(0.13)],
+                                      startPoint: .leading, endPoint: .trailing))
+            shape.strokeBorder(Color(hex: 0xF0B760), lineWidth: 1.2 * unit).widgetAccentable()
+        } else {
+            shape.fill(mode.isFlat ? .white.opacity(0.08) : .black.opacity(0.24))
         }
     }
 
-    private func rowView(_ row: LeaderRow) -> some View {
-        HStack(spacing: 8) {
-            Text("\(row.rank).")
-                .font(Theme.monoNumber(.subheadline, .bold))
-                .foregroundStyle(row.entry.isYou ? W.orange : W.textSubtle)
-                .frame(minWidth: 18, alignment: .leading)
-            WidgetAvatar(entry: row.entry, size: 26)
-            Text(row.entry.name)
-                .font(Theme.font(.subheadline, row.entry.isYou ? .bold : .regular))
-                .foregroundStyle(W.textPrimary)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            HStack(spacing: 2) {
-                Image(systemName: "flame.fill").font(.system(size: 11)).foregroundStyle(W.orange)
-                Text("\(row.entry.streak)").font(Theme.monoNumber(.subheadline, .bold)).foregroundStyle(W.textPrimary)
-            }
-        }
-        .padding(.vertical, 5).padding(.horizontal, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(row.entry.isYou ? W.orange.opacity(0.16) : Color.clear))
+    private var spoken: String {
+        let entry = row.entry
+        let rank = StreakRank.earned(by: entry.streak)
+        let prayers = entry.prayed.map { "\($0.count) of 5 prayed today, " } ?? ""
+        return "\(StreakWords.place(row.rank)) place, \(entry.name), \(rank.name) rank, "
+            + prayers + "\(StreakWords.number(entry.streak)) day streak"
     }
+}
 
-    private var noFriends: some View {
-        VStack(spacing: 8) {
-            let me = entry.data.leaderboard.first(where: { $0.isYou })
-                ?? LeaderEntry(id: "you", name: entry.data.displayName, streak: entry.data.streak,
-                               completedCount: entry.data.markedCount, isYou: true)
-            rowView(LeaderRow(entry: me, rank: 1))
-            Text("Add friends to compete 🔥")
-                .font(Theme.font(.caption))
-                .foregroundStyle(W.textSubtle)
-            Link(destination: addFriendURL) {
-                Text("Add")
-                    .font(Theme.font(.caption, .semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 18).padding(.vertical, 6)
-                    .background(Capsule().fill(W.orange))
+/// Today's five prayers as short bars.
+private struct PrayerDashes: View {
+    let prayed: Set<Prayer>
+    let unit: CGFloat
+
+    var body: some View {
+        HStack(spacing: 3.4 * unit) {
+            ForEach(Prayer.allCases) { prayer in
+                Capsule()
+                    .fill(prayed.contains(prayer) ? StreakTone.bar : .white.opacity(0.22))
+                    .frame(width: 11.2 * unit, height: 4.6 * unit)
             }
         }
-        .frame(maxWidth: .infinity)
     }
 }
 
 struct LeaderboardWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "LeaderboardWidget", provider: SalatProvider()) { entry in
-            LeaderboardView(entry: entry)
-                .containerBackground(for: .widget) { W.background }
+            let view = LeaderboardView(entry: entry)
+            view.containerBackground(for: .widget) { view.background }
         }
         .configurationDisplayName("SalatStreaks")
         .description("Your friends leaderboard, ranked by streak.")
         .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
     }
 }

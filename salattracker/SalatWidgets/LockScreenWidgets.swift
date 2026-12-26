@@ -51,7 +51,7 @@ struct LockNextPrayerView: View {
             Text(next?.prayer.name ?? "—").font(.headline).widgetAccentable()
             if let next {
                 HStack(spacing: 4) {
-                    Text(clockString(next.time))
+                    Text(clockString(next.time, in: entry.data.timeZone))
                     Text(next.time, style: .relative)
                 }
                 .font(.caption2)
@@ -81,7 +81,7 @@ struct LockInlineView: View {
     var body: some View {
         let next = entry.data.nextPrayer(after: entry.date)
         if let next {
-            Label("\(entry.data.streak) · \(next.prayer.name) \(clockString(next.time))",
+            Label("\(entry.data.streak) · \(next.prayer.name) \(clockString(next.time, in: entry.data.timeZone))",
                   systemImage: "flame.fill")
         } else {
             Label("\(entry.data.streak) day streak", systemImage: "flame.fill")

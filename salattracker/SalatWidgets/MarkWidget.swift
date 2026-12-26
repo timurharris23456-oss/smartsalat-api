@@ -2,116 +2,150 @@
 //  MarkWidget.swift
 //  SalatWidgets
 //
-//  Medium "tap to mark" widget (#4). Each prayer column is a button that marks
-//  the prayer in place, exactly like the app — today only, no future prayers.
+//  Medium "Today" widget (#4): the next prayer and my streak over the five prayers. Each
+//  prayer is a button that marks it in place, exactly like the app: today only, no future
+//  prayers.
 //
 
-import WidgetKit
-import SwiftUI
 import AppIntents
+import SwiftUI
+import WidgetKit
 
 struct MarkView: View {
-    var entry: SalatEntry
-    private var current: Prayer? { entry.data.currentPrayer(at: entry.date) }
+    let entry: SalatEntry
     private var next: ScheduledPrayer? { entry.data.nextPrayer(after: entry.date) }
 
+    var background: some View {
+        WidgetSky(phase: entry.phase, stars: WidgetLook.todayStars)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Today")
-                    .font(W.title(.headline, .bold))
-                    .foregroundStyle(W.textPrimary)
-                Spacer()
-                StreakPill(streak: entry.data.streak)
-            }
-
-            HStack(spacing: 0) {
-                ForEach(Prayer.allCases) { prayer in
-                    column(prayer)
-                        .frame(maxWidth: .infinity)
+        WidgetCanvas(design: .mediumWidget) { unit in
+            VStack(spacing: 0) {
+                HStack(spacing: 8 * unit) {
+                    if let next {
+                        HStack(alignment: .firstTextBaseline, spacing: 8 * unit) {
+                            Text(next.prayer.name)
+                                .font(Theme.exactFont(size: 23 * unit, .bold))
+                                .foregroundStyle(W.name)
+                                .widgetAccentable()
+                                .fixedSize()
+                            Countdown(time: next.time, now: entry.date)
+                                .font(.system(size: 14 * unit, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
+                        .offset(y: 2 * unit)
+                        .accessibilityElement(children: .combine)
+                    }
+                    Spacer(minLength: 0)
+                    StreakPill(streak: entry.data.streak, unit: unit)
                 }
+                .frame(height: 26 * unit)
+                .padding(.leading, 17.5 * unit)
+                .padding(.trailing, 15 * unit)
+                .padding(.top, 13 * unit)
+                Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    ForEach(Prayer.allCases) { prayer in
+                        Button(intent: MarkPrayerIntent(prayer)) { column(prayer, unit) }
+                            .buttonStyle(.plain)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.horizontal, 11.5 * unit)
+                .padding(.bottom, 25 * unit)
             }
-
-            Text(footer)
-                .font(Theme.font(.caption2))
-                .foregroundStyle(W.textSubtle)
-                .frame(maxWidth: .infinity, alignment: .center)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    @ViewBuilder
-    private func column(_ prayer: Prayer) -> some View {
-        let marked = entry.data.marked.contains(prayer)
-        let isCurrent = current == prayer
-        let isFuture = (entry.data.todayTimes[prayer].map { $0 > entry.date }) ?? false
-        let content = VStack(spacing: 6) {
-            PrayerIconTile(prayer: prayer, size: 30)
+    private func column(_ prayer: Prayer, _ unit: CGFloat) -> some View {
+        let time = entry.data.todayTimes[prayer]
+        return VStack(spacing: 0) {
+            PrayerCircle(prayer: prayer, state: state(of: prayer), size: 42 * unit)
+                .padding(.bottom, 7 * unit)
             Text(prayer.name)
-                .font(Theme.font(.caption2, .medium))
-                .foregroundStyle(isCurrent ? W.orange : W.textSubtle)
-            checkCircle(marked: marked, isCurrent: isCurrent)
+                .font(.system(size: 12 * unit, weight: .bold))
+                .foregroundStyle(.white)
+            Text(trackerTime(time, in: entry.data.timeZone).clock)
+                .font(.system(size: 12 * unit, weight: .medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.92))
         }
-        .opacity(isFuture && !marked ? 0.4 : 1)
-        .padding(.vertical, 4)
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
-
-        if #available(iOS 17.0, *) {
-            Button(intent: MarkPrayerIntent(prayer)) { content }
-                .buttonStyle(.plain)
-        } else {
-            content
-        }
+        .accessibilityElement()
+        .accessibilityLabel("\(prayer.name), \(time.map { clockString($0, in: entry.data.timeZone) } ?? "")")
+        .accessibilityValue(state(of: prayer).spoken)
     }
 
-    private func checkCircle(marked: Bool, isCurrent: Bool) -> some View {
-        ZStack {
-            Circle()
-                .fill(marked ? W.green : Color.white.opacity(0.06))
-                .frame(width: 24, height: 24)
-            Circle()
-                .stroke(isCurrent ? W.orange : (marked ? Color.clear : Color.white.opacity(0.22)),
-                        lineWidth: 2)
-                .frame(width: 24, height: 24)
-            if marked {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-            }
-        }
-    }
-
-    private var footer: String {
-        if let next {
-            let mins = max(0, Int(next.time.timeIntervalSince(entry.date) / 60))
-            if mins < 60 { return "Tap a circle to mark it · \(next.prayer.name) in \(mins)m" }
-        }
-        return "Tap a circle to mark it"
+    private func state(of prayer: Prayer) -> PrayerCircle.State {
+        if entry.data.marked.contains(prayer) { return .prayed }
+        if let next, next.prayer == prayer, !next.isTomorrow { return .next }
+        return entry.data.hasArrived(prayer, at: entry.date) ? .open : .later
     }
 }
 
-/// Small "🔥 43" pill used in the medium widgets' top-right.
-struct StreakPill: View {
-    let streak: Int
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "flame.fill").font(.system(size: 11)).foregroundStyle(W.orange)
-            Text("\(streak)").font(Theme.monoNumber(.caption, .bold)).foregroundStyle(W.textPrimary)
+/// One prayer of the day: green with a check, white for the next one, or see-through.
+struct PrayerCircle: View {
+    enum State {
+        case prayed, next
+        case open       // its time has come, but it isn't marked
+        case later
+
+        var spoken: String {
+            switch self {
+            case .prayed: "Prayed"
+            case .next: "Next"
+            case .open: "Not marked"
+            case .later: "Later"
+            }
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(W.orange.opacity(0.14)))
+    }
+
+    let prayer: Prayer
+    let state: State
+    let size: CGFloat
+    @Environment(\.widgetRenderingMode) private var mode
+
+    var body: some View {
+        ZStack {
+            switch state {
+            case .prayed:
+                PrayedMark(size: size)
+            case .next:
+                Circle().fill(.white.opacity(0.30)).padding(-3 * size / 42)
+                if mode.isFlat {
+                    Circle().overlay { icon(.black).blendMode(.destinationOut) }.compositingGroup()
+                } else {
+                    Circle().fill(.white)
+                    icon(Color(hex: 0x3B2A7E))
+                }
+            case .open, .later:
+                Circle().fill(.white.opacity(state == .open ? 0.22 : 0.15))
+                Circle().strokeBorder(.white.opacity(state == .open ? 0.60 : 0.32), lineWidth: 1.2 * size / 42)
+                icon(.white.opacity(state == .open ? 1 : 0.88))
+            }
+        }
+        .frame(width: size, height: size)
+    }
+
+    private func icon(_ color: Color) -> some View {
+        Image(systemName: trackerSymbol(for: prayer))
+            .font(.system(size: size * 0.38, weight: .semibold))
+            .foregroundStyle(color)
     }
 }
 
 struct MarkWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "MarkWidget", provider: SalatProvider()) { entry in
-            MarkView(entry: entry)
-                .containerBackground(for: .widget) { W.background }
+            let view = MarkView(entry: entry)
+            view.containerBackground(for: .widget) { view.background }
         }
-        .configurationDisplayName("Tap to Mark")
+        .configurationDisplayName("Today")
         .description("Mark your prayers right from the home screen.")
         .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
     }
 }

@@ -2,143 +2,199 @@
 //  FullDayWidget.swift
 //  SalatWidgets
 //
-//  Large "Full day" widget (#6): header + streak, a "Next · <prayer> in Xm"
-//  card with a progress bar, all five prayers with checks, and the ayah of the
-//  day (the same one the app shows).
+//  Large "Full Day" widget (#6): logo and streak, the next prayer under the sky, and all
+//  five prayers. Tapping a circle marks its prayer, like in the Today widget.
 //
 
-import WidgetKit
+import AppIntents
 import SwiftUI
+import WidgetKit
 
 struct FullDayView: View {
-    var entry: SalatEntry
+    let entry: SalatEntry
+    @Environment(\.widgetRenderingMode) private var mode
     private var next: ScheduledPrayer? { entry.data.nextPrayer(after: entry.date) }
 
+    var background: some View {
+        WidgetSky(phase: entry.phase, stars: WidgetLook.fullDayStars, cloud: .init(x: 0.74, y: 0.27),
+                  cloudWidth: 0.6, depth: 0.52)
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
-            nextCard
-            prayerRows
-            Spacer(minLength: 0)
-            ayah
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    }
-
-    private var header: some View {
-        HStack(spacing: 8) {
-            logo
-                .frame(width: 26, height: 26)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .accessibilityHidden(true)
-            Text("SmartSalat").font(W.title(.title3, .bold)).foregroundStyle(W.textPrimary)
-            Spacer()
-            StreakPill(streak: entry.data.streak)
-        }
-    }
-
-    /// The app icon, in a copy made for this size: widgets get little memory.
-    @ViewBuilder
-    private var logo: some View {
-        if #available(iOS 18.0, *) {
-            // On a tinted home screen iOS would make it a plain white square.
-            Image("LogoIcon").resizable().widgetAccentedRenderingMode(.fullColor)
-        } else {
-            Image("LogoIcon").resizable()
-        }
-    }
-
-    private var nextCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(next.map { "Next · \($0.prayer.name)" } ?? "All prayers done")
-                    .font(Theme.font(.subheadline, .semibold))
-                    .foregroundStyle(W.textPrimary)
-                Spacer()
-                if let next {
-                    Text(next.time, style: .relative)
-                        .font(Theme.monoNumber(.subheadline, .semibold))
-                        .foregroundStyle(W.orange)
-                }
-            }
-            ProgressBar(value: progressToNext)
-                .frame(height: 6)
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
-    }
-
-    private var prayerRows: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(Prayer.allCases.enumerated()), id: \.element) { index, prayer in
-                HStack(spacing: 10) {
-                    PrayerIconTile(prayer: prayer, size: 26)
-                    Text(prayer.name).font(Theme.font(.subheadline, .medium)).foregroundStyle(W.textPrimary)
-                    Text(prayer.arabicName).font(Theme.font(.caption)).foregroundStyle(W.textSubtle)
-                    Spacer()
-                    if let time = entry.data.todayTimes[prayer] {
-                        Text(clockString(time)).font(Theme.monoNumber(.caption, .medium)).foregroundStyle(W.textSubtle)
+        WidgetCanvas(design: .largeWidget) { unit in
+            let phase = entry.phase
+            ZStack(alignment: .topTrailing) {
+                WidgetSun(phase: phase, size: 37 * unit)
+                    .padding(.top, (53 + WidgetSun.drop(phase)) * unit)
+                    .padding(.trailing, 35 * unit)
+                VStack(alignment: .leading, spacing: 0) {
+                    header(unit)
+                        .padding(.leading, 17 * unit)
+                        .padding(.trailing, 14.5 * unit)
+                        .padding(.top, 13 * unit)
+                    nextPrayer(unit)
+                        .padding(.leading, 17.5 * unit)
+                        .padding(.top, 7 * unit)
+                    VStack(spacing: 4.5 * unit) {
+                        ForEach(Prayer.allCases) { row($0, unit) }
                     }
-                    Image(systemName: entry.data.marked.contains(prayer) ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 17))
-                        .foregroundStyle(entry.data.marked.contains(prayer) ? W.green : Color.white.opacity(0.25))
-                }
-                .padding(.vertical, 4)
-                if index < Prayer.allCases.count - 1 {
-                    Rectangle().fill(W.hairline).frame(height: 1)
+                    .padding(.horizontal, 11.5 * unit)
+                    .padding(.top, 16.5 * unit)
+                    .padding(.bottom, 11.5 * unit)
                 }
             }
         }
     }
 
-    private var ayah: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(entry.data.ayah.arabic)
-                .font(Theme.font(.subheadline))
-                .foregroundStyle(W.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            Text("\(entry.data.ayah.translation) · \(entry.data.ayah.reference)")
-                .font(Theme.font(.caption2))
-                .foregroundStyle(W.textSubtle)
-                .lineLimit(2)
+    private func header(_ unit: CGFloat) -> some View {
+        HStack(spacing: 9 * unit) {
+            WidgetPicture(name: "LogoMark", size: 26 * unit)
+            Text("SmartSalat")
+                .font(Theme.exactFont(size: 17.3 * unit, .bold))
+                .foregroundStyle(.white)
+                .offset(y: 1.5 * unit)
+            Spacer(minLength: 0)
+            StreakPill(streak: entry.data.streak, unit: unit)
         }
-        .padding(.top, 2)
+        .frame(height: 26 * unit)
     }
 
-    /// Fraction of the way from the current prayer to the next, for the bar.
-    private var progressToNext: Double {
-        guard let next else { return 1 }
-        let order: [Prayer] = [.fajr, .dhuhr, .asr, .maghrib, .isha]
-        let previous = order.compactMap { entry.data.todayTimes[$0] }
-            .filter { $0 <= entry.date }.max()
-        guard let previous else { return 0 }
-        let total = next.time.timeIntervalSince(previous)
-        guard total > 0 else { return 0 }
-        return min(1, max(0, entry.date.timeIntervalSince(previous) / total))
+    private func nextPrayer(_ unit: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PrayerName(text: next?.prayer.name ?? "—", size: 37 * unit)
+            HStack(spacing: 10 * unit) {
+                if let next {
+                    Text(clockString(next.time, in: entry.data.timeZone))
+                        .font(.system(size: 15 * unit, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .fixedSize()
+                    CountdownCapsule(time: next.time, now: entry.date, unit: unit)
+                }
+            }
+            .frame(height: 22 * unit)
+            .padding(.top, 7 * unit)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: The five prayers
+
+    private func row(_ prayer: Prayer, _ unit: CGFloat) -> some View {
+        let isDone = entry.data.marked.contains(prayer)
+        let isNext = next?.prayer == prayer && next?.isTomorrow == false
+        let time = trackerTime(entry.data.todayTimes[prayer], in: entry.data.timeZone)
+        return HStack(spacing: 0) {
+            HStack(spacing: 0) {
+                PrayerTile(prayer: prayer, size: 26 * unit)
+                    .padding(.trailing, 9.5 * unit)
+                Text(prayer.name)
+                    .font(.system(size: 15.5 * unit, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(prayer.arabicName)
+                    .font(Theme.exactFont(size: 14 * unit))
+                    .foregroundStyle(.white.opacity(mode.isFlat ? 0.85 : 0.62))
+                    .padding(.leading, 7 * unit)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 4 * unit)
+                HStack(alignment: .firstTextBaseline, spacing: 2 * unit) {
+                    Text(time.clock).font(.system(size: 15.5 * unit, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                    Text(time.period).font(.system(size: 10.5 * unit, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.78))
+                }
+            }
+            .accessibilityElement(children: .combine)
+            // The finger gets the whole end of the row, not only the small circle.
+            Button(intent: MarkPrayerIntent(prayer)) {
+                circle(isDone: isDone, isNext: isNext, unit)
+                    .padding(.leading, 9 * unit)
+                    .padding(.trailing, 9 * unit)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(prayer.name)
+            .accessibilityValue(isDone ? "Prayed" : "Not marked")
+        }
+        .lineLimit(1)
+        .padding(.leading, 6.5 * unit)
+        .frame(maxHeight: .infinity)
+        .background { background(isNext: isNext, unit) }
+    }
+
+    @ViewBuilder
+    private func circle(isDone: Bool, isNext: Bool, _ unit: CGFloat) -> some View {
+        let size = 24 * unit
+        if isDone {
+            PrayedMark(size: size)
+        } else {
+            Circle()
+                .strokeBorder(isNext ? StreakTone.goldText : .white.opacity(0.42), lineWidth: 2 * unit)
+                .frame(width: size, height: size)
+        }
+    }
+
+    @ViewBuilder
+    private func background(isNext: Bool, _ unit: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 13 * unit, style: .continuous)
+        if isNext {
+            shape.fill(LinearGradient(colors: [Color(hex: 0xE09A2A).opacity(0.30), Color(hex: 0xE09A2A).opacity(0.14)],
+                                      startPoint: .leading, endPoint: .trailing))
+            shape.strokeBorder(Color(hex: 0xF0AE3C), lineWidth: 1.3 * unit).widgetAccentable()
+        } else {
+            shape.fill(.white.opacity(0.10))
+        }
     }
 }
 
-struct ProgressBar: View {
-    let value: Double
+/// A prayer's icon on its own colours, as in the Salat Tracker.
+private struct PrayerTile: View {
+    let prayer: Prayer
+    let size: CGFloat
+    @Environment(\.widgetRenderingMode) private var mode
+
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.1))
-                Capsule().fill(W.orange).frame(width: max(4, geo.size.width * value))
-            }
-        }
+        Image(systemName: trackerSymbol(for: prayer))
+            .font(.system(size: size * 0.46, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(mode.isFlat ? AnyShapeStyle(.white.opacity(0.18)) : AnyShapeStyle(trackerGradient(for: prayer)),
+                        in: RoundedRectangle(cornerRadius: size * 0.29, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
 struct FullDayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "FullDayWidget", provider: SalatProvider()) { entry in
-            FullDayView(entry: entry)
-                .containerBackground(for: .widget) { W.background }
+            let view = FullDayView(entry: entry)
+            view.containerBackground(for: .widget) { view.background }
         }
         .configurationDisplayName("Full Day")
-        .description("All five prayers, your next prayer, and the ayah of the day.")
+        .description("All five prayers, your next prayer and your streak.")
         .supportedFamilies([.systemLarge])
+        .contentMarginsDisabled()
+    }
+}
+
+// MARK: - Ayah
+
+/// The ayah of the day (`WidgetData.ayah`). No widget shows it at the moment; it is kept
+/// for later.
+struct AyahView: View {
+    let ayah: Ayah
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(ayah.arabic)
+                .font(Theme.font(.subheadline))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            Text("\(ayah.translation) · \(ayah.reference)")
+                .font(Theme.font(.caption2))
+                .foregroundStyle(.white.opacity(0.72))
+                .lineLimit(2)
+        }
     }
 }

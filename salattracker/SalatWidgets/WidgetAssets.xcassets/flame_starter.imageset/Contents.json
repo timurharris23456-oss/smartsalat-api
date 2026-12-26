@@ -1,12 +1,12 @@
 {
   "images" : [
     {
-      "filename" : "LogoIcon@2x.png",
+      "filename" : "flame_starter@2x.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
-      "filename" : "LogoIcon@3x.png",
+      "filename" : "flame_starter@3x.png",
       "idiom" : "universal",
       "scale" : "3x"
     }
