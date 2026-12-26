@@ -67,7 +67,7 @@ final class PrivacyPolicyTests: XCTestCase {
             XCTAssertNotEqual(above?.colors, below?.colors, "two of the same colour in a row")
         }
         for look in looks.compactMap({ $0 }) + PrivacyAcceptView.points.map(\.look) {
-            guard case .system(let name) = look.symbol else { continue }
+            guard case .system(let name, _) = look.symbol else { continue }
             XCTAssertNotNil(UIImage(systemName: name), name)
         }
     }

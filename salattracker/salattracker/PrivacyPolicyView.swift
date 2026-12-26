@@ -21,13 +21,12 @@ struct PrivacyPolicyView: View {
             topBar
             ScrollView {
                 VStack(spacing: 14) {
-                    AuthTitle("Privacy Policy", "Effective \(PrivacyPolicy.effectiveDate)")
-                        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                    title
                         .onGeometryChange(for: Bool.self) {
                             $0.frame(in: .named(Self.scroll)).maxY < 26
                         } action: { isScrolled = $0 }
                         .padding(.horizontal, 8)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, 13)
                     ForEach(PrivacyPolicy.sections, id: \.title) { PolicyCard(title: $0.title, text: $0.body) }
                 }
                 .padding(.horizontal, 16)
@@ -53,12 +52,27 @@ struct PrivacyPolicyView: View {
     /// there is this much room below it.
     private static let fade: CGFloat = 58
 
+    /// A little larger than on the login screens, and closer to its date.
+    private var title: some View {
+        VStack(alignment: .leading, spacing: -5) {
+            AuthHeading(text: "Privacy Policy")
+                .font(Theme.font(size: 38, .bold, relativeTo: .largeTitle))
+                .foregroundStyle(AuthTone.text)
+            Text("Effective \(PrivacyPolicy.effectiveDate)")
+                .font(.callout)
+                .foregroundStyle(AuthTone.subtle)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
     private var topBar: some View {
         ZStack {
             Text("Privacy Policy")
-                .font(Theme.exactFont(size: 20, .semibold))
+                .font(Theme.exactFont(size: 22, .semibold))
                 .foregroundStyle(AuthTone.text)
-                .capCentered(20)
+                .capCentered(22)
                 .opacity(isScrolled ? 1 : 0)
                 .accessibilityHidden(true)   // the big one is still there for VoiceOver
             AuthBackButton(label: "Back") { dismiss() }
@@ -153,9 +167,9 @@ private struct PolicyParagraph: View {
 /// The icons and colours of the two privacy pages.
 struct PrivacyLook {
     enum Symbol: Equatable {
-        case system(String)
-        /// A map pin. iOS has none in this shape.
-        case place
+        case system(String, size: CGFloat = 16)
+        /// Drawn here, because iOS has none in this shape.
+        case drawn(LineIcon)
     }
 
     let symbol: Symbol
@@ -172,15 +186,15 @@ struct PrivacyLook {
 
     static let sections: [String: PrivacyLook] = [
         "Overview": .init(symbol: .system("doc.text"), colors: green),
-        "Information You Give Us": .init(symbol: .system("person"), colors: blue),
+        "Information You Give Us": .init(symbol: .drawn(.person), colors: blue),
         "Information Collected Automatically": .init(symbol: .system("iphone"), colors: purple),
         "How We Use Your Information": .init(symbol: .system("gearshape"), colors: green),
-        "Who Can See It": .init(symbol: .system("person.2"), colors: purple),
+        "Who Can See It": .init(symbol: .drawn(.friends), colors: purple),
         "Storage & Security": .init(symbol: .system("lock"), colors: blue),
-        "Your Choices & Data Deletion": .init(symbol: .system("trash"), colors: orange),
+        "Your Choices & Data Deletion": .init(symbol: .system("trash", size: 14.5), colors: orange),
         "Children's Privacy": .init(symbol: .system("figure.and.child.holdinghands"), colors: green),
         "Changes to This Policy": .init(symbol: .system("arrow.triangle.2.circlepath"), colors: blue),
-        "Contact": .init(symbol: .system("envelope"), colors: orange),
+        "Contact": .init(symbol: .drawn(.envelope), colors: orange),
     ]
 
     static func of(section title: String) -> PrivacyLook {
@@ -196,12 +210,11 @@ struct PrivacyTile: View {
     var body: some View {
         Group {
             switch look.symbol {
-            case .system(let name):
-                Image(systemName: name).font(.system(size: size * 0.45, weight: .medium))
-            case .place:
-                MapPin()
-                    .stroke(style: StrokeStyle(lineWidth: size * 0.043, lineCap: .round, lineJoin: .round))
-                    .frame(width: size * 0.37, height: size * 0.46)
+            case .system(let name, let points):
+                Image(systemName: name).font(.system(size: points, weight: .medium))
+            case .drawn(let icon):
+                icon.stroke(style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+                    .frame(width: 21, height: 21)
             }
         }
         .foregroundStyle(.white)
@@ -212,23 +225,43 @@ struct PrivacyTile: View {
     }
 }
 
-/// A round head with a hole, coming to a point at the bottom.
-private struct MapPin: Shape {
+/// Icons drawn with one thin line, on a square of 24 by 24.
+enum LineIcon: Shape {
+    case place, person, friends, envelope
+
     func path(in rect: CGRect) -> Path {
-        let r = rect.width / 2
-        let head = CGPoint(x: rect.midX, y: rect.minY + r)
         var path = Path()
-        path.addArc(center: head, radius: r, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
-        path.addCurve(to: CGPoint(x: rect.midX, y: rect.maxY),
-                      control1: CGPoint(x: rect.maxX, y: head.y + r * 0.72),
-                      control2: CGPoint(x: rect.midX + r * 0.42, y: rect.maxY - r * 0.34))
-        path.addCurve(to: CGPoint(x: rect.minX, y: head.y),
-                      control1: CGPoint(x: rect.midX - r * 0.42, y: rect.maxY - r * 0.34),
-                      control2: CGPoint(x: rect.minX, y: head.y + r * 0.72))
-        path.closeSubpath()
-        let hole = r * 0.38
-        path.addEllipse(in: CGRect(x: head.x - hole, y: head.y - hole, width: hole * 2, height: hole * 2))
-        return path
+        switch self {
+        case .place:
+            // A round head with a hole, coming to a point at the bottom.
+            path.move(to: CGPoint(x: 4, y: 10))
+            path.addArc(center: CGPoint(x: 12, y: 10), radius: 8, startAngle: .degrees(180), endAngle: .zero, clockwise: false)
+            path.addCurve(to: CGPoint(x: 12, y: 22), control1: CGPoint(x: 20, y: 15.4), control2: CGPoint(x: 15.4, y: 19.4))
+            path.addCurve(to: CGPoint(x: 4, y: 10), control1: CGPoint(x: 8.6, y: 19.4), control2: CGPoint(x: 4, y: 15.4))
+            path.closeSubpath()
+            path.addEllipse(in: CGRect(x: 9, y: 7, width: 6, height: 6))
+        case .person:
+            path.addEllipse(in: CGRect(x: 7.5, y: 3.5, width: 9, height: 9))
+            path.move(to: CGPoint(x: 4, y: 20.5))
+            path.addArc(center: CGPoint(x: 12, y: 20.5), radius: 8, startAngle: .degrees(180), endAngle: .zero, clockwise: false)
+        case .friends:
+            // One in front, and behind them the edge of another.
+            path.addEllipse(in: CGRect(x: 5, y: 4, width: 8, height: 8))
+            path.move(to: CGPoint(x: 2, y: 20))
+            path.addArc(center: CGPoint(x: 9, y: 20), radius: 7, startAngle: .degrees(180), endAngle: .zero, clockwise: false)
+            path.move(to: CGPoint(x: 16, y: 4.2))
+            path.addArc(center: CGPoint(x: 15, y: 8), radius: 3.93, startAngle: .degrees(-75), endAngle: .degrees(75), clockwise: false)
+            path.move(to: CGPoint(x: 18.4, y: 14.2))
+            path.addQuadCurve(to: CGPoint(x: 22, y: 19.4), control: CGPoint(x: 21.5, y: 15.8))
+        case .envelope:
+            path.addRoundedRect(in: CGRect(x: 2, y: 4, width: 20, height: 16), cornerSize: CGSize(width: 2.6, height: 2.6))
+            path.move(to: CGPoint(x: 2.8, y: 7))
+            path.addLine(to: CGPoint(x: 10.9, y: 13.2))
+            path.addQuadCurve(to: CGPoint(x: 13.1, y: 13.2), control: CGPoint(x: 12, y: 14))
+            path.addLine(to: CGPoint(x: 21.2, y: 7))
+        }
+        return path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY)
+            .scaledBy(x: rect.width / 24, y: rect.height / 24))
     }
 }
 

@@ -20,15 +20,18 @@ struct PrivacyAcceptView: View {
 
     private static let page = "page"
 
+    /// An iPhone SE. With a smaller logo all four cards fit there too.
+    private var isShort: Bool { height > 0 && height < 570 }
+
     /// Short, but never more than the policy says, and all of it is what the app does.
     static let points: [(look: PrivacyLook, title: String, detail: String)] = [
-        (.init(symbol: .place, colors: PrivacyLook.blue),
+        (.init(symbol: .drawn(.place), colors: PrivacyLook.blue),
          "We never get your location", "Your phone calculates prayer times."),
-        (.init(symbol: .system("person.2"), colors: PrivacyLook.purple),
+        (.init(symbol: .drawn(.friends), colors: PrivacyLook.purple),
          "Friends see what you share", "Your name, photo, streak and marked prayers. You can choose Streak only."),
-        (.init(symbol: .system("checkmark.shield"), colors: PrivacyLook.green),
+        (.init(symbol: .system("checkmark.shield", size: 18), colors: PrivacyLook.green),
          "Your email stays private", "Your friends never see it."),
-        (.init(symbol: .system("trash"), colors: PrivacyLook.orange),
+        (.init(symbol: .system("trash", size: 14.5), colors: PrivacyLook.orange),
          "Delete it any time", "Settings, then Delete Account."),
     ]
 
@@ -37,7 +40,7 @@ struct PrivacyAcceptView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     Spacer(minLength: 14)
-                    AppLogo(size: 84, glows: true)
+                    AppLogo(size: isShort ? 62 : 87)
                         .onGeometryChange(for: CGFloat.self) {
                             $0.frame(in: .named(Self.page)).maxY
                         } action: { logoBottom = $0 }
@@ -47,9 +50,9 @@ struct PrivacyAcceptView: View {
                             PointCard(look: $0.look, title: $0.title, detail: $0.detail)
                         }
                     }
-                    .padding(.top, 26)
-                    // Three parts of the free room below, for one above the logo.
-                    ForEach(0..<3, id: \.self) { _ in Spacer(minLength: 0) }
+                    .padding(.top, isShort ? 17 : 26)
+                    // Four parts of the free room below, for one above the logo.
+                    ForEach(0..<4, id: \.self) { _ in Spacer(minLength: 0) }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
@@ -86,7 +89,7 @@ struct PrivacyAcceptView: View {
     private var heading: some View {
         VStack(spacing: 0) {
             Text("Your privacy")
-                .font(Theme.font(size: 37, .bold))
+                .font(Theme.font(size: 37, .bold, relativeTo: .largeTitle))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .foregroundStyle(AuthTone.text)
@@ -126,7 +129,7 @@ private struct PointCard: View {
             : AnyLayout(HStackLayout(spacing: 13))
         layout {
             PrivacyTile(look: look, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.callout.weight(.bold))
                     .foregroundStyle(AuthTone.text)
