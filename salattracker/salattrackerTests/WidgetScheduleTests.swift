@@ -111,6 +111,39 @@ final class WidgetScheduleTests: XCTestCase {
         XCTAssertEqual(dates.count, Set(dates).count)
     }
 
+    // MARK: The clock
+
+    // The home screen and lock screen widgets write a prayer time the way the clock of the
+    // chosen city shows it, not the phone's.
+    func testTimesFollowTheChosenCity() throws {
+        let chosen = City.loadSelected()
+        defer {
+            City.saveSelected(chosen)
+            NSTimeZone.default = NSTimeZone.system
+        }
+        let prayer = try Date("2026-12-24T15:00:00Z", strategy: .iso8601)
+        func shown(in timeZone: TimeZone) -> String {
+            let text = clockString(prayer, in: timeZone), app = trackerTime(prayer, in: timeZone)
+            XCTAssertTrue(text.contains(app.clock) && text.contains(app.period), "\(text) in the widget, \(app) in the app")
+            return app.clock
+        }
+
+        NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        City.saveSelected(try XCTUnwrap(City.all.first { $0.name == "Mecca" }))
+        let mecca = try XCTUnwrap(City.loadSelected()).timeZone
+        XCTAssertEqual(shown(in: mecca), "6:00")          // 10:00 on the phone
+
+        // Half an hour off, and already the next day there.
+        City.saveSelected(try XCTUnwrap(City.all.first { $0.name == "Delhi" }))
+        XCTAssertEqual(shown(in: try XCTUnwrap(City.loadSelected()).timeZone), "8:30")
+        City.saveSelected(try XCTUnwrap(City.all.first { $0.name == "Sydney" }))
+        XCTAssertEqual(shown(in: try XCTUnwrap(City.loadSelected()).timeZone), "2:00")
+
+        // No city chosen: the phone's own clock.
+        City.saveSelected(nil)
+        XCTAssertEqual(shown(in: City.loadSelected()?.timeZone ?? NSTimeZone.default), "10:00")
+    }
+
     // MARK: The countdown
 
     private func words(_ left: Duration) -> String {

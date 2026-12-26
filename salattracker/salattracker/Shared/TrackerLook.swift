@@ -56,6 +56,14 @@ func trackerTime(_ time: Date?, in timeZone: TimeZone) -> (clock: String, period
     return (String(text[..<space]), String(period))
 }
 
+/// A time like "5:02 PM", the way this language writes it. The clock is always named: with a
+/// city chosen in another time zone, the phone's own clock would be wrong.
+func clockString(_ date: Date, in timeZone: TimeZone) -> String {
+    var style = Date.FormatStyle.dateTime.hour().minute()
+    style.timeZone = timeZone
+    return date.formatted(style)
+}
+
 /// The check's path, in proportion to the circle and centred by eye.
 struct CheckTick: Shape {
     func path(in rect: CGRect) -> Path {

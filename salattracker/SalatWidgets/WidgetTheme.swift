@@ -52,13 +52,6 @@ extension CGSize {
 
 // MARK: - Text
 
-/// A time like "5:02 PM", the way this language writes it.
-func clockString(_ date: Date, in timeZone: TimeZone = .current) -> String {
-    var style = Date.FormatStyle.dateTime.hour().minute()
-    style.timeZone = timeZone
-    return date.formatted(style)
-}
-
 /// "in 18 min" or "in 10 hr, 25 min", counting down by itself.
 ///
 /// Three things only show on a real home screen:
