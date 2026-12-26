@@ -13,6 +13,8 @@ WAITING = [
      "see which of the five daily prayers you marked, today and on past days,"),
     ("stops working after 180 days.\n• Technical data:",
      "stops working after 180 days.\n• Privacy policy: which version of this policy you accepted.\n• Technical data:"),
+    (" We do not sell it, we do not use it for advertising, and the App contains no advertising or analytics trackers.",
+     ""),
 ]
 
 SWIFT = Path(__file__).resolve().parents[2] / "salattracker/salattracker/PrivacyPolicy.swift"

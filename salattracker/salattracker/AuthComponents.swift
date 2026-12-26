@@ -123,23 +123,33 @@ struct AuthPage<Content: View, Footer: View>: View {
         ZStack {
             if let step { AuthProgress(step: step) }
             if let back, !isWorking {
-                Button(action: back.action) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(.white.opacity(0.14), in: Circle())
-                        .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableStyle())
-                .accessibilityLabel(back.label)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, -7)
+                AuthBackButton(label: back.label, action: back.action)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, -7)
             }
         }
         .frame(height: 44)
+    }
+}
+
+/// The round button at the top left.
+struct AuthBackButton: View {
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(.white.opacity(0.14), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel(label)
     }
 }
 
@@ -175,16 +185,9 @@ struct AuthTitle: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            CloseLines {
-                ForEach(Array(title.split(separator: " ").enumerated()), id: \.offset) { _, word in
-                    Text(word)
-                }
-            }
-            .font(Theme.font(.largeTitle, .bold))
-            .foregroundStyle(AuthTone.text)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityAddTraits(.isHeader)
+            AuthHeading(text: title)
+                .font(Theme.font(.largeTitle, .bold))
+                .foregroundStyle(AuthTone.text)
             detail
                 .font(.callout)
                 .lineSpacing(3)
@@ -193,6 +196,22 @@ struct AuthTitle: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 12)
+    }
+}
+
+/// A heading in El Messiri, with its lines close together when it has more than one.
+struct AuthHeading: View {
+    let text: String
+
+    var body: some View {
+        CloseLines {
+            ForEach(Array(text.split(separator: " ").enumerated()), id: \.offset) { _, word in
+                Text(word)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -791,20 +810,24 @@ struct AuthLink: View {
     var question: String?
     let title: String
     var font: Font
+    /// An arrow after it, for a page that opens.
+    var hasArrow: Bool
     let action: () -> Void
 
     init(_ title: String, after question: String? = nil, font: Font = .subheadline,
-         action: @escaping () -> Void) {
+         hasArrow: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.question = question
         self.font = font
+        self.hasArrow = hasArrow
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
             (Text(question.map { $0 + " " } ?? "").foregroundStyle(AuthTone.subtle)
-                + Text(title).fontWeight(.semibold).foregroundStyle(AuthTone.link))
+                + Text(title).fontWeight(.semibold).foregroundStyle(AuthTone.link)
+                + arrow.fontWeight(.semibold).foregroundStyle(AuthTone.link))
                 .font(font)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -812,6 +835,11 @@ struct AuthLink: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(question.map { "\($0) \(title)" } ?? title)
+    }
+
+    private var arrow: Text {
+        hasArrow ? Text(verbatim: "\u{00A0}\u{00A0}") + Text(Image(systemName: "chevron.right")).font(font.weight(.semibold)) : Text("")
     }
 }
 

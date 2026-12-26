@@ -50,6 +50,8 @@ struct LivingSkyScene: Hashable {
             Star(center: CGPoint(x: 0.75, y: 0.128), size: 7, opacity: 0.55, period: 9.0),
         ])
 
+    static let loginClouds = LivingSkyScene(clouds: login.clouds)
+
     /// The moving pieces of each sky, or nil when nothing moves in it. Clouds sit
     /// beside the Arabic name and stars in open sky, never behind text. They also
     /// stay clear of the glass pills: glass redraws its blur whenever something

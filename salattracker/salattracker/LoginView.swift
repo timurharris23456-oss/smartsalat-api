@@ -164,13 +164,7 @@ private struct WelcomePage: View {
         .onAppear(perform: apple.prepare)
         .onChange(of: apple.newAccount) { _, new in if let new { onNewAccount(new) } }
         .reports(apple.problem, $focus)
-        .sheet(isPresented: $showPrivacy) {
-            NavigationStack {
-                PrivacyPolicyView()
-                    .navigationTitle("Privacy Policy")
-                    .navigationBarTitleDisplayMode(.inline)
-            }
-        }
+        .privacyPolicy(isPresented: $showPrivacy)
     }
 }
 

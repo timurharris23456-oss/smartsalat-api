@@ -318,13 +318,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .sheet(isPresented: $showPrivacy) {
-            NavigationStack {
-                PrivacyPolicyView()
-                    .navigationTitle("Privacy Policy")
-                    .navigationBarTitleDisplayMode(.inline)
-            }
-        }
+        .privacyPolicy(isPresented: $showPrivacy)
         .sheet(isPresented: $showDeleteConfirm) {
             DeleteAccountSheet(auth: auth)
         }

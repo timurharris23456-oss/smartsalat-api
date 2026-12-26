@@ -83,6 +83,12 @@ struct salattrackerApp: App {
         // before anything reads them.
         SharedMigration.runIfNeeded()
         SharedMigration.forgetAppearanceSetting()
+        #if DEBUG
+        // `-ASK_PRIVACY 1` forgets that the policy was accepted, to see that page again.
+        if UserDefaults.standard.bool(forKey: "ASK_PRIVACY") {
+            UserDefaults.standard.removeObject(forKey: PrivacyPolicy.acceptedKey)
+        }
+        #endif
         let store = PrayerStore()
         _store = StateObject(wrappedValue: store)
         _auth = StateObject(wrappedValue: AuthManager(store: store))
@@ -155,7 +161,7 @@ struct RootView: View {
             if !auth.isSignedIn {
                 LoginView().transition(.opacity)
             } else if acceptedPrivacyVersion < PrivacyPolicy.currentVersion {
-                PrivacyPolicyView {
+                PrivacyAcceptView {
                     withAnimation { acceptedPrivacyVersion = PrivacyPolicy.currentVersion }
                     Task { await auth.sendAcceptedPolicy() }
                 }
