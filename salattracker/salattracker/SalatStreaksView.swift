@@ -654,21 +654,28 @@ private struct SmallCardButton: View {
 /// My friends and me with small photos, for the SalatStreaks widget.
 enum LeaderboardSnapshot {
     static func publish(me: StreakEntry, friends: [StreakEntry]) {
+        let day = DayKey.string(for: Date())
         SharedStore.saveLeaderboard(([me] + friends).map { entry in
-            LeaderEntry(id: entry.id, name: entry.name, streak: entry.streak,
-                        completedCount: entry.completedToday.count, isYou: entry.isYou,
-                        avatarFile: SharedStore.cacheAvatar(thumbnailJPEG(entry.avatar), for: entry.id))
+            let photo = SharedStore.cacheAvatar(thumbnailJPEG(entry.avatar), for: entry.id)
+            return Self.entry(entry, photo: photo, day: day)
         })
         WidgetReloader.reload()
     }
 
+    /// The widget shows a friend's prayers only where this app does.
+    static func entry(_ entry: StreakEntry, photo: String?, day: String) -> LeaderEntry {
+        LeaderEntry(id: entry.id, name: entry.name, streak: entry.streak,
+                    completedCount: entry.completedToday.count, isYou: entry.isYou, avatarFile: photo,
+                    prayed: entry.isStreakOnly ? nil : entry.completedToday, day: day)
+    }
+
     /// Downscale a profile photo to a small thumbnail so the widget stays well
     /// under its memory limit. Returns nil for a missing photo (widget falls
-    /// back to initials).
-    private static func thumbnailJPEG(_ data: Data?, maxPixel: CGFloat = 180) -> Data? {
+    /// back to the first letter).
+    static func thumbnailJPEG(_ data: Data?, side: CGFloat = 96) -> Data? {
         guard let data, let image = UIImage(data: data) else { return nil }
-        let longest = max(image.size.width, image.size.height)
-        let scale = longest > maxPixel ? maxPixel / longest : 1
+        // The shorter side fills the circle.
+        let scale = min(1, side / max(1, min(image.size.width, image.size.height)))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1

@@ -2,7 +2,8 @@
 //  WidgetLeaderboardTests.swift
 //  salattrackerTests
 //
-//  The widget leaderboard shows 3 rows: which 3 depends on where "you" rank.
+//  The widget leaderboard shows 3 rows: the top 3, or the top 2 and "you". And whose
+//  prayers of today it may show.
 //
 
 import XCTest
@@ -15,7 +16,7 @@ final class WidgetLeaderboardTests: XCTestCase {
         LeaderEntry(id: id, name: id, streak: streak, completedCount: count, isYou: you)
     }
 
-    /// Ranked window of 3 rows around "me".
+    /// The 3 rows to show.
     private func window(_ entries: [LeaderEntry], meID: String) -> [LeaderRow] {
         WidgetLeaderboard.window(WidgetLeaderboard.ranked(entries), meID: meID)
     }
@@ -46,22 +47,27 @@ final class WidgetLeaderboardTests: XCTestCase {
         XCTAssertEqual(rows.map(\.rank), [1, 2, 3])
     }
 
-    func testMeInMiddleShowsNeighbours() {
-        // 7 people; me is #5. Window = the one above me, me, the one below me.
+    func testMeBelowTheTopShowsTopTwoAndMeWithMyRealPlace() {
         let e = [entry("a", streak: 50), entry("b", streak: 45), entry("c", streak: 40),
                  entry("d", streak: 35), entry("me", streak: 30, you: true),
                  entry("f", streak: 25), entry("g", streak: 20)]
         let rows = window(e, meID: "me")
-        XCTAssertEqual(rows.map(\.entry.id), ["d", "me", "f"])
-        XCTAssertEqual(rows.map(\.rank), [4, 5, 6])
+        XCTAssertEqual(rows.map(\.entry.id), ["a", "b", "me"])
+        XCTAssertEqual(rows.map(\.rank), [1, 2, 5])
     }
 
-    func testMeLastShowsTwoAbovePlusMe() {
+    func testMeFourthAndLast() {
         let e = [entry("a", streak: 50), entry("b", streak: 40),
                  entry("c", streak: 30), entry("me", streak: 20, you: true)]
         let rows = window(e, meID: "me")
-        XCTAssertEqual(rows.map(\.entry.id), ["b", "c", "me"])
-        XCTAssertEqual(rows.map(\.rank), [2, 3, 4])
+        XCTAssertEqual(rows.map(\.entry.id), ["a", "b", "me"])
+        XCTAssertEqual(rows.map(\.rank), [1, 2, 4])
+    }
+
+    // A streak of 0 is still a place.
+    func testMeLastWithoutAStreak() {
+        let e = (1...20).map { entry("f\($0)", streak: $0) } + [entry("me", streak: 0, you: true)]
+        XCTAssertEqual(window(e, meID: "me").map(\.rank), [1, 2, 21])
     }
 
     func testOnlyOneFriendPadsWithAddFriend() {
@@ -90,5 +96,65 @@ final class WidgetLeaderboardTests: XCTestCase {
                  entry("amy", streak: 10, count: 1)]
         let rows = WidgetLeaderboard.ranked(e)
         XCTAssertEqual(rows.map(\.entry.id), ["zoe", "amy", "me"])
+    }
+
+    // The bars and flames of all rows line up on the longest number.
+    func testWidestStreak() {
+        XCTAssertEqual(WidgetLeaderboard.widestStreak([.row(LeaderRow(entry: entry("a", streak: 7), rank: 2)),
+                                                       .row(LeaderRow(entry: entry("b", streak: 365), rank: 1)),
+                                                       .addFriend]), 365)
+        XCTAssertEqual(WidgetLeaderboard.widestStreak([.addFriend]), 0)
+    }
+
+    // MARK: Whose prayers are shown
+
+    private func friend(_ privacy: FriendPrivacy, you: Bool = false) -> LeaderEntry {
+        let friend = StreakEntry(id: "bilal", name: "bilal", streak: 9, completedToday: [.fajr, .asr],
+                                 isYou: you, privacy: privacy)
+        return LeaderboardSnapshot.entry(friend, photo: nil, day: "2026-12-25")
+    }
+
+    func testFriendsWhoSharePrayersShowThem() {
+        XCTAssertEqual(friend(.full).prayed, [.fajr, .asr])
+    }
+
+    // No bars at all, not five empty ones: those would say "prayed nothing".
+    func testFriendsWhoShareOnlyTheirStreakShowNoPrayers() {
+        XCTAssertNil(friend(.streakOnly).prayed)
+        XCTAssertNil(friend(.streakOnly).seen(on: "2026-12-26").prayed)
+    }
+
+    func testMyOwnPrayersAlwaysShow() {
+        XCTAssertEqual(friend(.streakOnly, you: true).prayed, [.fajr, .asr])
+    }
+
+    func testANewDayStartsEmpty() {
+        let friend = friend(.full)
+        XCTAssertEqual(friend.seen(on: "2026-12-25"), friend)
+        let tomorrow = friend.seen(on: "2026-12-26")
+        XCTAssertEqual(tomorrow.prayed, [])
+        XCTAssertEqual(tomorrow.completedCount, 0)
+        XCTAssertEqual(tomorrow.streak, 9)
+    }
+
+    // The list an older app version saved is still there right after the update.
+    func testListSavedByAnOlderVersion() throws {
+        let old = #"[{"id":"a","name":"amina","streak":12,"completedCount":3,"isYou":false,"avatarFile":"a.jpg"}]"#
+        let list = try JSONDecoder().decode([LeaderEntry].self, from: Data(old.utf8))
+        XCTAssertEqual(list, [LeaderEntry(id: "a", name: "amina", streak: 12, completedCount: 3, isYou: false,
+                                          avatarFile: "a.jpg")])
+        XCTAssertNil(list[0].seen(on: "2026-12-26").prayed)
+    }
+
+    func testPhotosAreSavedSmall() throws {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 600), format: format).jpegData(withCompressionQuality: 0.9) {
+            UIColor.orange.setFill()
+            $0.fill(CGRect(x: 0, y: 0, width: 900, height: 600))
+        }
+        let small = try XCTUnwrap(LeaderboardSnapshot.thumbnailJPEG(photo).flatMap(UIImage.init(data:)))
+        XCTAssertEqual(small.size, CGSize(width: 144, height: 96))
+        XCTAssertNil(LeaderboardSnapshot.thumbnailJPEG(nil))
     }
 }

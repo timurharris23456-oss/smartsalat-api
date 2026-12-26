@@ -65,7 +65,7 @@ struct AuthSky: View {
     /// The dawn's own colours, sinking into the page's dark brown at the bottom.
     private var horizon: some View {
         ZStack {
-            LinearGradient(stops: SkyBackground.stops(for: .fajr), startPoint: .top, endPoint: .bottom)
+            LinearGradient(stops: SkyColors.stops(for: .fajr), startPoint: .top, endPoint: .bottom)
             LivingSkyView(scene: .login, moves: !reduceMotion,
                           isRunning: scenePhase == .active && !isLowPower)
             LinearGradient(stops: [
