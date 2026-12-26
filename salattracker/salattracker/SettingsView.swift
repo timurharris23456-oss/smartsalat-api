@@ -1,16 +1,27 @@
+//
+//  SettingsView.swift
+//  salattracker
+//
+//  Settings, in the style of the login screens: everything on one page, with a page of
+//  its own for the profile, the location, the method and what friends see. It fits on a
+//  normal iPhone and scrolls on a small one or with large text.
+//
+
 import SwiftUI
-import MapKit
-import CoreLocation
-import PhotosUI
 
 struct SettingsView: View {
+    @ObservedObject var locationManager: LocationManager
+    /// Where the prayer times are for, as the prayer page calls it.
+    let placeName: String
+    let onClose: () -> Void
+
     @EnvironmentObject private var auth: AuthManager
     @EnvironmentObject private var onboarding: OnboardingCoordinator
     @EnvironmentObject private var store: PrayerStore
     // Stored in the shared App Group suite so the widget calculates prayer times
     // with the same method and madhab.
-    @AppStorage("calcMethod", store: AppGroup.defaults) private var calcMethod = "northAmerica"
-    @AppStorage("asrMadhab", store: AppGroup.defaults) private var asrMadhab = "standard"
+    @AppStorage(SharedKeys.calcMethod, store: AppGroup.defaults) private var calcMethod = CalcMethod.standard.rawValue
+    @AppStorage(SharedKeys.asrMadhab, store: AppGroup.defaults) private var asrMadhab = AsrTime.standard.rawValue
     @AppStorage(SoundEffects.key) private var soundEffects = SoundEffects.isOnByDefault
     @AppStorage(SharedKeys.streakReminder, store: AppGroup.defaults) private var streakReminder = true
     /// Nil until iOS has answered.
@@ -18,329 +29,188 @@ struct SettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
-    @State private var selectedCity = City.loadSelected()
-    @State private var cityQuery = ""
-    @State private var searchResults: [City] = []
-    @State private var isSearching = false
-    @State private var searchFailed = false
+    private enum Page: Hashable { case profile, location, method, friends }
+    @State private var path: [Page] = []
     @State private var showPrivacy = false
     @State private var showDeleteConfirm = false
-    @State private var showChangeName = false
-    @State private var showChangePassword = false
-    @State private var avatarItem: PhotosPickerItem?
-
-    private var avatarInitials: String {
-        let letters = (auth.displayName ?? "").split(separator: " ").prefix(2).compactMap(\.first)
-        return String(letters).uppercased()
-    }
-
-    /// Current friend-privacy mode; changing it saves to the backend.
-    private var friendPrivacyBinding: Binding<FriendPrivacy> {
-        Binding(
-            get: { FriendPrivacy.from(auth.friendPrivacy) },
-            set: { newValue in Task { await auth.setFriendPrivacy(newValue) } }
-        )
-    }
-
-    private let methods: [(key: String, label: String)] = [
-        ("northAmerica", "ISNA (North America)"),
-        ("muslimWorldLeague", "Muslim World League"),
-        ("egyptian", "Egyptian General Authority"),
-        ("karachi", "Univ. of Islamic Sciences, Karachi"),
-        ("ummAlQura", "Umm al-Qura (Makkah)"),
-        ("dubai", "Dubai"),
-        ("kuwait", "Kuwait"),
-        ("qatar", "Qatar"),
-        ("singapore", "Singapore"),
-        ("turkey", "Diyanet (Turkey)"),
-        ("tehran", "Tehran")
-    ]
+    @State private var hasNoMail = false
+    /// How much of the page fits below the title.
+    @State private var height: CGFloat = 0
 
     var body: some View {
-        Form {
-            Section {
-                Button {
-                    selectedCity = nil
-                    City.saveSelected(nil)
-                    searchResults = []
-                } label: {
-                    HStack {
-                        Label("Use My Location (GPS)", systemImage: "location.fill")
-                        Spacer()
-                        if selectedCity == nil {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.green)
+        NavigationStack(path: $path) {
+            page
+                .background { SwipeBack() }
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: Page.self) { page in
+                    Group {
+                        switch page {
+                        case .profile: YourProfilePage(auth: auth, streak: store.streak, onBack: back)
+                        case .location: LocationPage(store: store, locationManager: locationManager, onBack: back)
+                        case .method: MethodPage(store: store, onBack: back)
+                        case .friends:
+                            FriendsSeePage(auth: auth, streak: store.streak,
+                                           today: store.record(for: Date()).fard, onBack: back)
                         }
                     }
+                    .toolbar(.hidden, for: .navigationBar)
                 }
-                .foregroundStyle(.primary)
-
-                if let city = selectedCity {
-                    HStack {
-                        Label(city.id, systemImage: "building.2.fill")
-                        Spacer()
-                        Image(systemName: "checkmark")
-                            .foregroundStyle(.green)
-                    }
-                }
-
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(.secondary)
-                    TextField("Type a city, e.g. Springfield, Virginia", text: $cityQuery,
-                              prompt: .fieldHint("Type a city, e.g. Springfield, Virginia"))
-                        .autocorrectionDisabled()
-                        .submitLabel(.search)
-                        .onSubmit(runSearch)
-                    if isSearching {
-                        ProgressView()
-                    }
-                }
-
-                if searchFailed {
-                    Text("No matches found — try adding the state or country.")
-                        .font(Theme.font(.footnote))
-                        .foregroundStyle(.secondary)
-                }
-
-                ForEach(searchResults) { result in
-                    Button {
-                        selectedCity = result
-                        City.saveSelected(result)
-                        searchResults = []
-                        cityQuery = ""
-                    } label: {
-                        Label(result.id, systemImage: "mappin.circle")
-                    }
-                }
-            } header: {
-                Text("Location")
-            } footer: {
-                Text("Times follow your GPS location, or a city you set here. Type a city, press search, then tap a match.")
-            }
-
-            Section {
-                Toggle(isOn: Binding(get: { streakReminder && !notificationsAreOff }, set: { streakReminder = $0 })) {
-                    Label("Streak reminder", systemImage: "bell.badge.fill")
-                }
-                .tint(Theme.primary)
-                .disabled(notificationsAreOff)
-                if notificationsAreOff {
-                    Button("Turn On Notifications", action: turnOnNotifications)
-                        .foregroundStyle(Theme.primary)
-                }
-            } header: {
-                Text("Notifications")
-            } footer: {
-                Text(notificationsHint)
-            }
-
-            Section {
-                Toggle(isOn: $soundEffects) {
-                    Label("Sound effects", systemImage: "speaker.wave.2.fill")
-                }
-                .tint(Theme.primary)
-            } header: {
-                Text("Sound")
-            } footer: {
-                Text("A soft whoosh when your streak goes up. Haptics and prayer notifications stay as they are.")
-            }
-
-            Section {
-                Picker("Calculation Method", selection: $calcMethod) {
-                    ForEach(methods, id: \.key) { Text($0.label).tag($0.key) }
-                }
-            } header: {
-                Text("Calculation")
-            }
-
-            Section {
-                Picker("Asr Time", selection: $asrMadhab) {
-                    Text("Standard (Shafi'i, Maliki, Hanbali)").tag("standard")
-                    Text("Hanafi").tag("hanafi")
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } header: {
-                Text("Asr Time")
-            } footer: {
-                Text("Hanafi Asr is later than the standard time.")
-            }
-
-            Section {
-                let hasPhoto = auth.avatarData != nil
-                HStack(spacing: 16) {
-                    AvatarView(initials: avatarInitials, imageData: auth.avatarData, size: 60)
-                    VStack(alignment: .leading, spacing: 6) {
-                        PhotosPicker(selection: $avatarItem, matching: .images) {
-                            Text(hasPhoto ? "Change Photo" : "Add Photo")
-                                .font(Theme.font(.subheadline, .semibold))
-                                .foregroundStyle(Theme.primary)
-                        }
-                        if hasPhoto {
-                            Button(role: .destructive) {
-                                Task { await auth.removeAvatar() }
-                            } label: {
-                                Text("Remove Photo").font(Theme.font(.subheadline))
-                            }
-                        }
-                    }
-                    Spacer()
-                    if auth.isWorking {
-                        ProgressView()
-                    }
-                }
-                .padding(.vertical, 4)
-            } header: {
-                Text("Profile Photo")
-            }
-
-            Section {
-                Picker("Friend Privacy", selection: friendPrivacyBinding) {
-                    ForEach(FriendPrivacy.allCases) { mode in
-                        Text(mode.label).tag(mode)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } header: {
-                Text("Friend Privacy")
-            } footer: {
-                Text(FriendPrivacy.from(auth.friendPrivacy).caption)
-            }
-
-            Section {
-                HStack {
-                    Label(auth.displayName ?? "—", systemImage: "person.fill")
-                        .foregroundStyle(Theme.text)
-                    Spacer()
-                    Button("Change") { showChangeName = true }
-                        .font(Theme.font(.subheadline, .semibold))
-                        .foregroundStyle(Theme.primary)
-                }
-                HStack {
-                    Label(auth.email ?? "—", systemImage: "envelope.fill")
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    if auth.emailVerified {
-                        Label("Verified", systemImage: "checkmark.seal.fill")
-                            .font(Theme.font(.caption, .semibold))
-                            .labelStyle(.titleAndIcon)
-                            .foregroundStyle(.green)
-                    }
-                }
-                if auth.isAppleOnly {
-                    // No password to change.
-                    Label("You log in with Apple", systemImage: "apple.logo")
-                        .foregroundStyle(Theme.text)
-                } else {
-                    Button("Change Password") { showChangePassword = true }
-                        .font(Theme.font(.subheadline, .semibold))
-                        .foregroundStyle(Theme.primary)
-                }
-            } header: {
-                Text("Account")
-            }
-
-            Section {
-                Button(role: .destructive) {
-                    auth.signOut()
-                } label: {
-                    Text("Sign Out")
-                }
-                Button(role: .destructive) {
-                    showDeleteConfirm = true
-                } label: {
-                    if auth.isWorking {
-                        ProgressView()
-                    } else {
-                        Text("Delete Account")
-                    }
-                }
-                .disabled(auth.isWorking)
-            } footer: {
-                Text("Deleting your account permanently removes your prayer history, streaks, and friends. This can't be undone.")
-            }
-
-            Section {
-                Button {
-                    onboarding.start()
-                } label: {
-                    HStack {
-                        Label("Replay Tutorial", systemImage: "sparkles")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(Theme.font(.caption, .semibold))
-                            .foregroundStyle(Theme.subtle)
-                    }
-                }
-                .tint(Theme.text)
-            } header: {
-                Text("Help")
-            } footer: {
-                Text("Replay the welcome walkthrough and guided tour of the app.")
-            }
-
-            Section {
-                Button {
-                    showPrivacy = true
-                } label: {
-                    HStack {
-                        Label("Privacy Policy", systemImage: "hand.raised.fill")
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(Theme.font(.caption, .semibold))
-                            .foregroundStyle(Theme.subtle)
-                    }
-                }
-                .tint(Theme.text)
-            } header: {
-                Text("About")
-            }
         }
-        .navigationTitle("Settings")
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .onChange(of: streakReminder) { _, _ in store.refreshStreakReminder() }
+        // Apply the new Asr immediately: recomputes today's times, the NEXT
+        // badge/countdown, and cancels + reschedules prayer notifications.
+        .onChange(of: asrMadhab) { _, _ in store.reloadPreferences() }
         // Again after a visit to the iPhone's own settings.
         .task(id: scenePhase) { if scenePhase == .active { await checkPermission() } }
-        .onChange(of: asrMadhab) { _, _ in
-            // Apply the new Asr immediately: recomputes today's times, the NEXT
-            // badge/countdown, and cancels + reschedules prayer notifications.
-            store.reloadPreferences()
+        .privacyPolicy(isPresented: $showPrivacy)
+        .sheet(isPresented: $showDeleteConfirm) { DeleteAccountSheet(auth: auth) }
+        .alert("No email app", isPresented: $hasNoMail) {
+            Button("Copy address") { UIPasteboard.general.string = PrivacyPolicy.email }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Write to us at \(PrivacyPolicy.email).")
         }
-        .onChange(of: calcMethod) { _, _ in store.reloadPreferences() }
-        .onChange(of: avatarItem) { _, item in
-            Task {
-                if let item, let raw = try? await item.loadTransferable(type: Data.self),
-                   let jpeg = ProfileImage.jpeg(from: raw) {
-                    await auth.setAvatar(jpeg)
+    }
+
+    private func open(_ page: Page) { path.append(page) }
+    private func back() { if !path.isEmpty { path.removeLast() } }
+
+    // MARK: - The page
+
+    private var page: some View {
+        SkyScroll(topFade: 7, bottomRoom: 3) {
+            topBar
+        } content: {
+            VStack(spacing: 0) {
+                profile.padding(.top, 7.5)
+                section("Prayer times")
+                SettingCard {
+                    row(.location, "Location", value: placeName) { open(.location) }
+                    SettingLine()
+                    row(.method, "Method", value: CalcMethod.saved(calcMethod).shortName) { open(.method) }
+                    SettingLine()
+                    asrRow
                 }
+                section("App")
+                SettingCard {
+                    reminderRow
+                    SettingLine()
+                    toggle(.sound, "Sound effects", isOn: $soundEffects)
+                    SettingLine()
+                    row(.friends, "What friends see", value: auth.shownPrivacy?.label ?? "—") { open(.friends) }
+                }
+                section("Help")
+                SettingCard {
+                    row(.tutorial, "Replay tutorial") { onboarding.start() }
+                    SettingLine()
+                    row(.contact, "Contact us", action: writeToUs)
+                    SettingLine()
+                    row(.policy, "Privacy Policy") { showPrivacy = true }
+                }
+                logOut.padding(.top, 14.5)
+                delete
             }
         }
-        .privacyPolicy(isPresented: $showPrivacy)
-        .sheet(isPresented: $showDeleteConfirm) {
-            DeleteAccountSheet(auth: auth)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .accessibilityAction(.escape, onClose)
+    }
+
+    /// A bit taller where there is room to spare, up to a large iPhone.
+    private var rowHeight: CGFloat { min(51, max(46, 46 + (height - 44 - 715) / 9)) }
+
+    private var topBar: some View {
+        HStack {
+            AuthHeading(text: "Settings")
+                .font(Theme.exactFont(size: 38, .bold))
+                .foregroundStyle(AuthTone.text)
+                .capCentered(38)
+            Spacer()
+            AuthBackButton(label: "Close", symbol: "xmark", action: onClose)
         }
-        .sheet(isPresented: $showChangeName) {
-            ChangeNameSheet(auth: auth, streak: store.streak)
+        .padding(.leading, 24)
+        .padding(.trailing, 15)
+        .frame(maxWidth: 640)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func section(_ title: String) -> some View {
+        SettingLabel(title)
+            .padding(.top, 9)
+            .frame(minHeight: 40)
+    }
+
+    private func row(_ look: PrivacyLook, _ title: String, value: String? = nil,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) { SettingRow(look, title, value: value, minHeight: rowHeight) }
+            .buttonStyle(SettingPress())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
+            .accessibilityValue(value ?? "")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, action)
+    }
+
+    private func toggle(_ look: PrivacyLook, _ title: String, isOn: Binding<Bool>) -> some View {
+        SettingRow(look: look, title: title, minHeight: rowHeight, trailing: 12) {
+            Toggle(title, isOn: isOn).labelsHidden().tint(AuthTone.amber)
         }
-        .sheet(isPresented: $showChangePassword) {
-            ChangePasswordSheet(auth: auth)
-        }
+    }
+
+    // MARK: Profile
+
+    private var profile: some View {
+        Button { open(.profile) } label: { ProfileCard(auth: auth, streak: store.streak) }
+            .buttonStyle(CardPress())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Your profile")
+            .accessibilityValue("\(auth.shownName ?? ""), \(StreakWords.days(store.streak)), \(StreakRank.earned(by: store.streak).name)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open(.profile) }
+    }
+
+    // MARK: Asr
+
+    private var asrRow: some View {
+        SettingRow(.asr, "Asr time", value: AsrTime.saved(asrMadhab).shortName, minHeight: rowHeight,
+                   symbol: "chevron.up.chevron.down")
+            .accessibilityHidden(true)
+            .opensMenu {
+                Picker("Asr time", selection: $asrMadhab) {
+                    ForEach(AsrTime.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+            }
+            .accessibilityLabel("Asr time")
+            .accessibilityValue(AsrTime.saved(asrMadhab).shortName)
     }
 
     // MARK: Notifications
 
-    private var notificationsAreOff: Bool { permission == .off || permission == .notAsked }
-
-    private var notificationsHint: String {
-        switch permission {
-        case .off: "Notifications are off for SmartSalat. In Settings, tap Notifications and allow them."
-        case .notAsked: "Notifications are off for SmartSalat."
-        default: "One reminder in the evening if your streak is about to end and you haven't marked a prayer that day."
+    /// While iOS has notifications turned off there can't be a reminder: the switch is
+    /// off, and the row turns them on.
+    @ViewBuilder private var reminderRow: some View {
+        if notificationsAreOff {
+            Button(action: turnOnNotifications) {
+                SettingRow(look: .reminder, title: "Streak reminder",
+                           note: Text("Notifications are off. ")
+                               + Text("Turn on").fontWeight(.semibold).foregroundStyle(AuthTone.link),
+                           minHeight: rowHeight, trailing: 12) {
+                    Toggle("", isOn: .constant(false)).labelsHidden().disabled(true).allowsHitTesting(false)
+                }
+            }
+            .buttonStyle(SettingPress())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Streak reminder")
+            .accessibilityValue("Off. Notifications are off.")
+            .accessibilityHint("Turns on notifications")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, turnOnNotifications)
+        } else {
+            toggle(.reminder, "Streak reminder", isOn: $streakReminder)
         }
     }
+
+    private var notificationsAreOff: Bool { permission == .off || permission == .notAsked }
 
     private func checkPermission() async {
         let wereOff = notificationsAreOff
@@ -360,51 +230,181 @@ struct SettingsView: View {
         }
     }
 
-    private func runSearch() {
-        let query = cityQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return }
-        isSearching = true
-        searchFailed = false
-        Task {
-            let request = MKLocalSearch.Request()
-            request.naturalLanguageQuery = query
-            request.resultTypes = .address
-            let response = try? await MKLocalSearch(request: request).start()
-            var seen = Set<String>()
-            searchResults = (response?.mapItems ?? [])
-                .compactMap { cityResult(from: $0) }
-                .filter { seen.insert($0.id).inserted }
-            isSearching = false
-            searchFailed = searchResults.isEmpty
+    // MARK: Help
+
+    private func writeToUs() {
+        guard let mail = URL(string: "mailto:\(PrivacyPolicy.email)") else { return }
+        openURL(mail) { isOpen in if !isOpen { hasNoMail = true } }
+    }
+
+    // MARK: Leaving
+
+    private var logOut: some View {
+        Button { auth.signOut() } label: {
+            Text("Log out")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(AuthTone.text)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .privacyCard(corner: SettingTone.corner)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(CardPress())
+    }
+
+    private var delete: some View {
+        Button { showDeleteConfirm = true } label: {
+            Text("Delete account")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(SettingTone.delete)
+                .opacity(auth.isWorking ? 0.5 : 1)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 34)
+                // Room for a finger, without taking any on the page.
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+                .padding(.vertical, -5)
+        }
+        .buttonStyle(CardPress())
+        .disabled(auth.isWorking)
+        .padding(.top, 2)
+    }
+}
+
+/// The photo, the name, and the streak with its rank.
+private struct ProfileCard: View {
+    @ObservedObject var auth: AuthManager
+    let streak: Int
+    @ScaledMetric(relativeTo: .subheadline) private var type: CGFloat = 1
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    private var rank: StreakRank { .earned(by: streak) }
+    private var isLarge: Bool { textSize > .xLarge }
+
+    var body: some View {
+        Group {
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 12) {
+                        photo
+                        Spacer()
+                        edit
+                    }
+                    name
+                    streakAndRank
+                }
+            } else {
+                HStack(spacing: 12) {
+                    photo
+                    VStack(alignment: .leading, spacing: 2) {
+                        name
+                        streakAndRank
+                    }
+                    Spacer(minLength: 0)
+                    // Large text needs the room for the name and the rank.
+                    if isLarge { SettingArrow() } else { edit }
+                }
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 14)
+        .padding(.vertical, 9.5)
+        .background {
+            RoundedRectangle(cornerRadius: 22, style: .continuous).fill(SettingTone.warm)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [SettingTone.gold.opacity(0.6), Color(hex: 0xC9A3E6).opacity(0.32)],
+                                             startPoint: .leading, endPoint: .trailing), lineWidth: 1.2)
+        }
+        .privacyCard(corner: 22)
+    }
+
+    private var photo: some View { MyPhoto(auth: auth, size: 56) }
+
+    private var name: some View {
+        Text(auth.shownName ?? "—")
+            .font(.title3.weight(.bold))
+            .foregroundStyle(AuthTone.text)
+            .lineLimit(isLarge ? 2 : 1)
+            .minimumScaleFactor(0.7)
+            .multilineTextAlignment(.leading)
+    }
+
+    private var streakAndRank: some View {
+        HStack(spacing: 5) {
+            Group { streak == 0 ? RankPicture(smoke: 19 * type, lift: 0.085) : RankPicture(flame: rank, size: 19 * type) }
+                .offset(y: -1)
+            Text("\(StreakWords.days(streak)) · \(rank.name)")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.88))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            if let badge = RankPicture(badge: rank, size: 19 * type) { badge }
         }
     }
 
-    private func cityResult(from item: MKMapItem) -> City? {
-        let coordinate: CLLocationCoordinate2D
-        let cityName: String?
-        let regionName: String?
+    private var edit: some View {
+        HStack(spacing: 14) {
+            Text("Edit")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AuthTone.link)
+                .lineLimit(1)
+                .fixedSize()
+            SettingArrow()
+        }
+    }
+}
 
-        if #available(iOS 26, *) {
-            coordinate = item.location.coordinate
-            let address = item.addressRepresentations
-            cityName = address?.cityWithContext
-            regionName = address?.regionName
-        } else {
-            // Pre-iOS-26: MKMapItem.placemark (an MKPlacemark / CLPlacemark)
-            // carries the same coordinate and address components synchronously.
-            let placemark = item.placemark
-            coordinate = placemark.coordinate
-            cityName = placemark.locality
-            regionName = placemark.country
+/// My photo, or the first letter of my name, as friends see it.
+struct MyPhoto: View {
+    @ObservedObject var auth: AuthManager
+    let size: CGFloat
+
+    var body: some View {
+        StreakAvatar(id: auth.username ?? "", name: auth.shownName ?? "", photo: auth.avatarData, size: size,
+                     edge: .white.opacity(0.28), line: size > 60 ? 2 : 1.5)
+    }
+}
+
+/// A card or a button sinks in a little when it's pressed.
+struct CardPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .brightness(configuration.isPressed ? 0.04 : 0)
+            .animation(Theme.quickMotion, value: configuration.isPressed)
+    }
+}
+
+extension AuthManager {
+    /// My name. Without internet it isn't here yet, but the phone still knows it.
+    var shownName: String? {
+        if let displayName, !displayName.isEmpty { return displayName }
+        guard isSignedIn, let saved = AppGroup.defaults.string(forKey: SharedKeys.displayName), !saved.isEmpty else { return nil }
+        return saved
+    }
+
+    /// What friends see now, or nil while the server hasn't said it.
+    var shownPrivacy: FriendPrivacy? {
+        friendPrivacy == nil && !profileLoaded ? nil : .from(friendPrivacy)
+    }
+}
+
+// MARK: - Swiping back
+
+/// Keeps the swipe from the edge that goes back. iOS turns it off along with its own bar
+/// at the top.
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Keeper { Keeper() }
+    func updateUIViewController(_ keeper: Keeper, context: Context) {}
+
+    final class Keeper: UIViewController, UIGestureRecognizerDelegate {
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            navigationController?.interactivePopGestureRecognizer?.delegate = self
         }
 
-        guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
-        return City(
-            name: cityName ?? item.name ?? cityQuery,
-            country: regionName ?? "",
-            latitude: coordinate.latitude,
-            longitude: coordinate.longitude,
-            timeZoneID: item.timeZone?.identifier ?? TimeZone.current.identifier
-        )
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            navigationController.map { $0.viewControllers.count > 1 && $0.transitionCoordinator == nil } ?? false
+        }
     }
 }

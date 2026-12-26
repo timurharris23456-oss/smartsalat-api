@@ -30,6 +30,16 @@ enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// In Settings, above a picture of my row. It has to match what the server gives
+    /// friends (`/friends`, `/friends/calendar` and `/nudge`), which always includes my
+    /// name and photo.
+    var detail: String {
+        switch self {
+        case .full: "Your streak, prayers and calendar. They can also nudge you."
+        case .streakOnly: "Only your name, photo and streak. No prayers, calendar or nudges."
+        }
+    }
+
     /// Map a backend string (or nil) to a mode, defaulting to Full.
     static func from(_ raw: String?) -> FriendPrivacy {
         FriendPrivacy(rawValue: raw ?? "full") ?? .full

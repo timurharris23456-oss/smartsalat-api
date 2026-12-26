@@ -3,92 +3,25 @@
 //  salattracker
 //
 //  The whole privacy policy, in the style of the login screens: one card for each
-//  section, scrolling in front of a sky that stays where it is. Nothing scrolls behind
-//  the title at the top, because the text ends below it.
+//  section, scrolling in front of a sky that stays where it is (SkyPage). The icons and
+//  cards are also the ones of Settings.
 //
 
 import SwiftUI
 
 struct PrivacyPolicyView: View {
     @Environment(\.dismiss) private var dismiss
-    /// The big title has scrolled away, so the small one takes its place.
-    @State private var isScrolled = false
-
-    private static let scroll = "policy"
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            ScrollView {
-                VStack(spacing: 14) {
-                    title
-                        .onGeometryChange(for: Bool.self) {
-                            $0.frame(in: .named(Self.scroll)).maxY < 26
-                        } action: { isScrolled = $0 }
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 13)
-                    ForEach(PrivacyPolicy.sections, id: \.title) { PolicyCard(title: $0.title, text: $0.body) }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, Self.fade)
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
-            }
-            .coordinateSpace(.named(Self.scroll))
-            .mask {
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 11)
-                    Color.black
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
-                }
-                .ignoresSafeArea(edges: .bottom)
-            }
-        }
-        .background { AuthSky(dawn: PrivacyLook.dawn, isStill: true) }
-        .accessibilityAction(.escape) { dismiss() }
-    }
-
-    /// The text sinks into the dark at the bottom of the screen. At the end of the page
-    /// there is this much room below it.
-    private static let fade: CGFloat = 58
-
-    /// A little larger than on the login screens, and closer to its date.
-    private var title: some View {
-        VStack(alignment: .leading, spacing: -5) {
-            AuthHeading(text: "Privacy Policy")
-                .font(Theme.font(size: 38, .bold, relativeTo: .largeTitle))
-                .foregroundStyle(AuthTone.text)
+        SkyPage(title: "Privacy Policy") { dismiss() } detail: {
             Text("Effective \(PrivacyPolicy.effectiveDate)")
                 .font(.callout)
                 .foregroundStyle(AuthTone.subtle)
+        } content: {
+            VStack(spacing: 14) {
+                ForEach(PrivacyPolicy.sections, id: \.title) { PolicyCard(title: $0.title, text: $0.body) }
+            }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-    }
-
-    private var topBar: some View {
-        ZStack {
-            Text("Privacy Policy")
-                .font(Theme.exactFont(size: 22, .semibold))
-                .foregroundStyle(AuthTone.text)
-                .capCentered(22)
-                .opacity(isScrolled ? 1 : 0)
-                .accessibilityHidden(true)   // the big one is still there for VoiceOver
-            AuthBackButton(label: "Back") { dismiss() }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 17)
-        }
-        .frame(height: 44)
-        .frame(maxWidth: .infinity)
-        .background {
-            // Only here, where the policy never is, and gone when the small title comes.
-            StarField(count: 12, seed: 9, maxY: 1, opacity: 0.85,
-                      textAreas: [CGRect(x: 0, y: 0, width: 0.2, height: 1)])
-                .opacity(isScrolled ? 0 : 1)
-                .accessibilityHidden(true)
-        }
-        .animation(.easeOut(duration: 0.2), value: isScrolled)
     }
 }
 
@@ -164,7 +97,7 @@ private struct PolicyParagraph: View {
 
 // MARK: - Look
 
-/// The icons and colours of the two privacy pages.
+/// The icons and colours of the privacy pages and Settings.
 struct PrivacyLook {
     enum Symbol: Equatable {
         case system(String, size: CGFloat = 16)
@@ -183,6 +116,8 @@ struct PrivacyLook {
     static let purple = [Color(hex: 0xC18DF3), Color(hex: 0x7B4BCB)]
     static let green = [Color(hex: 0x58D5AD), Color(hex: 0x2B9775)]
     static let orange = [Color(hex: 0xF99E79), Color(hex: 0xDB553C)]
+    static let gold = [Color(hex: 0xFACB62), Color(hex: 0xEF9B2C)]
+    static let amber = [Color(hex: 0xF7B455), Color(hex: 0xE07733)]
 
     static let sections: [String: PrivacyLook] = [
         "Overview": .init(symbol: .system("doc.text"), colors: green),
@@ -227,7 +162,7 @@ struct PrivacyTile: View {
 
 /// Icons drawn with one thin line, on a square of 24 by 24.
 enum LineIcon: Shape {
-    case place, person, friends, envelope
+    case place, person, friends, envelope, calculator
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
@@ -259,6 +194,17 @@ enum LineIcon: Shape {
             path.addLine(to: CGPoint(x: 10.9, y: 13.2))
             path.addQuadCurve(to: CGPoint(x: 13.1, y: 13.2), control: CGPoint(x: 12, y: 14))
             path.addLine(to: CGPoint(x: 21.2, y: 7))
+        case .calculator:
+            path.addRoundedRect(in: CGRect(x: 4, y: 2.5, width: 16, height: 19), cornerSize: CGSize(width: 3.4, height: 3.4))
+            path.move(to: CGPoint(x: 8, y: 7.4))
+            path.addLine(to: CGPoint(x: 16, y: 7.4))
+            // The keys: lines so short that only their round ends are left.
+            for y in [12.4, 16.8] {
+                for x in [8.3, 12, 15.7] {
+                    path.move(to: CGPoint(x: x, y: y))
+                    path.addLine(to: CGPoint(x: x + 0.01, y: y))
+                }
+            }
         }
         return path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY)
             .scaledBy(x: rect.width / 24, y: rect.height / 24))
