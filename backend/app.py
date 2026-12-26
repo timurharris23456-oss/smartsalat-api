@@ -803,7 +803,10 @@ PRIVACY_EMAIL = "support@smartsalat.app"
 #   3. "Who Can See It", Friends, instead of "see which prayers you marked today and how
 #      many you prayed on each day," write:
 #        see which of the five daily prayers you marked, today and on past days,
-#   4. Empty WAITING in tests/test_privacy.py (WAITING = []) and run the tests.
+#   4. "How We Use Your Information": end after "and keep accounts safe." and delete the
+#      last sentence, "We do not sell it, we do not use it for advertising, and the App
+#      contains no advertising or analytics trackers."
+#   5. Empty WAITING in tests/test_privacy.py (WAITING = []) and run the tests.
 PRIVACY_SECTIONS = [
     ("Overview", """\
 SmartSalat ("the App", "we", "us") helps you track your daily prayers, see \

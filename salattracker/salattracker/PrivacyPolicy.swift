@@ -6,10 +6,10 @@
 //  backend, which App Store Connect requires as a public URL) must say the same,
 //  word for word; backend/tests/test_privacy.py checks that.
 //
-//  BEFORE RELEASING 1.5: version 3 below says two things that the website doesn't say
-//  yet, and its date is still the one of version 2.
+//  BEFORE RELEASING 1.5: version 3 below differs from the website in three places, and
+//  its date is still the one of version 2.
 //    1. Here: set `effectiveDate` to the release day, then delete the #warning.
-//    2. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and make the two changes
+//    2. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and make the three changes
 //       written above PRIVACY_SECTIONS. The website changes when that is pushed to main.
 //
 
@@ -22,6 +22,9 @@ enum PrivacyPolicy {
     static let currentVersion = 3
     #warning("Before releasing 1.5: set the privacy policy date to the release day, here and in backend/app.py")
     static let effectiveDate = "December 24, 2026"
+
+    /// Written in the policy, where it can be tapped.
+    static let email = "support@smartsalat.app"
 
     /// Where this phone keeps the version that was accepted.
     static let acceptedKey = "acceptedPrivacyVersion"
@@ -89,9 +92,7 @@ enum PrivacyPolicy {
          We use this information only to run the App: to log you in, keep your \
          prayers and streaks in sync, calculate prayer times and the Qibla \
          direction, send you codes, reminders and nudges, show your friends what \
-         you share with them, and keep accounts safe. We do not sell it, we do not \
-         use it for advertising, and the App contains no advertising or analytics \
-         trackers.
+         you share with them, and keep accounts safe.
          """),
 
         ("Who Can See It",
@@ -167,4 +168,32 @@ enum PrivacyPolicy {
          support@smartsalat.app.
          """),
     ]
+}
+
+// MARK: - Showing it
+
+extension PrivacyPolicy {
+    /// One bullet, or a text without one. `lead` and `rest` together are its exact words.
+    struct Paragraph: Equatable {
+        let isBullet: Bool
+        /// What it's about, in bold: the words before the colon, as on the website.
+        let lead: String
+        let rest: String
+    }
+
+    /// Two bullets that are about something, too, but have no colon.
+    private static let otherLeads = ["Delete your account", "Change your name, photo and Friend Privacy"]
+
+    static func paragraphs(of body: String) -> [Paragraph] {
+        body.split(separator: "\n").map { line in
+            guard line.hasPrefix("• ") else { return Paragraph(isBullet: false, lead: "", rest: String(line)) }
+            let text = line.dropFirst(2)
+            var lead = otherLeads.first(where: text.hasPrefix) ?? ""
+            if lead.isEmpty, let colon = text.range(of: ": "),
+               text.distance(from: text.startIndex, to: colon.lowerBound) <= 30 {
+                lead = text[..<colon.lowerBound] + ":"
+            }
+            return Paragraph(isBullet: true, lead: lead, rest: String(text.dropFirst(lead.count)))
+        }
+    }
 }

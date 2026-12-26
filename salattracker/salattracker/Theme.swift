@@ -116,9 +116,9 @@ enum Theme {
     }
 
     /// Fixed-size El Messiri, for the few places that use an explicit point size.
-    static func font(size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+    static func font(size: CGFloat, _ weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
         let name = elMessiriName(weight)
-        if UIFont(name: name, size: size) != nil { return .custom(name, size: size) }
+        if UIFont(name: name, size: size) != nil { return .custom(name, size: size, relativeTo: style) }
         return .system(size: size, weight: weight)
     }
 

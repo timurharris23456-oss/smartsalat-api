@@ -19,6 +19,9 @@ struct AuthSky: View {
     var isOpen = false
     /// A sheet has no clock at the top, so its title and its stars sit higher.
     var isSheet = false
+    /// For a long text that scrolls in front of it: nothing moves, and there are no
+    /// stars, which would end up behind the words.
+    var isStill = false
 
     /// The three steps of a sign-up, each a little lighter than the one before.
     static func dawn(step: Int) -> CGFloat { 0.70 + CGFloat(step - 1) * 0.10 }
@@ -37,11 +40,13 @@ struct AuthSky: View {
                 horizon
                     .frame(height: height + rise)
                     .offset(y: -rise * (reduceMotion ? 0.78 : dawn))
-                StarField(count: isSheet ? 11 : 14, seed: 5, maxY: isSheet ? 0.08 : 0.108, opacity: 0.85,
-                          textAreas: isSheet ? [Self.backButton] : [Self.statusBar, Self.backButton])
-                StarField(count: 26, seed: 23, maxY: 0.245, opacity: 0.80,
-                          textAreas: [Self.statusBar, Self.backButton, Self.logo])
-                    .opacity(isOpen ? 1 : 0)
+                if !isStill {
+                    StarField(count: isSheet ? 11 : 14, seed: 5, maxY: isSheet ? 0.08 : 0.108, opacity: 0.85,
+                              textAreas: isSheet ? [Self.backButton] : [Self.statusBar, Self.backButton])
+                    StarField(count: 26, seed: 23, maxY: 0.245, opacity: 0.80,
+                              textAreas: [Self.statusBar, Self.backButton, Self.logo])
+                        .opacity(isOpen ? 1 : 0)
+                }
             }
             .frame(width: geo.size.width, height: height, alignment: .top)
             .clipped()
@@ -66,7 +71,7 @@ struct AuthSky: View {
     private var horizon: some View {
         ZStack {
             LinearGradient(stops: SkyColors.stops(for: .fajr), startPoint: .top, endPoint: .bottom)
-            LivingSkyView(scene: .login, moves: !reduceMotion,
+            LivingSkyView(scene: isStill ? .loginClouds : .login, moves: !reduceMotion && !isStill,
                           isRunning: scenePhase == .active && !isLowPower)
             LinearGradient(stops: [
                 .init(color: Self.dusk.opacity(0), location: 0.52),

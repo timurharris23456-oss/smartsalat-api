@@ -18,6 +18,7 @@ struct SignUpView: View {
 
     @FocusState private var focus: AuthField?
     @State private var asksToLeave = false
+    @State private var showPrivacy = false
 
     init(service: AccountService, email: Binding<String>, step: Binding<Int>,
          resuming pending: PendingAuth?, onLogIn: @escaping () -> Void, onBack: @escaping () -> Void) {
@@ -80,8 +81,15 @@ struct SignUpView: View {
                     .padding(.top, 18)
             }
         } footer: {
-            AuthLink("Log in", after: "Already have an account?", action: logIn)
+            VStack(spacing: 0) {
+                AuthLink("Log in", after: "Already have an account?", action: logIn)
+                AuthLink("Privacy Policy", after: "By continuing you agree to our", font: .caption) {
+                    focus = nil
+                    showPrivacy = true
+                }
+            }
         }
+        .privacyPolicy(isPresented: $showPrivacy)
         .opensKeyboard(for: flow.email.isEmpty ? .email : .password, $focus)
     }
 
