@@ -15,6 +15,10 @@ struct PrivacyAcceptView: View {
     @State private var showsPolicy = false
     /// The room above the link and the button.
     @State private var height: CGFloat = 0
+    /// Down to here there are stars, and no words.
+    @State private var logoBottom: CGFloat = 0
+
+    private static let page = "page"
 
     /// Short, but never more than the policy says, and all of it is what the app does.
     static let points: [(look: PrivacyLook, title: String, detail: String)] = [
@@ -32,7 +36,11 @@ struct PrivacyAcceptView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 0) {
-                    logo
+                    Spacer(minLength: 14)
+                    AppLogo(size: 84, glows: true)
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.frame(in: .named(Self.page)).maxY
+                        } action: { logoBottom = $0 }
                     heading
                     VStack(spacing: 11) {
                         ForEach(Self.points, id: \.title) {
@@ -47,6 +55,8 @@ struct PrivacyAcceptView: View {
                 .padding(.bottom, 16)
                 .frame(maxWidth: 480)
                 .frame(maxWidth: .infinity, minHeight: height)
+                .background(alignment: .top) { stars }
+                .coordinateSpace(.named(Self.page))
             }
             .scrollBounceBehavior(.basedOnSize)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
@@ -65,19 +75,12 @@ struct PrivacyAcceptView: View {
         .privacyPolicy(isPresented: $showsPolicy)
     }
 
-    private var logo: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 14)
-            AppLogo(size: 84, glows: true)
-        }
-        .frame(maxWidth: .infinity)
-        .background {
-            // They end where the words begin, and scroll away together with the logo.
-            StarField(count: 30, seed: 3, maxY: 0.96, opacity: 0.85,
-                      textAreas: [CGRect(x: 0.35, y: 0.12, width: 0.3, height: 0.9)])
-                .padding(.horizontal, -24)
-                .accessibilityHidden(true)
-        }
+    /// Around the logo, never on it. They scroll away together with it.
+    private var stars: some View {
+        StarField(count: 30, seed: 3, maxY: 0.97, opacity: 0.85,
+                  textAreas: [CGRect(x: 0.36, y: 0.12, width: 0.28, height: 0.88)])
+            .frame(height: logoBottom)
+            .accessibilityHidden(true)
     }
 
     private var heading: some View {
