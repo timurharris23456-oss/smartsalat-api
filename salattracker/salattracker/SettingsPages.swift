@@ -547,7 +547,7 @@ struct FriendsSeePage: View {
     @State private var saving: FriendPrivacy?
 
     var body: some View {
-        SkyPage(title: "What friends see", gap: 14, onBack: onBack) {
+        SkyPage(title: FriendPrivacy.title, gap: 14, onBack: onBack) {
             VStack(spacing: 14) {
                 ForEach(FriendPrivacy.allCases) { card($0) }
                 if let problem = auth.errorMessage { SettingProblem(text: problem) }

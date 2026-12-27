@@ -216,7 +216,7 @@ private struct PermissionsPage: View {
         PermissionPrimer(
             icon: "bell.badge.fill",
             title: "Notifications",
-            message: "Get a gentle reminder at each prayer time, and a nudge when a friend wants to encourage you. You can change this later in Settings.",
+            message: "Get a gentle reminder at each prayer time, and a nudge when a friend wants to encourage you. You can change this later in iPhone Settings.",
             primaryTitle: "Allow Notifications",
             working: working,
             onPrimary: {

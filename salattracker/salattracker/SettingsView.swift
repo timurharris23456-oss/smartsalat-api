@@ -32,6 +32,7 @@ struct SettingsView: View {
     private enum Page: Hashable { case profile, location, method, friends }
     @State private var path: [Page] = []
     @State private var showPrivacy = false
+    @State private var showLogOutConfirm = false
     @State private var showDeleteConfirm = false
     @State private var hasNoMail = false
     /// How much of the page fits below the title.
@@ -64,6 +65,10 @@ struct SettingsView: View {
         // Again after a visit to the iPhone's own settings.
         .task(id: scenePhase) { if scenePhase == .active { await checkPermission() } }
         .privacyPolicy(isPresented: $showPrivacy)
+        .alert("Are you sure you want to log out?", isPresented: $showLogOutConfirm) {
+            Button("Cancel", role: .cancel) {}
+            Button("Log out", role: .destructive) { auth.signOut() }
+        }
         .sheet(isPresented: $showDeleteConfirm) { DeleteAccountSheet(auth: auth) }
         .alert("No email app", isPresented: $hasNoMail) {
             Button("Copy address") { UIPasteboard.general.string = PrivacyPolicy.email }
@@ -98,7 +103,7 @@ struct SettingsView: View {
                     SettingLine()
                     toggle(.sound, "Sound effects", isOn: $soundEffects)
                     SettingLine()
-                    row(.friends, "What friends see", value: auth.shownPrivacy?.label ?? "—") { open(.friends) }
+                    row(.friends, FriendPrivacy.title, value: auth.shownPrivacy?.label ?? "—") { open(.friends) }
                 }
                 section("Help")
                 SettingCard {
@@ -240,7 +245,7 @@ struct SettingsView: View {
     // MARK: Leaving
 
     private var logOut: some View {
-        Button { auth.signOut() } label: {
+        Button { showLogOutConfirm = true } label: {
             Text("Log out")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(AuthTone.text)

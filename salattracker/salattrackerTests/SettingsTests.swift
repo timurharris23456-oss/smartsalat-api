@@ -96,6 +96,13 @@ final class SettingsTests: XCTestCase {
         let streakOnly = FriendPrivacy.streakOnly.detail
         XCTAssertTrue(streakOnly.hasPrefix("Only your name, photo and streak."))
         XCTAssertTrue(streakOnly.hasSuffix("No prayers, calendar or nudges."))
+        // The tutorial says the same as Settings.
+        for word in ["streak", "prayers", "calendar", "nudge you"] {
+            XCTAssertTrue(FriendPrivacy.full.caption.contains(word), word)
+        }
+        XCTAssertEqual(FriendPrivacy.streakOnly.caption,
+                       "Friends see only your name, photo and streak. No prayers, calendar or nudges.")
+        XCTAssertEqual(FriendPrivacy.title, "What friends see")
         XCTAssertEqual(FriendPrivacy.allCases.map(\.label), ["Full", "Streak only"])
         XCTAssertEqual(FriendPrivacy.allCases.map(\.rawValue), ["full", "streak_only"])
     }

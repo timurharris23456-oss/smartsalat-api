@@ -9,8 +9,10 @@
 //  BEFORE RELEASING 1.5: version 3 below differs from the website in three places, and
 //  its date is still the one of version 2.
 //    1. Here: set `effectiveDate` to the release day, then delete the #warning.
-//    2. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and make the three changes
-//       written above PRIVACY_SECTIONS. The website changes when that is pushed to main.
+//    2. Here and in backend/app.py: "What friends see" instead of "Friend Privacy". It is
+//       step 5 of the list above PRIVACY_SECTIONS.
+//    3. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and do the rest of that
+//       list. The website changes when that is pushed to main.
 //
 
 import Foundation
