@@ -7,9 +7,10 @@
 
 import SwiftUI
 import Combine
+import CoreLocation
 import UIKit
 
-/// The three primary tabs. Top-level so the onboarding tour can drive them.
+/// The three primary tabs. Top-level so the tutorial can drive them.
 enum AppTab { case tracker, qibla, streaks }
 
 struct ContentView: View {
@@ -48,7 +49,10 @@ struct ContentView: View {
             // A widget's "Add a friend" deep link switches to the Streaks tab
             // (SalatStreaksView then opens the add-friend sheet).
             .onChange(of: deepLink.openAddFriend) { _, open in
-                if open { withAnimation(Theme.motion) { selectedTab = .streaks } }
+                guard open else { return }
+                // Not in the middle of the tutorial, which goes from page to page itself.
+                if onboarding.isActive { deepLink.openAddFriend = false; return }
+                withAnimation(Theme.motion) { selectedTab = .streaks }
             }
             // The streak reminder was tapped: the prayers, whatever was open before.
             .onChange(of: deepLink.openPrayers, initial: true) { _, open in
@@ -83,9 +87,10 @@ struct ContentView: View {
                 switch selectedTab {
                 case .tracker: trackerScreen
                 case .qibla: QiblaView(store: store, locationManager: locationManager,
-                                        placeName: locationName)
+                                        placeName: locationName, isOnTour: onboarding.isOnTips,
+                                        coveredFrom: onboarding.isOnTips ? onboarding.cardTop : nil)
                 case .streaks: SalatStreaksView(store: store, auth: auth,
-                                                isUncovered: !hasPrompt && (!onboarding.isActive || onboarding.phase == .tour),
+                                                isUncovered: !hasPrompt && (!onboarding.isActive || onboarding.isOnTips),
                                                 isBusy: onboarding.isActive)
                 }
             }
@@ -100,12 +105,17 @@ struct ContentView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             FloatingTabBar(selectedTab: $selectedTab)
-                .disabled(onboarding.isActive)   // tabs are driven by the tour
+                .disabled(onboarding.isActive)   // the tutorial changes the tabs
         }
+        // VoiceOver reads only the tutorial while it is there.
+        .accessibilityHidden(onboarding.isActive)
         .task {
             store.start()
             if OnboardingCoordinator.hasCompleted {
-                locationManager.requestLocation()
+                // Whoever picked a city instead isn't asked for the location again.
+                if store.selectedCity == nil || locationManager.authorizationStatus != .notDetermined {
+                    locationManager.requestLocation()
+                }
                 if await NotificationScheduler.shared.requestPermission() {
                     store.scheduleNotifications()
                 }
@@ -144,46 +154,37 @@ struct ContentView: View {
         .onChange(of: showSettings) { _, isShowing in
             if !isShowing {
                 store.reloadPreferences()
-                if store.selectedCity == nil {
-                    locationManager.requestLocation()
-                }
+                followLocation()
             }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 // Don't show the time (or day) from when the app was last open.
                 refreshNow()
-                if store.selectedCity == nil { locationManager.requestLocation() }
+                followLocation()
                 Task { await announcements.refresh() }
             }
         }
         .sensoryFeedback(.success, trigger: store.record(for: now).isComplete) { _, isComplete in
             isComplete
         }
-        // Close any open sheet when onboarding takes over the screen.
-        .onChange(of: onboarding.phase) { _, phase in
-            if phase != .inactive {
+        // Close any open sheet when the tutorial takes over the screen.
+        .onChange(of: onboarding.isActive) { _, isActive in
+            if isActive {
                 showSettings = false
                 showHistory = false
             }
         }
-        // Transparent guided tour: spotlights live elements on the real tabs.
-        .overlayPreferenceValue(TourAnchorKey.self) { anchors in
-            GeometryReader { geo in
-                if onboarding.phase == .tour {
-                    TourOverlay(onboarding: onboarding, anchors: anchors,
-                                proxy: geo, selectedTab: $selectedTab)
-                }
+        .onChange(of: onboarding.tab) { _, tab in
+            if let tab { withAnimation(Theme.motion) { selectedTab = tab } }
+        }
+        // The first tip gets a circle that isn't a prayer of the store.
+        .onChange(of: onboarding.needsPractice) { _, needed in
+            if needed {
+                onboarding.offer(.now(now, times: store.todayTimes, marked: store.record(for: now).fard))
             }
         }
-        // Full-screen onboarding pages (welcome / profile / permissions / finish).
-        .overlay {
-            if onboarding.isActive && onboarding.phase != .tour {
-                OnboardingPages(onboarding: onboarding, auth: auth,
-                                locationManager: locationManager, store: store,
-                                selectedTab: $selectedTab)
-            }
-        }
+        .modifier(TutorialLayers(onboarding: onboarding, auth: auth, locationManager: locationManager, store: store))
         // One-time friend-privacy choice for existing users (who onboarded
         // before this setting existed). Shows until they pick; default is Full.
         .overlay {
@@ -309,10 +310,16 @@ struct ContentView: View {
     /// Start first-run onboarding, but only once the user is signed in with any
     /// required account setup (email / display name) completed.
     private func maybeStartOnboarding() {
-        guard !OnboardingCoordinator.hasCompleted, !onboarding.isActive,
-              auth.isSignedIn, !auth.needsEmailSetup, !auth.needsDisplayName
-        else { return }
-        onboarding.start()
+        onboarding.startIfNew(isSignedIn: auth.isSignedIn,
+                              needsAccountSetup: auth.needsEmailSetup || auth.needsDisplayName)
+    }
+
+    /// Where I am now. The first time iOS asks for it, that is on the tutorial's own page
+    /// and never before it.
+    private func followLocation() {
+        guard store.selectedCity == nil else { return }
+        let mayAsk = OnboardingCoordinator.hasCompleted && !onboarding.isActive
+        if mayAsk || locationManager.authorizationStatus != .notDetermined { locationManager.requestLocation() }
     }
 
     // MARK: - Tracker screen
@@ -322,8 +329,9 @@ struct ContentView: View {
             data: trackerData,
             reduceMotion: reduceMotion,
             isUncovered: !showSettings && !showHistory
-                && (!onboarding.isActive || onboarding.phase == .tour),
+                && (!onboarding.isActive || onboarding.isOnTips),
             holdsStreak: historyCovers,
+            practice: onboarding.practice,
             scrollTarget: tourScrollTarget,
             // Mark the day on screen, even if midnight passed a moment ago.
             onToggleFard: { store.toggleFard($0, on: now) },
@@ -359,12 +367,15 @@ struct ContentView: View {
         )
     }
 
-    /// Tour auto-scroll target for the tracker tab, or nil when not touring it.
+    /// What the tutorial needs on the screen of a small phone. Afterwards the page starts
+    /// at its top.
     private var tourScrollTarget: TrackerScroll? {
-        guard onboarding.phase == .tour,
-              let step = onboarding.currentStep,
-              step.tab == .tracker else { return nil }
-        return step.scrollTo
+        switch onboarding.phase {
+        case .tips where onboarding.tip == .mark: onboarding.practice.map { .row($0.prayer) }
+        case .tips where onboarding.tip == .history: .history
+        case .ready: .top
+        default: nil
+        }
     }
 
     private var locationName: String {

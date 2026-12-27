@@ -315,6 +315,10 @@ struct TrackerPrayerRow: View {
     var reduceMotion: Bool = false
     /// The streak's spark starts from this one.
     var launches: Bool = false
+    /// The tutorial's first tip is about this row.
+    var isPractice = false
+    /// No real prayer of today, only a row to show how it works.
+    var isExample = false
     let onToggle: () -> Void
 
     /// 1.0 at the minimum height, growing a little (capped) as the row grows.
@@ -364,7 +368,7 @@ struct TrackerPrayerRow: View {
             .animation(reduceMotion ? TrackerMotion.fade : TrackerMotion.follow, value: highlighted)
             // Fills the row itself: a Spacer here would claim half the free width.
             .frame(maxWidth: .infinity, alignment: .leading)
-            timeLabel
+            timeLabel.padding(.trailing, isPractice ? 6 : 0)   // clear of the ring around the circle
             check
         }
         .padding(.horizontal, 14)
@@ -421,7 +425,7 @@ struct TrackerPrayerRow: View {
     }
 
     private var timeLabel: some View {
-        let parts = trackerTime(time, in: timeZone)
+        let parts = isExample ? (clock: "Example", period: "") : trackerTime(time, in: timeZone)
         return HStack(alignment: .firstTextBaseline, spacing: 2) {
             Text(parts.clock)
                 .font(Theme.monoNumber(size: 16 * textScale, .semibold))
@@ -448,6 +452,7 @@ struct TrackerPrayerRow: View {
         }
         .frame(width: size, height: size)
         .sparkEnd(.check, active: launches)
+        .tourAnchor(.circle, active: isPractice)
     }
 
     private var a11yLabel: String {

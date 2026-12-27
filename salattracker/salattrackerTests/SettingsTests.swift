@@ -97,7 +97,7 @@ final class SettingsTests: XCTestCase {
         let streakOnly = FriendPrivacy.streakOnly.detail
         XCTAssertTrue(streakOnly.hasPrefix("Only your name, photo and streak."))
         XCTAssertTrue(streakOnly.hasSuffix("No prayers, calendar or nudges."))
-        // The tutorial says the same as Settings.
+        // The question for older accounts says the same as Settings.
         for word in ["streak", "prayers", "calendar", "nudge you"] {
             XCTAssertTrue(FriendPrivacy.full.caption.contains(word), word)
         }
@@ -119,7 +119,7 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(parts("Springfield, VA", ""), ["Springfield", "VA"])
     }
 
-    // MARK: The tutorial
+    // MARK: The question for older accounts
 
     /// Looking at the page saves nothing: only picking a card and "Continue" does.
     func testOpeningWhatFriendsSeeChoosesNothing() throws {
@@ -127,51 +127,6 @@ final class SettingsTests: XCTestCase {
         let window = try show(FriendPrivacyChoiceView { saved.append($0) }, .large)
         window.isHidden = true
         XCTAssertEqual(saved, [])
-    }
-
-    /// On the smallest iPhone: still with normal text, and scrolling with the largest.
-    func testLocationAndNotificationsScrollWithLargeText() throws {
-        let store = PrayerStore(sampleRecords: [:])
-        for step in [0, 1] {
-            let onboarding = OnboardingCoordinator()
-            onboarding.phase = .permissions
-            onboarding.permissionStep = step
-            let pages = OnboardingPages(onboarding: onboarding, auth: AuthManager(store: store),
-                                        locationManager: LocationManager(), store: store,
-                                        selectedTab: .constant(.tracker))
-            for (textSize, scrolls) in [(DynamicTypeSize.large, false), (.accessibility5, true)] {
-                let window = try show(pages, textSize)
-                defer { window.isHidden = true }
-                let scroll = try XCTUnwrap(scrollView(in: window))
-                XCTAssertEqual(scroll.contentSize.height > scroll.bounds.height + 1, scrolls,
-                               "page \(step), \(textSize): \(scroll.contentSize) in \(scroll.bounds.size)")
-                XCTAssertLessThanOrEqual(scroll.contentSize.width, scroll.bounds.width + 1)
-            }
-        }
-    }
-
-    /// The tour's card grows with its text, but never pushes its buttons off the screen.
-    func testTheTourScrollsWithLargeText() throws {
-        let onboarding = OnboardingCoordinator()
-        onboarding.phase = .tour
-        for index in onboarding.steps.indices {
-            onboarding.tourIndex = index
-            let tour = GeometryReader { screen in
-                TourOverlay(onboarding: onboarding, anchors: [:], proxy: screen, selectedTab: .constant(.tracker))
-            }
-            let normal = try show(tour, .large)
-            defer { normal.isHidden = true }
-            if let scroll = scrollView(in: normal) {
-                XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 1, "stop \(index + 1)")
-            }
-            let large = try show(tour, .accessibility5)
-            defer { large.isHidden = true }
-            let scroll = try XCTUnwrap(scrollView(in: large), "stop \(index + 1)")
-            XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
-            // Room for the buttons, the card's edge and the space below it.
-            let end = scroll.convert(scroll.bounds, to: nil).maxY
-            XCTAssertLessThan(end, large.bounds.height - 28 - 18 - 44, "stop \(index + 1)")
-        }
     }
 
     private func show(_ view: some View, _ textSize: DynamicTypeSize) throws -> UIWindow {
@@ -183,9 +138,5 @@ final class SettingsTests: XCTestCase {
         window.layoutIfNeeded()
         RunLoop.current.run(until: Date() + 0.3)
         return window
-    }
-
-    private func scrollView(in view: UIView) -> UIScrollView? {
-        (view as? UIScrollView) ?? view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
     }
 }

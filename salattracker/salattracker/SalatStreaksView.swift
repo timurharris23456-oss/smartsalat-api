@@ -333,6 +333,7 @@ struct StreaksPage: View {
                 Button { sheet = .ranks } label: { Color.clear.contentShape(Circle()) }
                     .buttonStyle(.plain)
                     .frame(width: layout.ringRadius * 2.2, height: layout.ringRadius * 2.2)
+                    .tourAnchor(.flame)
                     .position(x: layout.ring.x, y: layout.ring.y - layout.top)
                     .accessibilityLabel(shown.spoken)
                     .accessibilityHint("Shows all ranks")

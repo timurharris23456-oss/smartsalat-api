@@ -15,12 +15,29 @@ struct QiblaView: View {
     @ObservedObject var store: PrayerStore
     @ObservedObject var locationManager: LocationManager
     let placeName: String
+    /// The tutorial is showing this page, with its card covering what is below `coveredFrom`.
+    var isOnTour = false
+    var coveredFrom: CGFloat?
 
     @State private var compass = QiblaCompass(source: CompassSensor(), feeling: QiblaHaptics())
+    @State private var example = QiblaCompass(source: ExampleHeading(), feeling: NoFeeling())
 
     var body: some View {
-        QiblaPage(compass: compass, placeName: placeName, path: path, access: access,
+        // Without a location or a compass, the tutorial shows how the globe works.
+        let isExample = isOnTour && !canWork
+        QiblaPage(compass: isExample ? example : compass,
+                  placeName: placeName,
+                  path: isExample ? ExampleHeading.path : path,
+                  access: isExample ? .granted : access,
+                  isQuiet: isOnTour, coveredFrom: coveredFrom,
                   onAskForLocation: locationManager.requestLocation)
+            .tourAnchor(.qiblaExample, active: isExample)
+            .id(isExample)
+    }
+
+    private var canWork: Bool {
+        guard access == .granted, path != nil, compass.hasSensor else { return false }
+        return compass.state == .waiting || compass.state == .working
     }
 
     /// Nil until it is known where you are: an estimate would point the wrong way.
@@ -44,6 +61,10 @@ struct QiblaPage: View {
     let placeName: String
     let path: QiblaPath?
     let access: Access
+    /// VoiceOver is reading something else, the tutorial's card.
+    var isQuiet = false
+    /// From here down, measured from the top of the screen, something lies over the page.
+    var coveredFrom: CGFloat?
     let onAskForLocation: () -> Void
 
     @State private var map: UIImage?
@@ -73,10 +94,10 @@ struct QiblaPage: View {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
                 withAnimation(.easeInOut(duration: 0.4)) { asksForFigure8 = isLow }
-                if isLow, runs { AccessibilityNotification.Announcement(Self.figure8).post() }
+                if isLow, runs, !isQuiet { AccessibilityNotification.Announcement(Self.figure8).post() }
             }
             .onChange(of: spokenCue) { _, cue in
-                if let cue { AccessibilityNotification.Announcement(cue).post() }
+                if let cue, !isQuiet { AccessibilityNotification.Announcement(cue).post() }
             }
     }
 
@@ -122,7 +143,8 @@ struct QiblaPage: View {
 
     private var stage: some View {
         GeometryReader { proxy in
-            let spot = GlobeSpot(in: proxy.size, hint: asksForFigure8 && showsGlobe)
+            let spot = GlobeSpot(in: CGSize(width: proxy.size.width, height: freeHeight(proxy)),
+                                 hint: asksForFigure8 && showsGlobe)
             ZStack {
                 if showsGlobe, let map, let path {
                     QiblaStage(compass: compass, path: path, map: map, radius: spot.radius,
@@ -132,7 +154,6 @@ struct QiblaPage: View {
             }
             .animation(.easeOut(duration: 0.45), value: showsGlobe && map != nil)
             .frame(width: spot.radius * 2, height: spot.radius * 2)
-            .tourAnchor(.qibla)
             .position(spot.center)
 
             if asksForFigure8, showsGlobe {
@@ -148,7 +169,17 @@ struct QiblaPage: View {
             }
         }
         .animation(.easeInOut(duration: 0.3), value: notice)
+        .tourAnchor(.qiblaGlobe)
         .zIndex(-1)   // the rays shine behind the words
+    }
+
+    /// Above the tutorial's card, with some room for its gold border. On a phone on its
+    /// side, the card is beside the globe.
+    private func freeHeight(_ proxy: GeometryProxy) -> CGFloat {
+        let height = proxy.size.height
+        guard let coveredFrom, verticalSizeClass != .compact else { return height }
+        let free = coveredFrom - GlobeSpot.border - proxy.frame(in: .global).minY
+        return min(height, max(GlobeSpot.leastHeight, free))
     }
 
     // MARK: Something is missing
@@ -189,6 +220,45 @@ struct QiblaPage: View {
     }
 }
 
+// MARK: - An example for the tutorial
+
+/// Turns from the side to the Qibla once, as someone does who follows the line, and stays
+/// there. Seen from New York.
+@MainActor
+final class ExampleHeading: HeadingSource {
+    static let path = QiblaPath(latitude: 40.71, longitude: -74)
+
+    var onReading: ((CompassReading) -> Void)?
+    let isAvailable = true
+    private var turning: Task<Void, Never>?
+
+    func start() {
+        turning?.cancel()
+        turning = Task { [weak self] in
+            let still = UIAccessibility.isReduceMotionEnabled
+            let (begin, frames) = (1.0, 75.0)
+            var frame = still ? frames : -begin / 0.03
+            while !Task.isCancelled, frame <= frames {
+                let share = min(1, max(0, frame / frames))
+                let left = 48 * (1 - share * share * (3 - 2 * share))
+                self?.onReading?(CompassReading(heading: Self.path.direction - left, accuracy: 5))
+                try? await Task.sleep(for: .seconds(0.03))
+                frame += 1
+            }
+        }
+    }
+
+    func stop() { turning?.cancel() }
+}
+
+@MainActor
+final class NoFeeling: QiblaFeeling {
+    func prepare() {}
+    func tick(nearness: Double) {}
+    func arrive() {}
+    func rest() {}
+}
+
 /// Where the globe goes between the words and the info bar.
 nonisolated struct GlobeSpot: Equatable {
     static let hintHeight: CGFloat = 32
@@ -197,6 +267,10 @@ nonisolated struct GlobeSpot: Equatable {
     static let above: CGFloat = 26
     static let below: CGFloat = 22
     static let largest: CGFloat = 300
+    /// In the tutorial, the card leaves this much, or you and the Kaaba wouldn't both be
+    /// on the globe (see `GlobePose.leastGap`), and this much more for the gold border.
+    static let leastHeight: CGFloat = above + 2 * 92 + below
+    static let border: CGFloat = 22
 
     let center: CGPoint
     let radius: CGFloat
@@ -246,6 +320,7 @@ private struct QiblaHeader: View {
             }
             .animation(.easeOut(duration: 0.45), value: showsCue)
             .frame(height: 63 + 16 * type)
+            .tourAnchor(.qiblaWords)
             .padding(.top, 19)
         }
         .frame(maxWidth: .infinity)

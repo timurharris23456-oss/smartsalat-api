@@ -116,7 +116,8 @@ struct PrivacyAcceptView: View {
     }
 }
 
-private struct PointCard: View {
+/// An icon with a title and what there is to say about it.
+struct PointCard: View {
     let look: PrivacyLook
     let title: String
     let detail: String

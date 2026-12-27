@@ -72,11 +72,9 @@ final class SkyStateTests: XCTestCase {
         XCTAssertEqual(s.countdownTo, times[.dhuhr])
     }
 
-    /// The tutorial: "The prayer that's now or coming up next glows orange, until you
-    /// mark Isha." Every five minutes of the day, with everything that can be marked by then.
-    func testWhatTheTutorialSaysAboutTheOrangeGlow() throws {
-        let step = try XCTUnwrap(OnboardingCoordinator().steps.first { $0.spotlight == .prayer })
-        XCTAssertTrue(step.message.hasSuffix("The prayer that's now or coming up next glows orange, until you mark Isha."))
+    /// The prayer that's now or coming up next glows orange, until Isha is marked. Every
+    /// five minutes of the day, with everything that can be marked by then.
+    func testWhichPrayerGlowsOrange() {
         for minute in stride(from: 0, to: 24 * 60, by: 5) {
             let now = at(0, minute)
             let begun = Prayer.allCases.filter { times[$0]! <= now }

@@ -15,6 +15,7 @@
 		2AB4FF45F58142CBA25FA47F /* WidgetLookTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCF2CDA2A6F675276DC116A3 /* WidgetLookTests.swift */; };
 		2DD07190BAE5C474D98B5A05 /* SalatWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA1491E089DF983FDBF961B5 /* SalatWidgetsBundle.swift */; };
 		3380F97C3E981F4F84FEB1EA /* SmallWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 528A7C272AC21BF18F579606 /* SmallWidgets.swift */; };
+		360F38D62BAF9D402B3074E6 /* TutorialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0720C4C01A21399300FB5864 /* TutorialTests.swift */; };
 		36DB68A786AF35F1212865DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
 		3F21AA1E1640EAC4FFA78209 /* ElMessiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7A4040112CB4482DC7FADB36 /* ElMessiri-Regular.ttf */; };
 		415912D80196537D32B1A4D8 /* MyStreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0019BD9D5F72F01AD96D0A44 /* MyStreak.swift */; };
@@ -114,6 +115,7 @@
 /* Begin PBXFileReference section */
 		0019BD9D5F72F01AD96D0A44 /* MyStreak.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = MyStreak.swift; path = salattracker/Shared/MyStreak.swift; sourceTree = "<group>"; };
 		0550EF2700B190E8C20A156A /* Ayah.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Ayah.swift; path = salattracker/Ayah.swift; sourceTree = "<group>"; };
+		0720C4C01A21399300FB5864 /* TutorialTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TutorialTests.swift; sourceTree = "<group>"; };
 		07CB694D6750CB39B3D407C6 /* TrackerMotionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TrackerMotionTests.swift; sourceTree = "<group>"; };
 		0AC5FA70CC6C501458A510A1 /* WidgetData.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetData.swift; sourceTree = "<group>"; };
 		0B951A6265A5D45EC5ADD961 /* Prayer.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Prayer.swift; path = salattracker/Prayer.swift; sourceTree = "<group>"; };
@@ -334,6 +336,7 @@
 				E428C55ED9FD6819D1DFD2D9 /* CalendarLogicTests.swift */,
 				BCF2CDA2A6F675276DC116A3 /* WidgetLookTests.swift */,
 				5FE1CDDA2E8759A80D09A724 /* SettingsTests.swift */,
+				0720C4C01A21399300FB5864 /* TutorialTests.swift */,
 			);
 			path = salattrackerTests;
 			sourceTree = "<group>";
@@ -525,6 +528,7 @@
 				D3EA309AA80D684DD8A72A84 /* CalendarLogicTests.swift in Sources */,
 				2AB4FF45F58142CBA25FA47F /* WidgetLookTests.swift in Sources */,
 				22957291EE2531F9EDC10C8E /* SettingsTests.swift in Sources */,
+				360F38D62BAF9D402B3074E6 /* TutorialTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
