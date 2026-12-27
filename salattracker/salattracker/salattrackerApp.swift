@@ -116,9 +116,15 @@ struct salattrackerApp: App {
                         Task {
                             await auth.checkAppleID()
                             await auth.sendAcceptedPolicy()
+                            await auth.sendTimeZone()
                         }
                     }
                 }
+                // iOS may say so only after the app is in front again.
+                .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)
+                    .receive(on: RunLoop.main)) { _ in
+                        Task { await auth.sendTimeZone() }
+                    }
                 .onReceive(NotificationCenter.default.publisher(
                     for: ASAuthorizationAppleIDProvider.credentialRevokedNotification)
                     .receive(on: RunLoop.main)) { _ in

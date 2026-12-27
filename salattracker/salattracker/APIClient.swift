@@ -61,6 +61,8 @@ struct APIClient {
         let usesApple: Bool?
         /// The newest privacy policy they accepted, as far as the server was told.
         let policyVersion: Int?
+        /// Minutes from UTC, as the server has it. Nil from an older server.
+        let tzOffset: Int?
     }
 
     /// Response from Continue with Apple (/auth/apple).
@@ -123,7 +125,7 @@ struct APIClient {
 
     /// The device's current offset from UTC, in minutes — so the server can
     /// compute the user's local "today" for streaks and friend progress.
-    private var tzOffsetMinutes: Int { TimeZone.current.secondsFromGMT() / 60 }
+    var tzOffsetMinutes: () -> Int = { TimeZone.current.secondsFromGMT() / 60 }
 
     /// Start email sign-up: validates the email + password and sends a 6-digit
     /// verification code to the address. The account isn't created until the
@@ -136,7 +138,8 @@ struct APIClient {
     /// Verify the sign-up code. Creates the account and returns a session token.
     func signupVerify(email: String, code: String) async throws -> SignupVerifyResponse {
         let data = try await send("/signup/verify", method: "POST",
-                                  body: ["email": email, "code": code])
+                                  body: ["email": email, "code": code,
+                                         "tzOffset": tzOffsetMinutes()])
         return try JSONDecoder().decode(SignupVerifyResponse.self, from: data)
     }
 
@@ -150,7 +153,7 @@ struct APIClient {
     func authLogin(identifier: String, password: String) async throws -> AuthLoginResponse {
         let data = try await send("/auth/login", method: "POST",
                                   body: ["identifier": identifier, "password": password,
-                                         "tzOffset": tzOffsetMinutes])
+                                         "tzOffset": tzOffsetMinutes()])
         return try JSONDecoder().decode(AuthLoginResponse.self, from: data)
     }
 
@@ -165,7 +168,7 @@ struct APIClient {
     /// token alone.
     func appleLogin(_ proof: AppleProof) async throws -> AppleLoginResponse {
         let data = try await send("/auth/apple", method: "POST",
-                                  body: Self.body(of: proof, adding: ["tzOffset": tzOffsetMinutes]))
+                                  body: Self.body(of: proof, adding: ["tzOffset": tzOffsetMinutes()]))
         return try JSONDecoder().decode(AppleLoginResponse.self, from: data)
     }
 
@@ -289,6 +292,11 @@ struct APIClient {
     /// Save which version of the privacy policy this account accepted.
     func acceptPolicy(version: Int, token: String) async throws {
         _ = try await send("/privacy/accepted", method: "PUT", body: ["version": version], token: token)
+    }
+
+    /// Save this phone's minutes from UTC, for someone who stays logged in.
+    func setTimeZone(offset: Int, token: String) async throws {
+        _ = try await send("/time-zone", method: "PUT", body: ["tzOffset": offset], token: token)
     }
 
     func fetchFriends(token: String) async throws -> [RemoteFriend] {

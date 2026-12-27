@@ -56,9 +56,13 @@ final class AuthManager: ObservableObject {
     private var policyOnServer = 0
     private var isRefreshing = false
     private var isSendingPolicy = false
+    /// The time zone the server has for this account, in minutes from UTC. Nil if it
+    /// hasn't said.
+    private var offsetOnServer: Int?
+    private var isSendingOffset = false
 
     private var token: String?
-    private let api = APIClient()
+    private let api: APIClient
     let apple: AppleIDProviding
     private let store: PrayerStore
 
@@ -66,8 +70,9 @@ final class AuthManager: ObservableObject {
         static let username = "authUsername"
     }
 
-    init(store: PrayerStore, apple: AppleIDProviding? = nil) {
+    init(store: PrayerStore, apple: AppleIDProviding? = nil, api: APIClient? = nil) {
         self.store = store
+        self.api = api ?? APIClient()
         self.apple = apple ?? AppleID.provider()
         // The token lives in the shared Keychain; the username in the shared
         // App Group suite — both readable by the widget.
@@ -109,11 +114,13 @@ final class AuthManager: ObservableObject {
             hasPassword = me.hasPassword ?? true
             usesApple = me.usesApple ?? false
             policyOnServer = me.policyVersion ?? 0
+            offsetOnServer = me.tzOffset
             profileLoaded = true
             persistSharedIdentity()
         }
         isRefreshing = false
         await sendAcceptedPolicy()
+        await sendTimeZone()
     }
 
     /// Tell the server which privacy policy was accepted on this phone. Only with one
@@ -132,6 +139,24 @@ final class AuthManager: ObservableObject {
             guard token == self.token else { continue }
             guard isSaved else { return }
             policyOnServer = max(policyOnServer, accepted)
+        }
+    }
+
+    /// Tell the server this phone's time zone if it has another one, so friends see the
+    /// right "today": after travelling, when the clocks change, and for accounts made by
+    /// email before 1.5, which it has as UTC. Tried again whenever the app is opened.
+    func sendTimeZone() async {
+        guard !isRefreshing, !isSendingOffset else { return }
+        isSendingOffset = true
+        defer { isSendingOffset = false }
+        // Again if it changed, or someone else logged in, in the meantime.
+        while let token = self.token {
+            let offset = api.tzOffsetMinutes()
+            guard offset != offsetOnServer else { return }
+            let isSaved = (try? await api.setTimeZone(offset: offset, token: token)) != nil
+            guard token == self.token else { continue }
+            guard isSaved else { return }
+            offsetOnServer = offset
         }
     }
 
@@ -275,7 +300,10 @@ final class AuthManager: ObservableObject {
                       hasPassword: !usesApple, usesApple: usesApple)
         AppleName.clear()
         avatarData = savedPhoto
-        Task { await sendAcceptedPolicy() }
+        Task {
+            await sendAcceptedPolicy()
+            await sendTimeZone()
+        }
     }
 
     /// Leave sign-up at the last step. The account stays; logging in later asks for
@@ -450,6 +478,7 @@ final class AuthManager: ObservableObject {
         friendCode = nil
         friendPrivacy = nil
         policyOnServer = 0
+        offsetOnServer = nil
         profileLoaded = false
         avatarData = nil
         hasPassword = true
@@ -473,6 +502,7 @@ final class AuthManager: ObservableObject {
         self.usesApple = usesApple
         appleWasStopped = false
         policyOnServer = 0
+        offsetOnServer = nil
         self.token = token
         self.username = username
         self.friendCode = friendCode
