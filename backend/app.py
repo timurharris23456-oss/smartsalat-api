@@ -18,6 +18,7 @@ import secrets
 import time
 from collections import defaultdict, deque
 from datetime import date, datetime, timedelta, timezone
+from typing import Optional
 
 import bcrypt
 import httpx
@@ -53,6 +54,10 @@ MIN_PASSWORD = 8                 # new sign-ups / password changes (old ones gra
 CODE_TTL_MINUTES = 10
 CODE_MAX_TRIES = 5
 RESEND_COOLDOWN_SECS = 60
+
+# Minutes from UTC: the world's clocks run from 12 hours behind it to 14 hours ahead.
+MIN_TZ_OFFSET = -12 * 60
+MAX_TZ_OFFSET = 14 * 60
 
 # Email delivery (Resend). The API key + from-address live in Render env vars,
 # never in the repo. Codes are returned in the API response ONLY for local test
@@ -332,7 +337,9 @@ app = FastAPI(title="SmartSalat API")
 class Credentials(BaseModel):
     username: str
     password: str
-    tzOffset: int = 0   # the client's minutes-from-UTC, so "today" is computed in the user's local time
+    # The client's minutes-from-UTC, so "today" is computed in the user's local time.
+    # None from an app that doesn't send it, which must not change the saved one.
+    tzOffset: Optional[int] = None
 
 
 class Day(BaseModel):
@@ -379,6 +386,10 @@ class PolicyBody(BaseModel):
     version: int = Field(ge=1, le=1000)
 
 
+class TimeZoneBody(BaseModel):
+    tzOffset: int = Field(ge=MIN_TZ_OFFSET, le=MAX_TZ_OFFSET)
+
+
 class UsernameBody(BaseModel):
     newUsername: str
 
@@ -391,6 +402,7 @@ class SignupStartBody(BaseModel):
 class VerifyBody(BaseModel):
     email: str
     code: str
+    tzOffset: Optional[int] = None   # apps before 1.5 don't send it here
 
 
 class ResendBody(BaseModel):
@@ -405,7 +417,7 @@ class DisplayNameBody(BaseModel):
 class AuthLoginBody(BaseModel):
     identifier: str          # email or username
     password: str
-    tzOffset: int = 0
+    tzOffset: Optional[int] = None
 
 
 class ForgotBody(BaseModel):
@@ -435,7 +447,7 @@ class AppleLoginBody(BaseModel):
     identityToken: str              # signed by Apple; the only thing believed about who this is
     nonce: str                      # the one-time number from /auth/apple/nonce
     authorizationCode: str = ""     # lets the account be un-linked at Apple when it's deleted
-    tzOffset: int = 0
+    tzOffset: Optional[int] = None
 
 
 class AppleDeleteBody(BaseModel):
@@ -521,6 +533,19 @@ def new_friend_code() -> str:
 def local_today(tz_offset_minutes: int):
     """The user's current local date, given their minutes-from-UTC offset."""
     return (datetime.now(timezone.utc) + timedelta(minutes=tz_offset_minutes)).date()
+
+
+def real_offset(minutes: int | None) -> int | None:
+    """The offset an app sent while logging in, or None if it sent none or one that no
+    place on Earth has. Nobody is kept from logging in because of it."""
+    return minutes if minutes is not None and MIN_TZ_OFFSET <= minutes <= MAX_TZ_OFFSET else None
+
+
+def save_offset(username: str, minutes: int | None) -> None:
+    """Keep the user's offset current so "today" is right for their friends."""
+    offset = real_offset(minutes)
+    if offset is not None:
+        users.update_one({"_id": username}, {"$set": {"tzOffset": offset}})
 
 
 def username_conflict(name: str) -> str | None:
@@ -683,7 +708,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "19-policy", "appleKey": apple_key_status()}
+    return {"ok": True, "version": "20-time-zone", "appleKey": apple_key_status()}
 
 
 @app.get("/app-config")
@@ -959,7 +984,7 @@ def register(creds: Credentials, request: Request):
         "passwordHash": bcrypt.hashpw(creds.password.encode(), bcrypt.gensalt()),
         "friendCode": friend_code,
         "friends": [],
-        "tzOffset": creds.tzOffset,
+        "tzOffset": real_offset(creds.tzOffset) or 0,
         "createdAt": datetime.now(timezone.utc),
     })
     return {"username": username, "friendCode": friend_code}
@@ -982,8 +1007,7 @@ def login(creds: Credentials, request: Request):
     if not friend_code:
         friend_code = new_friend_code()
         users.update_one({"_id": username}, {"$set": {"friendCode": friend_code}})
-    # Keep the user's timezone offset current so friend "today" is accurate.
-    users.update_one({"_id": username}, {"$set": {"tzOffset": creds.tzOffset}})
+    save_offset(username, creds.tzOffset)
     token = secrets.token_urlsafe(24)
     sessions.insert_one({
         "_id": token,
@@ -1011,6 +1035,8 @@ def me(username: str = Depends(current_user)):
         "friendPrivacy": user.get("friendPrivacy"),
         # The privacy policy they accepted; null until an app says so.
         "policyVersion": user.get("policyVersion"),
+        # Minutes from UTC as saved here; the app sends its own if that's another one.
+        "tzOffset": user.get("tzOffset"),
         "email": user.get("email"),
         "emailVerified": bool(user.get("emailVerified")),
         "displayName": user.get("displayName"),
@@ -1053,7 +1079,7 @@ def signup_verify(body: VerifyBody, request: Request):
             "passwordHash": v["passwordHash"],
             "friendCode": new_friend_code(),
             "friends": [],
-            "tzOffset": 0,
+            "tzOffset": real_offset(body.tzOffset) or 0,
             "createdAt": datetime.now(timezone.utc),
         })
     except DuplicateKeyError:   # "Continue with Apple" made it a moment ago
@@ -1115,7 +1141,7 @@ def auth_login(body: AuthLoginBody, request: Request):
     if not friend_code:
         friend_code = new_friend_code()
         users.update_one({"_id": username}, {"$set": {"friendCode": friend_code}})
-    users.update_one({"_id": username}, {"$set": {"tzOffset": body.tzOffset}})
+    save_offset(username, body.tzOffset)
     token = issue_session(username)
     return {
         "token": token, "username": username, "friendCode": friend_code,
@@ -1141,7 +1167,7 @@ def apple_nonce(request: Request):
     return {"nonce": nonce, "expiresIn": APPLE_NONCE_MINUTES * 60}
 
 
-def apple_account(subject: str, email: str | None, tz_offset: int) -> dict:
+def apple_account(subject: str, email: str | None, tz_offset: int | None) -> dict:
     """The account for this Apple ID: the one it already has, else the one with
     the same verified email, else a new one. Two requests at the same moment end
     up with the same account: the unique indexes let only one of them make it."""
@@ -1173,7 +1199,7 @@ def apple_account(subject: str, email: str | None, tz_offset: int) -> dict:
                 "appleUserId": subject,
                 "friendCode": new_friend_code(),
                 "friends": [],
-                "tzOffset": tz_offset,
+                "tzOffset": real_offset(tz_offset) or 0,
                 "createdAt": datetime.now(timezone.utc),
             }
             if email:
@@ -1195,7 +1221,7 @@ def apple_login(body: AppleLoginBody, request: Request, background: BackgroundTa
     user = apple_account(subject, apple_verified_email(claims), body.tzOffset)
     username = user["_id"]
     friend_code = ensure_friend_code(user)
-    users.update_one({"_id": username}, {"$set": {"tzOffset": body.tzOffset}})
+    save_offset(username, body.tzOffset)
     # After the answer, so nobody waits for it and it can't stop anyone logging in.
     background.add_task(remember_apple_token, username, subject, body.authorizationCode)
     return {
@@ -1305,6 +1331,14 @@ def accept_policy(body: PolicyBody, username: str = Depends(current_user)):
     user = users.find_one_and_update({"_id": username}, {"$max": {"policyVersion": body.version}},
                                      return_document=ReturnDocument.AFTER) or {}
     return {"policyVersion": user.get("policyVersion")}
+
+
+@app.put("/time-zone")
+def set_time_zone(body: TimeZoneBody, username: str = Depends(current_user)):
+    """Save the user's minutes from UTC, for someone who stays logged in while the
+    clocks change or they travel. Friends see their "today" by it."""
+    users.update_one({"_id": username}, {"$set": {"tzOffset": body.tzOffset}})
+    return {"tzOffset": body.tzOffset}
 
 
 @app.get("/username-available")

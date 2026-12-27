@@ -36,13 +36,19 @@ private final class FakeApple: AppleIDProviding {
 }
 
 /// The server, answering by path. Remembers what it was sent.
-private final class StubServer: URLProtocol {
+final class StubServer: URLProtocol {
     nonisolated(unsafe) static var answers: [String: (Int, String)] = [:]
     nonisolated(unsafe) static var asked: [String] = []
     nonisolated(unsafe) static var bodies: [String: [String: Any]] = [:]
-    /// Which privacy policy was reported, and with whose login: the app these tests run
-    /// in may be logged in too, and says it for itself.
-    nonisolated(unsafe) static var policies: [(login: String, body: [String: Any])] = []
+    /// Every body in order, and with whose login: the app these tests run in may be
+    /// logged in too, and says things for itself.
+    nonisolated(unsafe) static var sent: [(login: String, name: String, body: [String: Any])] = []
+
+    static func start(_ answers: [String: (Int, String)]) {
+        self.answers = answers
+        (asked, bodies, sent) = ([], [:], [])
+        URLProtocol.registerClass(StubServer.self)
+    }
 
     nonisolated override class func canInit(with request: URLRequest) -> Bool { true }
     nonisolated override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -53,9 +59,7 @@ private final class StubServer: URLProtocol {
             stream.open()
             defer { stream.close() }
             Self.bodies[name] = try? JSONSerialization.jsonObject(with: stream) as? [String: Any]
-            if name == "PUT /privacy/accepted" {
-                Self.policies.append((request.value(forHTTPHeaderField: "Authorization") ?? "", Self.bodies[name] ?? [:]))
-            }
+            Self.sent.append((request.value(forHTTPHeaderField: "Authorization") ?? "", name, Self.bodies[name] ?? [:]))
         }
         let (status, body) = Self.answers[name] ?? (404, "{}")
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
@@ -310,11 +314,7 @@ final class AppleSignInTests: XCTestCase {
     // MARK: The signed-in account
 
     private func manager(_ answers: [String: (Int, String)]) -> AuthManager {
-        StubServer.answers = answers
-        StubServer.asked = []
-        StubServer.bodies = [:]
-        StubServer.policies = []
-        URLProtocol.registerClass(StubServer.self)
+        StubServer.start(answers)
         return AuthManager(store: PrayerStore(), apple: apple)
     }
 
@@ -442,7 +442,7 @@ final class AppleSignInTests: XCTestCase {
     // MARK: The accepted privacy policy
 
     private let saysIt = "PUT /privacy/accepted"
-    private var said: [[String: Any]] { StubServer.policies.filter { $0.login == "Bearer t9" }.map(\.body) }
+    private var said: [[String: Any]] { StubServer.sent.filter { $0.login == "Bearer t9" && $0.name == saysIt }.map(\.body) }
     private var timesSaid: Int { said.count }
     private var saidVersion: Int? { said.last?["version"] as? Int }
     private func accept(_ version: Int) { UserDefaults.standard.set(version, forKey: PrivacyPolicy.acceptedKey) }
