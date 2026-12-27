@@ -53,7 +53,7 @@ final class PrivacyPolicyTests: XCTestCase {
         XCTAssertFalse(try leads("Information You Give Us").contains(""))
         XCTAssertFalse(try leads("Information Collected Automatically").contains(""))
         XCTAssertEqual(try leads("Who Can See It"),
-                       ["Friends:", "Render:", "MongoDB Atlas:", "Resend:", "Apple:", "", "", ""])
+                       ["Friends:", "Widgets:", "Render:", "MongoDB Atlas:", "Resend:", "Apple:", "", "", ""])
         XCTAssertEqual(try leads("Your Choices & Data Deletion"),
                        ["Delete your account", "A few things go a little later:", "",
                         "Change your name, photo and what friends see", "", ""])
@@ -86,9 +86,9 @@ final class PrivacyPolicyTests: XCTestCase {
                         "Your email stays private", "Delete it any time"])
         let location = try body("Information Collected Automatically")
         XCTAssertTrue(location.contains("your location is used on your device to calculate prayer times"))
-        XCTAssertTrue(location.contains("saved only on your device and never sent to our servers"))
+        XCTAssertTrue(location.contains("saved on your device and never sent to our servers"))
         let friends = try body("Who Can See It")
-        XCTAssertTrue(friends.contains("see your display name, photo and streak."))
+        XCTAssertTrue(friends.contains("see your display name, photo, streak and rank."))
         XCTAssertTrue(friends.contains("which of the five daily prayers you marked"))
         XCTAssertTrue(friends.contains("With \(FriendPrivacy.streakOnly.label), they see none of that."))
         XCTAssertTrue(friends.contains("Your email address is never shown to other users."))

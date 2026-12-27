@@ -62,19 +62,21 @@ enum PrivacyPolicy {
         ("Information Collected Automatically",
          """
          • Location: if you allow it, your location is used on your device to \
-         calculate prayer times and the Qibla direction. It is saved only on your \
-         device and never sent to our servers. To show the name of your city, or \
-         when you search for a city, your iPhone asks Apple's map service, which \
-         receives that location or the text you typed. You can pick a city yourself \
-         or say no to location; times may then be approximate.
+         calculate prayer times and the Qibla direction. It is saved on your device \
+         and never sent to our servers. To show the name of your city, or when you \
+         search for a city, your iPhone asks Apple's map service, which receives that \
+         location or the text you typed. You can pick a city yourself or say no to \
+         location; times may then be approximate.
          • Time zone: when you log in, your phone's time difference from UTC, so \
          that "today" is right for you and your friends.
-         • Notifications: prayer reminders are scheduled on your device. If you \
-         allow notifications, we also store a device token from Apple so that your \
-         friends' nudges can reach you.
+         • Notifications: prayer reminders and the streak reminder are scheduled on \
+         your device. If you allow notifications, we also store a device token from \
+         Apple so that your friends' nudges can reach you.
          • Login session: a random token keeps you logged in. It is kept in your \
          device's Keychain and stops working after 180 days.
          • Privacy policy: which version of this policy you accepted.
+         • Dates: when you created your account and when your prayers were last \
+         saved.
          • Technical data: our server uses your IP address for a short time to \
          limit repeated attempts, and our hosting provider may process it whenever \
          the App connects, as with any online service.
@@ -90,12 +92,16 @@ enum PrivacyPolicy {
 
         ("Who Can See It",
          """
-         • Friends: people you are friends with see your display name, photo and \
-         streak. If "What friends see" is set to Full, which it is until you choose, \
-         they also see which of the five daily prayers you marked, today and on past \
-         days, and they can nudge you. With Streak only, they see none of that. Your \
-         name is shown when you send a friend request or a nudge. Your email address \
-         is never shown to other users.
+         • Friends: people you are friends with see your display name, photo, streak \
+         and rank. If "What friends see" is set to Full, which it is until you \
+         choose, they also see which of the five daily prayers you marked, today and \
+         on past days, and they can nudge you. With Streak only, they see none of \
+         that. Your name is shown when you send a friend request or a nudge. Your \
+         email address is never shown to other users.
+         • Widgets: anyone who can see your screen can see the widgets you add to \
+         your Home Screen or Lock Screen, for example your streak and today's \
+         prayers. The SalatStreaks widget also shows what your friends share with \
+         you, and your friends' widgets can show what you share with them.
          • Render: hosts our server.
          • MongoDB Atlas: stores our database, with your account, prayer activity \
          and friends.
@@ -112,11 +118,13 @@ enum PrivacyPolicy {
 
         ("Storage & Security",
          """
-         Your account and prayer data are stored in our database. Your location, \
-         your settings and a copy of your prayer records are stored on your device. \
-         Data travels over encrypted connections (HTTPS), passwords are hashed, and \
-         login tokens are kept in the Keychain. No system is 100% secure, but we \
-         take reasonable measures to protect your information.
+         Your account and prayer data are stored in our database. Your location, your \
+         settings, a copy of your prayer records and a copy of what your friends \
+         share with you are stored on your device, where the App and its widgets use \
+         them. If you back up your iPhone, for example to iCloud, these copies can be \
+         in the backup. Data travels over encrypted connections (HTTPS), passwords \
+         are hashed, and login tokens are kept in the Keychain. No system is 100% \
+         secure, but we take reasonable measures to protect your information.
          """),
 
         ("Your Choices & Data Deletion",
@@ -130,8 +138,7 @@ enum PrivacyPolicy {
          emailed codes after about 10 minutes, and a username you gave up can stay \
          reserved for 30 days. Reports are kept for as long as we need them to deal \
          with the problem.
-         • The copy of your records on your device is removed when you delete the \
-         App.
+         • The copies on your device are removed when you delete the App.
          • Change your name, photo and what friends see at any time in the App's \
          Settings.
          • Turn location and notifications on or off in iPhone Settings. You can \
