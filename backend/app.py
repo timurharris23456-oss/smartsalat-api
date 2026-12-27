@@ -806,7 +806,14 @@ PRIVACY_EMAIL = "support@smartsalat.app"
 #   4. "How We Use Your Information": end after "and keep accounts safe." and delete the
 #      last sentence, "We do not sell it, we do not use it for advertising, and the App
 #      contains no advertising or analytics trackers."
-#   5. Empty WAITING in tests/test_privacy.py (WAITING = []) and run the tests.
+#   5. The setting is called "What friends see" in app 1.5. Write that instead of "Friend
+#      Privacy", with the quotes, here and in the app's PrivacyPolicy.swift, in all three:
+#        you send and your "What friends see" choice.       (Information You Give Us)
+#        If "What friends see" is Full,                     (Who Can See It)
+#        Change your name, photo and "What friends see"     (Your Choices & Data Deletion)
+#      Change the last one also in `otherLeads`, further down in PrivacyPolicy.swift, and in
+#      testTheWordsInBold in PrivacyPolicyTests.swift. The old name is then gone from both.
+#   6. Empty WAITING in tests/test_privacy.py (WAITING = []) and run the tests.
 PRIVACY_SECTIONS = [
     ("Overview", """\
 SmartSalat ("the App", "we", "us") helps you track your daily prayers, see \

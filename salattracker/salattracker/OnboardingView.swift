@@ -177,14 +177,27 @@ private struct PermissionsPage: View {
     @State private var working = false
 
     var body: some View {
-        VStack {
-            Spacer()
-            if onboarding.permissionStep == 0 {
-                locationPrimer
-            } else {
-                notificationPrimer
+        GeometryReader { page in
+            // In the middle of the screen, or scrolling when large text needs more room.
+            ScrollView {
+                VStack {
+                    Spacer()
+                    Group {
+                        if onboarding.permissionStep == 0 {
+                            locationPrimer
+                        } else {
+                            notificationPrimer
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, minHeight: page.size.height)
             }
-            Spacer()
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicatorsFlash(onAppear: true)
+            // The second page starts at its top, wherever the first one was left.
+            .id(onboarding.permissionStep)
         }
         .onChange(of: locationManager.authorizationStatus) { _, status in
             if awaitingLocation && status != .notDetermined {
@@ -198,7 +211,7 @@ private struct PermissionsPage: View {
         PermissionPrimer(
             icon: "location.fill",
             title: "Location",
-            message: "SmartSalat uses your location to calculate accurate prayer times and point you toward the Qibla. It stays on your device.",
+            message: "SmartSalat uses your location to calculate accurate prayer times and point you toward the Qibla. We never get your location. Apple's map service uses it to find your city's name.",
             primaryTitle: "Allow Location",
             onPrimary: {
                 if locationManager.authorizationStatus == .notDetermined {
@@ -216,7 +229,7 @@ private struct PermissionsPage: View {
         PermissionPrimer(
             icon: "bell.badge.fill",
             title: "Notifications",
-            message: "Get a gentle reminder at each prayer time, and a nudge when a friend wants to encourage you. You can change this later in Settings.",
+            message: "Get a gentle reminder at each prayer time, and a nudge when a friend wants to encourage you. You can change this later in iPhone Settings.",
             primaryTitle: "Allow Notifications",
             working: working,
             onPrimary: {
@@ -253,6 +266,9 @@ private struct PermissionPrimer: View {
             Text(title)
                 .font(Theme.font(.largeTitle, .bold))
                 .foregroundStyle(Theme.text)
+                // One long word: rather a little smaller than broken in two.
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
             Text(message)
                 .font(Theme.font(.body))
                 .multilineTextAlignment(.center)
@@ -262,6 +278,7 @@ private struct PermissionPrimer: View {
             Spacer().frame(height: 6)
 
             OnboardingButton(title: primaryTitle, working: working, action: onPrimary)
+                .multilineTextAlignment(.center)
             Button("Not now", action: onSkip)
                 .font(Theme.font(.subheadline, .semibold))
                 .foregroundStyle(Theme.subtle)
@@ -441,13 +458,14 @@ private struct TourTipCard: View {
                 .textCase(.uppercase)
                 .tracking(0.8)
                 .foregroundStyle(Theme.primary)
-            Text(step.title)
-                .font(Theme.font(.title3, .bold))
-                .foregroundStyle(Theme.text)
-            Text(step.message)
-                .font(Theme.font(.subheadline))
-                .foregroundStyle(Theme.subtle)
-                .fixedSize(horizontal: false, vertical: true)
+            // Very large text scrolls, so that the buttons stay on the screen.
+            ViewThatFits(in: .vertical) {
+                words
+                ScrollView { words }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicatorsFlash(onAppear: true)
+                    .id(step.id)
+            }
 
             HStack(spacing: 16) {
                 if let onBack {
@@ -477,5 +495,18 @@ private struct TourTipCard: View {
                 .fill(Theme.surface)
                 .shadow(color: Theme.shadow.opacity(0.25), radius: 20, y: 8)
         )
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(step.title)
+                .font(Theme.font(.title3, .bold))
+                .foregroundStyle(Theme.text)
+            Text(step.message)
+                .font(Theme.font(.subheadline))
+                .foregroundStyle(Theme.subtle)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -39,7 +39,7 @@ extension Text {
 
 /// The fields a page can have, for moving between them.
 enum AuthField: Hashable {
-    case email, password, newPassword, confirm, code, name
+    case email, password, newPassword, confirm, code, name, city
     /// A password field while the eye shows its text.
     indirect case shown(AuthField)
 }
@@ -132,14 +132,15 @@ struct AuthPage<Content: View, Footer: View>: View {
     }
 }
 
-/// The round button at the top left.
+/// The round button at the top left, or the X at the top right.
 struct AuthBackButton: View {
     let label: String
+    var symbol = "chevron.left"
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "chevron.left")
+            Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 38, height: 38)
@@ -297,7 +298,7 @@ struct PasswordOwner: View {
 /// An icon and a text field in a glassy box, amber while it is being typed in, with
 /// its own problem underneath.
 struct AuthTextField: View {
-    enum Kind { case email, password, newPassword, name, confirmWord }
+    enum Kind { case email, password, newPassword, name, confirmWord, city }
 
     let kind: Kind
     let label: String
@@ -439,6 +440,7 @@ struct AuthTextField: View {
         case .password, .newPassword: "lock"
         case .name: "person"
         case .confirmWord: "exclamationmark.triangle"
+        case .city: "magnifyingglass"
         }
     }
 
@@ -450,13 +452,13 @@ struct AuthTextField: View {
         case .password: .password
         case .newPassword: .newPassword
         case .name: .givenName
-        case .confirmWord: nil
+        case .confirmWord, .city: nil
         }
     }
 
     private var capitals: TextInputAutocapitalization {
         switch kind {
-        case .name: .words
+        case .name, .city: .words
         case .confirmWord: .characters
         default: .never
         }
@@ -470,7 +472,7 @@ struct AuthTextField: View {
         case .confirm: .confirm
         case .code: .code
         case .name: .name
-        case .shown: .form
+        case .city, .shown: .form
         }
     }
 }

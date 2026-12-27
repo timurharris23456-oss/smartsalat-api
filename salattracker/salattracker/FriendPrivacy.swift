@@ -4,8 +4,8 @@
 //
 //  The friend-privacy setting and its shared chooser UI. "Full" lets friends
 //  see today's prayers, the profile calendar, and nudge you; "Streak only"
-//  shows friends nothing but your streak number. Enforced on the backend — this
-//  is just how the user picks it and how the app explains it.
+//  shows friends nothing but your name, photo and streak. Enforced on the backend —
+//  this is just how the user picks it and how the app explains it.
 //
 
 import SwiftUI
@@ -16,6 +16,9 @@ enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
+    /// What the setting is called, in Settings and in the tutorial.
+    static let title = "What friends see"
+
     var label: String {
         switch self {
         case .full: "Full"
@@ -23,10 +26,21 @@ enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// In the tutorial. Like `detail`, it has to match what the server gives friends.
     var caption: String {
         switch self {
         case .full: "Friends see your daily prayers, streak and profile calendar, and can nudge you."
-        case .streakOnly: "Friends see only your streak number — no prayers, calendar or nudges."
+        case .streakOnly: "Friends see only your name, photo and streak. No prayers, calendar or nudges."
+        }
+    }
+
+    /// In Settings, above a picture of my row. It has to match what the server gives
+    /// friends (`/friends`, `/friends/calendar` and `/nudge`), which always includes my
+    /// name and photo.
+    var detail: String {
+        switch self {
+        case .full: "Your streak, prayers and calendar. They can also nudge you."
+        case .streakOnly: "Only your name, photo and streak. No prayers, calendar or nudges."
         }
     }
 
@@ -55,7 +69,8 @@ struct FriendPrivacyChoiceView: View {
                             .font(.system(size: 42))
                             .foregroundStyle(Theme.primary)
                     }
-                    Text("Friend Privacy")
+                    Text(FriendPrivacy.title)
+                        .multilineTextAlignment(.center)
                         .font(Theme.font(.largeTitle, .bold))
                         .foregroundStyle(Theme.text)
                     Text("Choose what your friends can see on SalatStreaks.")

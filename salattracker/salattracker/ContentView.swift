@@ -131,18 +131,11 @@ struct ContentView: View {
             now = date
             store.tick(now: date)
         }
-        .sheet(isPresented: $showSettings) {
-            NavigationStack {
-                SettingsView()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { showSettings = false }
-                        }
-                    }
-            }
-            .environmentObject(auth)
-            .environmentObject(onboarding)
-            .environmentObject(store)
+        .fullScreenCover(isPresented: $showSettings) {
+            SettingsView(locationManager: locationManager, placeName: locationName) { showSettings = false }
+                .environmentObject(auth)
+                .environmentObject(onboarding)
+                .environmentObject(store)
         }
         .onChange(of: showHistory) { _, isShowing in if isShowing { historyCovers = true } }
         .fullScreenCover(isPresented: $showHistory, onDismiss: { historyCovers = false }) {
