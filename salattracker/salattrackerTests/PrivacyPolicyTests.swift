@@ -56,7 +56,7 @@ final class PrivacyPolicyTests: XCTestCase {
                        ["Friends:", "Render:", "MongoDB Atlas:", "Resend:", "Apple:", "", "", ""])
         XCTAssertEqual(try leads("Your Choices & Data Deletion"),
                        ["Delete your account", "A few things go a little later:", "",
-                        "Change your name, photo and Friend Privacy", "", ""])
+                        "Change your name, photo and what friends see", "", ""])
     }
 
     func testEverySectionHasItsOwnIcon() {

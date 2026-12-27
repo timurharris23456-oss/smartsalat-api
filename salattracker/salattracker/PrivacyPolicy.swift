@@ -6,14 +6,6 @@
 //  backend, which App Store Connect requires as a public URL) must say the same,
 //  word for word; backend/tests/test_privacy.py checks that.
 //
-//  BEFORE RELEASING 1.5: version 3 below differs from the website in three places, and
-//  its date is still the one of version 2.
-//    1. Here: set `effectiveDate` to the release day, then delete the #warning.
-//    2. Here and in backend/app.py: "What friends see" instead of "Friend Privacy". It is
-//       step 5 of the list above PRIVACY_SECTIONS.
-//    3. In backend/app.py: set PRIVACY_EFFECTIVE to the same day and do the rest of that
-//       list. The website changes when that is pushed to main.
-//
 
 import Foundation
 
@@ -22,8 +14,7 @@ enum PrivacyPolicy {
     /// From 3 on, friends may see which prayers were marked on past days: the server
     /// sends them only for people who accepted that (PAST_DAYS_POLICY in app.py).
     static let currentVersion = 3
-    #warning("Before releasing 1.5: set the privacy policy date to the release day, here and in backend/app.py")
-    static let effectiveDate = "December 24, 2026"
+    static let effectiveDate = "January 1, 2027"
 
     /// Written in the policy, where it can be tapped.
     static let email = "support@smartsalat.app"
@@ -63,7 +54,7 @@ enum PrivacyPolicy {
          their dates, and the streaks worked out from them. This can reveal your \
          religion, so we use it only to run the App.
          • Friends: your friend code, your friends and friend requests, the nudges \
-         you send and your Friend Privacy choice.
+         you send and your "What friends see" choice.
          • Reports: if you report a friend's photo, we store who reported whom and \
          when, so we can look into it.
          """),
@@ -100,11 +91,11 @@ enum PrivacyPolicy {
         ("Who Can See It",
          """
          • Friends: people you are friends with see your display name, photo and \
-         streak. If Friend Privacy is Full, which it is until you choose, they also \
-         see which of the five daily prayers you marked, today and on past days, \
-         and they can nudge you. With Streak only, they see none of that. Your name \
-         is shown when you send a friend request or a nudge. Your email address is \
-         never shown to other users.
+         streak. If "What friends see" is set to Full, which it is until you choose, \
+         they also see which of the five daily prayers you marked, today and on past \
+         days, and they can nudge you. With Streak only, they see none of that. Your \
+         name is shown when you send a friend request or a nudge. Your email address \
+         is never shown to other users.
          • Render: hosts our server.
          • MongoDB Atlas: stores our database, with your account, prayer activity \
          and friends.
@@ -141,7 +132,7 @@ enum PrivacyPolicy {
          with the problem.
          • The copy of your records on your device is removed when you delete the \
          App.
-         • Change your name, photo and Friend Privacy at any time in the App's \
+         • Change your name, photo and what friends see at any time in the App's \
          Settings.
          • Turn location and notifications on or off in iPhone Settings. You can \
          also stop using your Apple ID with SmartSalat there. That signs you out \
@@ -184,7 +175,7 @@ extension PrivacyPolicy {
     }
 
     /// Two bullets that are about something, too, but have no colon.
-    private static let otherLeads = ["Delete your account", "Change your name, photo and Friend Privacy"]
+    private static let otherLeads = ["Delete your account", "Change your name, photo and what friends see"]
 
     static func paragraphs(of body: String) -> [Paragraph] {
         body.split(separator: "\n").map { line in
