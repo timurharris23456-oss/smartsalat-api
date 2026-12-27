@@ -775,7 +775,7 @@ SUPPORT_BODY = f"""    <h1>SmartSalat Support</h1>
       <p style="margin:0">Times are calculated from your device's location. Make sure location access is enabled in Settings so the app can pinpoint your area.</p>
 
       <p class="q">How do I add a friend?</p>
-      <p style="margin:0">Open Settings to find your friend code, share it, and enter a friend's code to send them a request. They accept, and you'll see each other's streaks.</p>
+      <p style="margin:0">Open SalatStreaks and tap the add-friend button to see your friend code. Share it, and enter a friend's code to send them a request. They accept, and you'll see each other's streaks.</p>
 
       <p class="q">How do I delete my account?</p>
       <p style="margin:0">Open Settings and tap "Delete Account". This permanently removes your account, prayer history, and friends.</p>
