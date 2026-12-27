@@ -67,8 +67,9 @@ enum PrivacyPolicy {
          search for a city, your iPhone asks Apple's map service, which receives that \
          location or the text you typed. You can pick a city yourself or say no to \
          location; times may then be approximate.
-         • Time zone: when you log in, your phone's time difference from UTC, so \
-         that "today" is right for you and your friends.
+         • Time zone: your phone's time difference from UTC, so that "today" is \
+         right for you and your friends. The App sends it when you sign up or log \
+         in, and updates it when you open the App.
          • Notifications: prayer reminders and the streak reminder are scheduled on \
          your device. If you allow notifications, we also store a device token from \
          Apple so that your friends' nudges can reach you.
