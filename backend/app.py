@@ -792,28 +792,10 @@ def support():
     return _html_page("SmartSalat — Support", SUPPORT_BODY)
 
 
-PRIVACY_EFFECTIVE = "December 24, 2026"
+PRIVACY_EFFECTIVE = "January 1, 2027"
 PRIVACY_EMAIL = "support@smartsalat.app"
 
 # Word for word what the app shows (PrivacyPolicy.swift); tests/test_privacy.py checks.
-# RELEASE DAY of app 1.5: the app already has policy version 3. Then, here:
-#   1. Set the date above to that day, the same as in the app.
-#   2. "Information Collected Automatically", after "Login session", add the line:
-#        • Privacy policy: which version of this policy you accepted.
-#   3. "Who Can See It", Friends, instead of "see which prayers you marked today and how
-#      many you prayed on each day," write:
-#        see which of the five daily prayers you marked, today and on past days,
-#   4. "How We Use Your Information": end after "and keep accounts safe." and delete the
-#      last sentence, "We do not sell it, we do not use it for advertising, and the App
-#      contains no advertising or analytics trackers."
-#   5. The setting is called "What friends see" in app 1.5. Write that instead of "Friend
-#      Privacy", with the quotes, here and in the app's PrivacyPolicy.swift, in all three:
-#        you send and your "What friends see" choice.       (Information You Give Us)
-#        If "What friends see" is Full,                     (Who Can See It)
-#        Change your name, photo and "What friends see"     (Your Choices & Data Deletion)
-#      Change the last one also in `otherLeads`, further down in PrivacyPolicy.swift, and in
-#      testTheWordsInBold in PrivacyPolicyTests.swift. The old name is then gone from both.
-#   6. Empty WAITING in tests/test_privacy.py (WAITING = []) and run the tests.
 PRIVACY_SECTIONS = [
     ("Overview", """\
 SmartSalat ("the App", "we", "us") helps you track your daily prayers, see \
@@ -842,7 +824,7 @@ username.
 their dates, and the streaks worked out from them. This can reveal your \
 religion, so we use it only to run the App.
 • Friends: your friend code, your friends and friend requests, the nudges \
-you send and your Friend Privacy choice.
+you send and your "What friends see" choice.
 • Reports: if you report a friend's photo, we store who reported whom and \
 when, so we can look into it."""),
     ("Information Collected Automatically", """\
@@ -859,6 +841,7 @@ allow notifications, we also store a device token from Apple so that your \
 friends' nudges can reach you.
 • Login session: a random token keeps you logged in. It is kept in your \
 device's Keychain and stops working after 180 days.
+• Privacy policy: which version of this policy you accepted.
 • Technical data: our server uses your IP address for a short time to \
 limit repeated attempts, and our hosting provider may process it whenever \
 the App connects, as with any online service."""),
@@ -866,16 +849,14 @@ the App connects, as with any online service."""),
 We use this information only to run the App: to log you in, keep your \
 prayers and streaks in sync, calculate prayer times and the Qibla \
 direction, send you codes, reminders and nudges, show your friends what \
-you share with them, and keep accounts safe. We do not sell it, we do not \
-use it for advertising, and the App contains no advertising or analytics \
-trackers."""),
+you share with them, and keep accounts safe."""),
     ("Who Can See It", """\
 • Friends: people you are friends with see your display name, photo and \
-streak. If Friend Privacy is Full, which it is until you choose, they also \
-see which prayers you marked today and how many you prayed on each day, \
-and they can nudge you. With Streak only, they see none of that. Your name \
-is shown when you send a friend request or a nudge. Your email address is \
-never shown to other users.
+streak. If "What friends see" is set to Full, which it is until you choose, \
+they also see which of the five daily prayers you marked, today and on past \
+days, and they can nudge you. With Streak only, they see none of that. Your \
+name is shown when you send a friend request or a nudge. Your email address \
+is never shown to other users.
 • Render: hosts our server.
 • MongoDB Atlas: stores our database, with your account, prayer activity \
 and friends.
@@ -906,7 +887,7 @@ reserved for 30 days. Reports are kept for as long as we need them to deal \
 with the problem.
 • The copy of your records on your device is removed when you delete the \
 App.
-• Change your name, photo and Friend Privacy at any time in the App's \
+• Change your name, photo and what friends see at any time in the App's \
 Settings.
 • Turn location and notifications on or off in iPhone Settings. You can \
 also stop using your Apple ID with SmartSalat there. That signs you out \
