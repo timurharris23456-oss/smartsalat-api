@@ -8,6 +8,7 @@
 
 import Adhan
 import CoreLocation
+import SwiftUI
 import XCTest
 @testable import salattracker
 
@@ -116,5 +117,75 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(parts("Makkah", "Saudi Arabia"), ["Makkah", "Saudi Arabia"])
         XCTAssertEqual(parts("Singapore", ""), ["Singapore", ""])
         XCTAssertEqual(parts("Springfield, VA", ""), ["Springfield", "VA"])
+    }
+
+    // MARK: The tutorial
+
+    /// Looking at the page saves nothing: only picking a card and "Continue" does.
+    func testOpeningWhatFriendsSeeChoosesNothing() throws {
+        var saved: [FriendPrivacy] = []
+        let window = try show(FriendPrivacyChoiceView { saved.append($0) }, .large)
+        window.isHidden = true
+        XCTAssertEqual(saved, [])
+    }
+
+    /// On the smallest iPhone: still with normal text, and scrolling with the largest.
+    func testLocationAndNotificationsScrollWithLargeText() throws {
+        let store = PrayerStore(sampleRecords: [:])
+        for step in [0, 1] {
+            let onboarding = OnboardingCoordinator()
+            onboarding.phase = .permissions
+            onboarding.permissionStep = step
+            let pages = OnboardingPages(onboarding: onboarding, auth: AuthManager(store: store),
+                                        locationManager: LocationManager(), store: store,
+                                        selectedTab: .constant(.tracker))
+            for (textSize, scrolls) in [(DynamicTypeSize.large, false), (.accessibility5, true)] {
+                let window = try show(pages, textSize)
+                defer { window.isHidden = true }
+                let scroll = try XCTUnwrap(scrollView(in: window))
+                XCTAssertEqual(scroll.contentSize.height > scroll.bounds.height + 1, scrolls,
+                               "page \(step), \(textSize): \(scroll.contentSize) in \(scroll.bounds.size)")
+                XCTAssertLessThanOrEqual(scroll.contentSize.width, scroll.bounds.width + 1)
+            }
+        }
+    }
+
+    /// The tour's card grows with its text, but never pushes its buttons off the screen.
+    func testTheTourScrollsWithLargeText() throws {
+        let onboarding = OnboardingCoordinator()
+        onboarding.phase = .tour
+        for index in onboarding.steps.indices {
+            onboarding.tourIndex = index
+            let tour = GeometryReader { screen in
+                TourOverlay(onboarding: onboarding, anchors: [:], proxy: screen, selectedTab: .constant(.tracker))
+            }
+            let normal = try show(tour, .large)
+            defer { normal.isHidden = true }
+            if let scroll = scrollView(in: normal) {
+                XCTAssertLessThanOrEqual(scroll.contentSize.height, scroll.bounds.height + 1, "stop \(index + 1)")
+            }
+            let large = try show(tour, .accessibility5)
+            defer { large.isHidden = true }
+            let scroll = try XCTUnwrap(scrollView(in: large), "stop \(index + 1)")
+            XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+            // Room for the buttons, the card's edge and the space below it.
+            let end = scroll.convert(scroll.bounds, to: nil).maxY
+            XCTAssertLessThan(end, large.bounds.height - 28 - 18 - 44, "stop \(index + 1)")
+        }
+    }
+
+    private func show(_ view: some View, _ textSize: DynamicTypeSize) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 375, height: 667)
+        window.rootViewController = UIHostingController(rootView: view.dynamicTypeSize(textSize))
+        window.isHidden = false
+        window.layoutIfNeeded()
+        RunLoop.current.run(until: Date() + 0.3)
+        return window
+    }
+
+    private func scrollView(in view: UIView) -> UIScrollView? {
+        (view as? UIScrollView) ?? view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
     }
 }

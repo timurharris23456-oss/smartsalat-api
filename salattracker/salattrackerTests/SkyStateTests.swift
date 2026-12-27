@@ -72,6 +72,29 @@ final class SkyStateTests: XCTestCase {
         XCTAssertEqual(s.countdownTo, times[.dhuhr])
     }
 
+    /// The tutorial: "The prayer that's now or coming up next glows orange, until you
+    /// mark Isha." Every five minutes of the day, with everything that can be marked by then.
+    func testWhatTheTutorialSaysAboutTheOrangeGlow() throws {
+        let step = try XCTUnwrap(OnboardingCoordinator().steps.first { $0.spotlight == .prayer })
+        XCTAssertTrue(step.message.hasSuffix("The prayer that's now or coming up next glows orange, until you mark Isha."))
+        for minute in stride(from: 0, to: 24 * 60, by: 5) {
+            let now = at(0, minute)
+            let begun = Prayer.allCases.filter { times[$0]! <= now }
+            for choice in 0..<(1 << begun.count) {
+                let marked = Set(begun.enumerated().filter { choice & (1 << $0.offset) != 0 }.map(\.element))
+                let s = state(now: now, marked: marked)
+                // Glows in the list only if it's today's, as in SkyTrackerBody.featured.
+                let glowing = s.prayer.flatMap { s.prayerTime == times[$0] ? $0 : nil }
+                XCTAssertEqual(glowing == nil, marked.contains(.isha), "minute \(minute), \(marked)")
+                guard let glowing else { continue }
+                let isNow = begun.last == glowing && !(glowing == .fajr && now >= sunrise)
+                let isNext = glowing == Prayer.allCases.first { times[$0]! > now }
+                XCTAssertTrue(isNow || isNext, "\(glowing) at minute \(minute), \(marked)")
+                XCTAssertFalse(marked.contains(glowing))
+            }
+        }
+    }
+
     // In the Dhuhr window, unmarked: "TIME FOR Dhuhr", ends at Asr.
     func testDhuhrWindowUnmarked() {
         let s = state(now: at(13), marked: [.fajr])
