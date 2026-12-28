@@ -110,6 +110,7 @@ struct AppRootView: View {
             if updateManager.showBanner && !updateManager.mustUpdate {
                 UpdateBanner(manager: updateManager)
                     .padding(.horizontal, 12)
+                    .padColumn()
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
@@ -160,6 +161,7 @@ private struct UpdateRequiredView: View {
                 .buttonStyle(PressableStyle())
             }
             .padding(28)
+            .padColumn()
         }
         // Absorb all touches so nothing underneath is interactive.
         .contentShape(Rectangle())

@@ -23,11 +23,13 @@ private struct TallSheet: CustomPresentationDetent {
 
 private struct StreakSheet: ViewModifier {
     let look: StreakLook
+    let padHeight: CGFloat
 
     func body(content: Content) -> some View {
         content
             .dynamicTypeSize(...SkyTone.largestType)
             .presentationDetents([.custom(TallSheet.self)])
+            .padSheet(height: padHeight)
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(corner)
             .presentationBackground {
@@ -43,8 +45,10 @@ private struct StreakSheet: ViewModifier {
 }
 
 extension View {
-    /// A sheet in the page's colours.
-    func streakSheet(_ look: StreakLook) -> some View { modifier(StreakSheet(look: look)) }
+    /// A sheet in the page's colours. `padHeight` is how high it is on an iPad.
+    func streakSheet(_ look: StreakLook, padHeight: CGFloat) -> some View {
+        modifier(StreakSheet(look: look, padHeight: padHeight))
+    }
 }
 
 private extension View {
@@ -155,7 +159,7 @@ private extension Parting {
         switch farewell {
         case .remove: "You'll both be removed from each other's friends list. You can add them again later with their code."
         case .report: "We'll review this photo and remove this person from your friends. You can add them again later."
-        case .block: "They'll be removed from your friends, and you won't see new requests from them on this phone. Adding them by their code unblocks them."
+        case .block: "They'll be removed from your friends, and you won't see new requests from them on this \(Pad.device). Adding them by their code unblocks them."
         }
     }
 }
@@ -238,7 +242,7 @@ struct FriendsSheet: View {
         }
         .overlay(alignment: .bottom) { ProblemNote(model: model) }
         .confirms($parting, model)
-        .streakSheet(look)
+        .streakSheet(look, padHeight: 720)
     }
 
     private func heading(_ text: String) -> some View {
@@ -434,7 +438,7 @@ struct RanksSheet: View {
             .scrollBounceBehavior(.basedOnSize)
             .fadesUnderTitle()
         }
-        .streakSheet(look)
+        .streakSheet(look, padHeight: 740)
     }
 
     private func row(_ rank: StreakRank) -> some View {

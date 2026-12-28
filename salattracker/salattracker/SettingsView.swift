@@ -136,6 +136,7 @@ struct SettingsView: View {
         .padding(.leading, 24)
         .padding(.trailing, 15)
         .frame(maxWidth: 640)
+        .padWindowButtons()
         .frame(maxWidth: .infinity)
     }
 

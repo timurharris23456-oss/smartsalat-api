@@ -129,6 +129,7 @@ struct AuthPage<Content: View, Footer: View>: View {
             }
         }
         .frame(height: 44)
+        .padWindowButtons()
     }
 }
 

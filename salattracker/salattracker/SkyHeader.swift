@@ -219,6 +219,7 @@ struct PrayerBubble: View {
     var reduceMotion: Bool = false
     /// The streak's spark starts from this one.
     var launches: Bool = false
+    var size: CGFloat = 44
     let onTap: () -> Void
 
     var body: some View {
@@ -270,13 +271,13 @@ struct PrayerBubble: View {
                 .shadow(color: .white.opacity(0.6), radius: 10)
                 .opacity(state == .featured ? 1 : 0)
             Image(systemName: trackerSymbol(for: prayer))
-                .font(.system(size: 20))
+                .font(.system(size: 20 * size / 44))
                 .foregroundStyle(state == .featured ? SkyTone.orange : .white.opacity(0.8))
                 .scaleEffect(state == .featured ? 1 : 0.9)
                 .opacity(state == .prayed ? 0 : 1)
-            PrayerCheck(isOn: state == .prayed, size: 44, reduceMotion: reduceMotion)
+            PrayerCheck(isOn: state == .prayed, size: size, reduceMotion: reduceMotion)
         }
-        .frame(width: 44, height: 44)
+        .frame(width: size, height: size)
         .sparkEnd(.check, active: launches)
         // Marked: at once. Becoming the next one: a beat after the mark.
         .animation(reduceMotion || state != .featured ? TrackerMotion.fade : TrackerMotion.follow,
@@ -319,10 +320,12 @@ struct TrackerPrayerRow: View {
     var isPractice = false
     /// No real prayer of today, only a row to show how it works.
     var isExample = false
+    /// How much larger the words may get in a high row.
+    var largestScale: CGFloat = 1.25
     let onToggle: () -> Void
 
     /// 1.0 at the minimum height, growing a little (capped) as the row grows.
-    private var scale: CGFloat { min(1.25, max(1.0, rowHeight / typeScale / 48)) }
+    private var scale: CGFloat { min(largestScale, max(1.0, rowHeight / typeScale / 48)) }
     private var textScale: CGFloat { scale * typeScale }
 
     var body: some View {

@@ -237,7 +237,7 @@ private struct LocationStep: View {
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             PrivacyTile(look: .init(symbol: .system("checkmark.shield", size: 17), colors: PrivacyLook.green), size: 36)
-            Text("We never get your location. Your phone calculates the times.")
+            Text("We never get your location. Your \(Pad.device) calculates the times.")
                 .font(.subheadline)
                 .foregroundStyle(PrivacyLook.text)
                 .fixedSize(horizontal: false, vertical: true)

@@ -88,7 +88,8 @@ struct FriendSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .overlay(alignment: .top) { topButtons }
-            .safeAreaInset(edge: .bottom, spacing: 0) { action }
+            // An iPad's window has no home bar that keeps the button off its edge.
+            .safeAreaInset(edge: .bottom, spacing: 0) { action.padding(.bottom, Pad.isPad ? 16 : 0) }
         }
         .task(id: "\(month.key) \(attempt)") { await load() }
         .onChange(of: DayKey.string(for: now)) { old, new in
@@ -99,7 +100,7 @@ struct FriendSheet: View {
         }
         .overlay(alignment: .bottom) { ProblemNote(model: model) }
         .confirms($parting, model) { dismiss() }
-        .streakSheet(look)
+        .streakSheet(look, padHeight: entry.isStreakOnly ? 380 : hasButton ? 836 : 760)
     }
 
     private var topButtons: some View {
@@ -239,6 +240,13 @@ struct FriendSheet: View {
     }
 
     // MARK: Nudge
+
+    private var hasButton: Bool {
+        switch RowAction(for: entry, at: moment) {
+        case .nudge, .mark, .nudged: true
+        case .prayed, .none: false
+        }
+    }
 
     @ViewBuilder
     private var action: some View {

@@ -38,6 +38,9 @@ struct TipSpots: Equatable {
     /// What is lit up is only an example, which is said here.
     var example: CGPoint?
 
+    /// The largest globe with the Kaaba at its side.
+    static let widestGlobe: CGFloat = 2 * GlobeSpot.largest + 100
+
     /// `place` finds a view by its name, measured from the corner of the screen. Until the
     /// page is there, nothing is lit.
     init(_ tip: Tip, screen: CGSize, cardTop: CGFloat?, place: (SpotlightID) -> CGRect?) {
@@ -69,7 +72,9 @@ struct TipSpots: Equatable {
             let top = words.minY - 10
             cardFrom = words.maxY + GlobeSpot.leastHeight + GlobeSpot.border
             let bottom = (cardTop ?? screen.height * 0.75) - 13
-            let edge = CGRect(x: 12, y: top, width: screen.width - 24, height: max(60, bottom - top))
+            // Around the globe, not the whole width of an iPad.
+            let width = min(screen.width - 24, Self.widestGlobe)
+            let edge = CGRect(x: (screen.width - width) / 2, y: top, width: width, height: max(60, bottom - top))
             lit = [Spot(form: .rounded(34), rect: edge)]
             target = edge
             if place(.qiblaExample) != nil { example = CGPoint(x: edge.minX + 72, y: edge.minY) }

@@ -279,6 +279,7 @@ struct ContentView: View {
                 .shadow(color: Theme.shadow.opacity(0.2), radius: 16, y: 6)
         )
         .padding(.horizontal, 16)
+        .padColumn()
     }
 
     /// Existing users who've finished onboarding but never chose a friend-privacy

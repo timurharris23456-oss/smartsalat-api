@@ -270,7 +270,7 @@ struct LocationPage: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(store.selectedCity == nil
                  ? "Location is off for SmartSalat, so your prayer times may be for another place. Turn it on, or pick a city below."
-                 : "Location is off for SmartSalat. To use it, turn it on in iPhone Settings.")
+                 : "Location is off for SmartSalat. To use it, turn it on in \(Pad.isPad ? "iPad" : "iPhone") Settings.")
                 .font(.subheadline)
                 .foregroundStyle(PrivacyLook.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -278,7 +278,7 @@ struct LocationPage: View {
             Button {
                 if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
             } label: {
-                Text("Open iPhone Settings")
+                Text("Open \(Pad.isPad ? "iPad" : "iPhone") Settings")
                     .font(.callout.weight(.bold))
                     .foregroundStyle(AuthTone.onButton)
                     .multilineTextAlignment(.center)
