@@ -153,7 +153,9 @@ struct FriendPrivacyPrompt: View {
                 }
                 .padding(28)
                 .frame(maxWidth: .infinity)
+                .padColumn()
             }
+            .defaultScrollAnchor(Pad.isPad ? .center : nil)
         }
         .transition(.opacity)
     }

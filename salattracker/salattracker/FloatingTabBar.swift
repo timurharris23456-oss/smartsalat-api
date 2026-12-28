@@ -39,6 +39,7 @@ struct FloatingTabBar: View {
         .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 1))
         .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
         .padding(.horizontal, 26)
+        .padColumn(Pad.page + 16)   // its edges are those of the cards above it
         .padding(.bottom, 4)
         .dynamicTypeSize(...SkyTone.largestType)
     }

@@ -76,7 +76,9 @@ struct HistoryPage: View {
         GeometryReader { proxy in
             let isWide = verticalSizeClass == .compact
             // Two columns on a phone on its side, otherwise one that isn't too wide.
-            let width = min(proxy.size.width - 37, isWide ? 760 : 480)
+            // Wider on an iPad that is upright, where there is room below for larger rings.
+            let widest = Pad.isPad ? min(640, max(480, proxy.size.height * 0.52)) : 480
+            let width = min(proxy.size.width - 37, isWide ? 760 : widest)
             VStack(spacing: 0) {
                 topBar.frame(width: width)
                 ScrollView {
@@ -138,6 +140,7 @@ struct HistoryPage: View {
         }
         .padding(.leading, 4)
         .frame(height: 42)
+        .padWindowButtons()
         .padding(.top, 1)
     }
 

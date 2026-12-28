@@ -61,7 +61,7 @@ struct SkyTrackerBody: View {
     private let bottomGap: CGFloat = 12
     private let minRowHeight: CGFloat = 46
     /// Keeps rows sensible on an iPad; every iPhone stays well below it.
-    private let maxRowHeight: CGFloat = 84
+    private let maxRowHeight: CGFloat = 96
     /// Follows the user's text size (1 = default), capped so rows stay usable.
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 1
     private var typeScale: CGFloat { min(1.7, max(1, textSize)) }
@@ -85,6 +85,8 @@ struct SkyTrackerBody: View {
     // Measured once per layout so the rows can grow to fill the leftover space.
     @State private var skyHeaderHeight: CGFloat = 0
     @State private var listHeaderHeight: CGFloat = 0
+    /// What the buttons of an iPad's small window take from the top row.
+    @State private var windowButtons: CGFloat = 0
 
     init(data: TrackerData, reduceMotion: Bool = false, isUncovered: Bool = true,
          holdsStreak: Bool = false, practice: Practice? = nil, scrollTarget: TrackerScroll? = nil,
@@ -114,21 +116,31 @@ struct SkyTrackerBody: View {
             // safe area) down to the tab bar, so the fillable height is the
             // reader's height plus the top inset it extends into.
             let fillable = outer.size.height + topInset
+            let rowHeight = resolvedRowHeight(fillable: fillable)
+            // An iPad has room for larger words, unless it is a small one on its side or the
+            // app is in a small window there.
+            let isWide = Pad.isPad && outer.size.width >= Pad.page
+            let isLarge = isWide && fillable > 900
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        skyHeader(topInset: topInset).id(TrackerScroll.top)
-                        listSection(rowHeight: resolvedRowHeight(fillable: fillable))
+                        skyHeader(topInset: topInset, isLarge: isLarge,
+                                  spare: spareSky(fillable: fillable, rowHeight: rowHeight))
+                            .id(TrackerScroll.top)
+                        listSection(rowHeight: rowHeight, isWide: isWide)
                             .padding(.horizontal, 18)
                             .padding(.top, listTopPad)
+                            .padColumn()
                         Color.clear.frame(height: bottomGap)
                     }
+                    .dynamicTypeSize(wordSize(isLarge: isLarge))
                     .overlayPreferenceValue(SparkEndsKey.self) { spark(between: $0) }
                     .overlay(alignment: .top) { if isWarmingUp { SparkWarmUp() } }
                 }
                 .coordinateSpace(name: Self.scrollSpace)
                 .ignoresSafeArea(edges: .top)
                 .background(SkyTone.page.ignoresSafeArea())
+                .overlay(alignment: .top) { if Pad.isPad { windowButtonRoom } }
                 .onPreferenceChange(SkyHeaderHeightKey.self) { skyHeaderHeight = $0 }
                 .onPreferenceChange(ListHeaderHeightKey.self) { listHeaderHeight = $0 }
                 .task(id: scrollTarget) { await scroll(to: scrollTarget, proxy) }
@@ -205,10 +217,26 @@ struct SkyTrackerBody: View {
     private func resolvedRowHeight(fillable: CGFloat) -> CGFloat {
         let shortest = minRowHeight * typeScale
         guard fillable > 0, skyHeaderHeight > 0, listHeaderHeight > 0 else { return shortest }
-        let count = CGFloat(Prayer.allCases.count)
-        let fixed = skyHeaderHeight + listTopPad + listHeaderHeight + todaySpacing
-            + rowGap * (count - 1) + bottomGap
-        return max(shortest, min(maxRowHeight, (fillable - fixed) / count))
+        return max(shortest, min(maxRowHeight, (fillable - fixedHeight) / CGFloat(Prayer.allCases.count)))
+    }
+
+    /// Everything on the page but the rows.
+    private var fixedHeight: CGFloat {
+        skyHeaderHeight + listTopPad + listHeaderHeight + todaySpacing
+            + rowGap * CGFloat(Prayer.allCases.count - 1) + bottomGap
+    }
+
+    /// What an upright iPad has left over goes to the sky, so the page ends at the tab bar.
+    private func spareSky(fillable: CGFloat, rowHeight: CGFloat) -> CGFloat {
+        guard Pad.isPad, skyHeaderHeight > 0, listHeaderHeight > 0 else { return 0 }
+        return max(0, fillable - fixedHeight - rowHeight * CGFloat(Prayer.allCases.count))
+    }
+
+    /// The text size for everything but the rows, which go by their height.
+    private func wordSize(isLarge: Bool) -> DynamicTypeSize {
+        let sizes = DynamicTypeSize.allCases
+        guard isLarge, let index = sizes.firstIndex(of: dynamicTypeSize) else { return min(dynamicTypeSize, SkyTone.largestType) }
+        return min(sizes[min(index + 2, sizes.count - 1)], SkyTone.largestType)
     }
 
     private func scroll(to target: TrackerScroll?, _ proxy: ScrollViewProxy) async {
@@ -225,16 +253,17 @@ struct SkyTrackerBody: View {
 
     // MARK: - Sky header
 
-    private func skyHeader(topInset: CGFloat) -> some View {
+    private func skyHeader(topInset: CGFloat, isLarge: Bool, spare: CGFloat) -> some View {
         VStack(spacing: 0) {
-            topRow
+            topRow.padding(.leading, windowButtons)
             locationDateLine.padding(.top, 6)
             SkyHeroView(state: data.sky, timeZone: data.timeZone,
                         isFriday: data.isFriday, reduceMotion: reduceMotion)
-                .padding(.top, 6)
-            bubbleRow.padding(.top, 10)
+                .padding(.top, 6 + spare * 0.45)
+            bubbleRow(size: isLarge ? 56 : 44).padding(.top, 10 + spare * 0.55)
         }
         .padding(.horizontal, 18)
+        .padColumn()
         .padding(.top, topInset + 4)
         .padding(.bottom, 10)
         .background {
@@ -244,9 +273,25 @@ struct SkyTrackerBody: View {
         }
         .background(
             GeometryReader { geo in
-                Color.clear.preference(key: SkyHeaderHeightKey.self, value: geo.size.height)
+                Color.clear.preference(key: SkyHeaderHeightKey.self, value: geo.size.height - spare)
             }
         )
+    }
+
+    /// As wide as the top row and in its place, but outside the scrolling page, where the
+    /// system does not say how much room the buttons take.
+    private var windowButtonRoom: some View {
+        GeometryReader { row in
+            Color.clear
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowButtons = max(0, row.size.width - $0) }
+                .padWindowButtons()
+        }
+        .frame(height: 34)
+        .padding(.horizontal, 18)
+        .padColumn()
+        .padding(.top, 4)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var topRow: some View {
@@ -339,7 +384,7 @@ struct SkyTrackerBody: View {
         return prayer
     }
 
-    private var bubbleRow: some View {
+    private func bubbleRow(size: CGFloat) -> some View {
         HStack(spacing: 6) {
             ForEach(Array(Prayer.allCases.enumerated()), id: \.element.id) { index, prayer in
                 let done = data.marked.contains(prayer)
@@ -354,6 +399,7 @@ struct SkyTrackerBody: View {
                     isFriday: data.isFriday,
                     reduceMotion: reduceMotion,
                     launches: launches(prayer, .bubble),
+                    size: size,
                     onTap: { tap(prayer, in: .bubble) }
                 )
                 .modifier(BubbleWave(trigger: reduceMotion ? 0 : celebration, index: index))
@@ -363,7 +409,7 @@ struct SkyTrackerBody: View {
 
     // MARK: - List section
 
-    private func listSection(rowHeight: CGFloat) -> some View {
+    private func listSection(rowHeight: CGFloat, isWide: Bool) -> some View {
         let done = data.marked.count
         let total = Prayer.allCases.count
         return VStack(spacing: todaySpacing) {
@@ -415,6 +461,7 @@ struct SkyTrackerBody: View {
                         launches: launches(prayer, .row),
                         isPractice: practice != nil,
                         isExample: isExample,
+                        largestScale: isWide ? 1.5 : 1.25,
                         onToggle: { tap(prayer, in: .row) }
                     )
                     .tourAnchor(.row, active: practice != nil)

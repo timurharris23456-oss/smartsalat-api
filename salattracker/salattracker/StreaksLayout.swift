@@ -30,7 +30,8 @@ struct StreaksLayout: Equatable {
         self.bottom = bottom
         self.type = type
         self.pins = pins
-        k = min(1.3, max(0.72, min(size.width / 393, (size.height - top) / 793)))
+        // Only an iPad gets near the largest.
+        k = min(1.6, max(0.72, min(size.width / 393, (size.height - top) / 793)))
     }
 
     // MARK: Columns
@@ -52,7 +53,8 @@ struct StreaksLayout: Equatable {
     var numberY: CGFloat { ring.y + 60 * k }
 
     /// Below the ring: my rank, the week, then the list.
-    var belowRing: CGFloat { ring.y + 120.5 * k }
+    /// A ring larger than on any phone keeps its small marks off the words.
+    var belowRing: CGFloat { ring.y + 120.5 * k + max(0, k - 1.15) * 22 }
     var lineHeight: CGFloat { 32 * type }
     let weekGap: CGFloat = 5
     var weekHeight: CGFloat { 52 + 14.5 * type }

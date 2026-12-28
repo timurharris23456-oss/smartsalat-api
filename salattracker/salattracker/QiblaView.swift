@@ -101,7 +101,7 @@ struct QiblaPage: View {
             }
     }
 
-    static let figure8 = "Move your phone in a figure 8"
+    static let figure8 = "Move your \(Pad.device) in a figure 8"
 
     /// The compass needs the location too, to know where true north is.
     private var runs: Bool { scenePhase == .active && access == .granted && path != nil }
@@ -130,7 +130,7 @@ struct QiblaPage: View {
                     .padding(.top, 1.5)
                 stage
                 info
-                    .frame(maxWidth: 520)
+                    .frame(maxWidth: Pad.isPad ? Pad.page - 36 : 520)   // as wide as the tab bar
                     .padding(.horizontal, 20)
                     .padding(.bottom, 10)
             }
@@ -629,11 +629,11 @@ struct QiblaNotice: View {
         case .locating:
             "This only takes a moment. It works best near a window or outside."
         case .compassSilent:
-            "Hold your phone away from metal and magnets, move it in a figure 8, then try again."
+            "Hold your \(Pad.device) away from metal and magnets, move it in a figure 8, then try again."
         case .noCompass:
             "This device has no compass, so it can't show you which way to turn. You can still use the direction below with any other compass."
         case .noTrueNorth:
-            "Your phone needs your location for a moment to know where true north is."
+            "Your \(Pad.device) needs your location for a moment to know where true north is."
         }
     }
 

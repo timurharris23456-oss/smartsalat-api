@@ -146,6 +146,7 @@ struct StreakSharePreview: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFit()
+                        .frame(maxHeight: Pad.isPad ? 640 : nil)   // with the button in sight below it
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .shadow(color: Theme.shadow.opacity(0.25), radius: 16, y: 8)
                         .padding(.horizontal, 24)
@@ -176,6 +177,7 @@ struct StreakSharePreview: View {
                 ActivityView(items: [image])
             }
         }
+        .padSheet(height: 832)
     }
 }
 

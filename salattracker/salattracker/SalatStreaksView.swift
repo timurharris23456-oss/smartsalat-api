@@ -603,6 +603,7 @@ private struct StreaksTopBar: View {
             .accessibilityLabel(requests == 0 ? "Friends" : requests == 1 ? "Friends, 1 new request" : "Friends, \(requests) new requests")
             .accessibilityAddTraits(.isButton)
         }
+        .padWindowButtons()
         .padding(.leading, layout.margin + 4)
         .padding(.trailing, layout.margin - 0.5)
         .frame(height: 42)

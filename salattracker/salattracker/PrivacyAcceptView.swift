@@ -26,7 +26,7 @@ struct PrivacyAcceptView: View {
     /// Short, but never more than the policy says, and all of it is what the app does.
     static let points: [(look: PrivacyLook, title: String, detail: String)] = [
         (.init(symbol: .drawn(.place), colors: PrivacyLook.blue),
-         "We never get your location", "Your phone calculates prayer times."),
+         "We never get your location", "Your \(Pad.device) calculates prayer times."),
         (.init(symbol: .drawn(.friends), colors: PrivacyLook.purple),
          "Friends see what you share", "Your name, photo, streak and marked prayers. You can choose Streak only."),
         (.init(symbol: .system("checkmark.shield", size: 18), colors: PrivacyLook.green),

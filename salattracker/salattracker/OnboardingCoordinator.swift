@@ -34,7 +34,7 @@ enum Tip: Int, CaseIterable {
         switch self {
         case .mark: "It turns green and counts for today. Pray at least one a day to keep your streak."
         case .history: "Open History, pick the day and fix it."
-        case .qibla: "Turn your phone until the line points to the Kaaba and the globe glows."
+        case .qibla: "Turn your \(Pad.device) until the line points to the Kaaba and the globe glows."
         case .streaks: "Your rank goes up as your streak grows. Tap the top button to add friends."
         }
     }

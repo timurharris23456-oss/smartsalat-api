@@ -85,6 +85,7 @@ struct SkyBackground: View {
 
     private func bodies(in size: CGSize) -> some View {
         let w = size.width, h = size.height
+        let k = Pad.isPad ? min(w, 800) : w   // no giant sun
         // Out of sight, the sun waits below the horizon and the moon lower down,
         // so each one rises into place and sinks away.
         let sun: (x: CGFloat, y: CGFloat, color: UInt, visible: Bool) = switch phase {
@@ -101,11 +102,11 @@ struct SkyBackground: View {
         }
         return ZStack {
             Sun(color: Color(hex: sun.color))
-                .frame(width: w * 0.18, height: w * 0.18)
+                .frame(width: k * 0.18, height: k * 0.18)
                 .position(x: w * sun.x, y: h * sun.y)
                 .opacity(sun.visible ? 1 : 0)
             Moon()
-                .frame(width: w * 0.10, height: w * 0.10)
+                .frame(width: k * 0.10, height: k * 0.10)
                 .position(x: w * moon.x, y: h * moon.y)
                 .opacity(moon.visible ? 1 : 0)
         }

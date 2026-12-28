@@ -327,7 +327,7 @@ final class TutorialTests: XCTestCase {
         XCTAssertEqual(Tip.allCases.map(\.message), [
             "It turns green and counts for today. Pray at least one a day to keep your streak.",
             "Open History, pick the day and fix it.",
-            "Turn your phone until the line points to the Kaaba and the globe glows.",
+            "Turn your \(Pad.isPad ? "iPad" : "phone") until the line points to the Kaaba and the globe glows.",
             "Your rank goes up as your streak grows. Tap the top button to add friends.",
         ])
     }

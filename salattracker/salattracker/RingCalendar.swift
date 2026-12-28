@@ -38,7 +38,8 @@ struct RingLayout: Equatable {
     let tile: CGFloat
 
     init(_ size: Size, card: CGFloat) {
-        let k = min(1.3, max(0.8, card / 356))
+        // Only an iPad gets near the largest.
+        let k = min(1.8, max(0.8, card / 356))
         self.card = card
         ring = (size == .large ? 40 : 33) * k
         row = (size == .large ? 49 : 41) * k
@@ -47,7 +48,7 @@ struct RingLayout: Equatable {
         top = size == .large ? 14 : 12
         aboveDays = size == .large ? 3 : 0
         belowDays = size == .large ? 9.5 : 6
-        tile = (size == .large ? 48 : 44) * min(1.15, k)
+        tile = (size == .large ? 48 : 44) * max(min(1.15, k), 0.8 * k)
     }
 
     /// The seven columns don't quite reach the card's edges.

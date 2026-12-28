@@ -107,6 +107,8 @@ struct SkyPage<Detail: View, Content: View>: View {
                 .padding(.leading, 17)
         }
         .frame(height: 44)
+        .padWindowButtons()
+        .padColumn(640)   // above the cards
         .frame(maxWidth: .infinity)
         .background {
             // Only here, where the cards never are, and gone when the small title comes.
