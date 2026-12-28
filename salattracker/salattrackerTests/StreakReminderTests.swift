@@ -274,9 +274,13 @@ final class StreakReminderTests: XCTestCase {
         store.toggleFard(.dhuhr, on: yesterday)                          // History
         await waits(for: tomorrow, two, "yesterday marked in History")
 
-        // The widget, while the app is closed: it writes the shared copy.
+        // The widget, while the app is closed: like `WidgetMarking.toggle`, it flags the
+        // day and keeps it, without the prayer. Then a late download can't bring it back.
         let evening = calendar.date(bySettingHour: 20, minute: 59, second: 0, of: now)!
-        SharedStore.saveRecords([DayKey.string(for: yesterday): DayRecord(fard: [.dhuhr])], for: user)
+        var shared = SharedStore.records(for: user)
+        shared[DayKey.string(for: today)]?.fard.remove(.fajr)
+        SharedStore.markUnsynced([DayKey.string(for: today)], for: user)
+        SharedStore.saveRecords(shared, for: user)
         store.adoptSharedRecords()
         if now < evening {
             await waits(for: today, one, "unmarked in the widget")
