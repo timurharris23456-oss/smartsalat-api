@@ -86,7 +86,8 @@ struct TodayChecks: View {
     /// On a tinted or clear home screen everything has one colour: the check is cut out.
     var isFlat = false
 
-    static let outline = Color.white.opacity(0.55)
+    /// A tinted dark screen dims everything, so the outline is stronger there.
+    private var outline: Color { .white.opacity(isFlat ? 0.8 : 0.55) }
 
     var body: some View {
         HStack(spacing: size * 2 / 7) {
@@ -95,7 +96,7 @@ struct TodayChecks: View {
                     if prayed.contains(prayer) {
                         check
                     } else {
-                        Circle().strokeBorder(Self.outline, lineWidth: max(1, size * 0.085))
+                        Circle().strokeBorder(outline, lineWidth: max(1, size * 0.085))
                     }
                 }
                 .frame(width: size, height: size)
