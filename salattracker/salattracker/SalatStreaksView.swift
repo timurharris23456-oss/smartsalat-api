@@ -426,7 +426,7 @@ struct StreaksPage: View {
     @ViewBuilder
     private func row(_ placed: PlacedEntry) -> some View {
         let row = StreakListRow(placed: placed, moment: moment, isFriday: isFriday,
-                                shownRank: placed.entry.isYou ? shown.rank : nil,
+                                shownRank: placed.entry.isYou ? shown.rank : nil, isWaiting: !model.knowsToday,
                                 onOpen: { sheet = .person(placed.id) }, onMark: mark,
                                 onNudge: { prayer in Task { await model.nudge(placed.id, for: prayer) } })
         if placed.entry.isYou {

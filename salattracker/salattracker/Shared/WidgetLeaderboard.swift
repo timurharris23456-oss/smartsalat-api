@@ -38,12 +38,15 @@ struct LeaderEntry: Identifiable, Equatable, Codable {
     }
 
     /// The same person as seen on `day`: what they prayed on the day before says nothing
-    /// about a new one.
+    /// about a new one. It stays a list from that day (`isWaiting`).
     func seen(on day: String) -> LeaderEntry {
-        guard self.day != nil, self.day != day else { return self }
+        guard isWaiting(on: day) else { return self }
         return LeaderEntry(id: id, name: name, streak: streak, completedCount: 0, isYou: isYou,
-                           avatarFile: avatarFile, prayed: prayed == nil ? nil : [], day: day)
+                           avatarFile: avatarFile, prayed: prayed == nil ? nil : [], day: self.day)
     }
+
+    /// The app hasn't seen them on `day` yet, so nobody knows whether they prayed.
+    func isWaiting(on day: String) -> Bool { self.day != nil && self.day != day }
 }
 
 /// A ranked row: an entry plus its 1…N rank number.

@@ -50,6 +50,9 @@ final class StreaksModel: ObservableObject {
     @Published private(set) var requests: [FriendRequest] = []
     @Published private(set) var state: LoadState = .loading
     @Published private(set) var note: Note?
+    /// Whether the list can say who hasn't prayed today. Not while it waits for the server
+    /// with a copy from before on screen, and not with a copy from another day.
+    @Published private(set) var knowsToday = false
     /// Something that didn't work, for a moment at the bottom of the page.
     @Published var problem: String?
 
@@ -62,6 +65,9 @@ final class StreaksModel: ObservableObject {
 
     /// Goes up whenever what is on its way no longer counts.
     private var version = 0
+    /// The day the list is from, and when the server last gave it.
+    private var listDay: String?
+    private var answered: Date?
 
     init(service: FriendsService, account: String, defaults: UserDefaults = .standard,
          folder: URL? = SavedFriends.folder, retryAfter: Duration = .seconds(1.5), now: Date = Date(),
@@ -75,6 +81,7 @@ final class StreaksModel: ObservableObject {
         if let copy = saved.load(now: now) {
             friends = copy.friends
             requests = copy.requests
+            listDay = copy.day
             state = .loaded
         }
     }
@@ -87,6 +94,8 @@ final class StreaksModel: ObservableObject {
         version += 1
         let mine = version
         if friends.isEmpty, state == .failed { state = .loading }
+        // Back after a while: much can have been prayed since.
+        if let answered, now.timeIntervalSince(answered) > 10 * 60 { knowsToday = false }
         for attempt in 0..<4 {
             do {
                 let friends = try await service.friends()
@@ -100,6 +109,7 @@ final class StreaksModel: ObservableObject {
                 if isOffline || attempt == 3 {
                     note = isOffline ? .offline : .unreachable
                     if state != .loaded { state = .failed }
+                    knowsToday = listDay == DayKey.string(for: now)
                     return
                 }
                 try? await Task.sleep(for: retryAfter)
@@ -118,6 +128,9 @@ final class StreaksModel: ObservableObject {
         self.requests = requests.filter { !blocked.contains($0.id) }
         state = .loaded
         note = nil
+        listDay = DayKey.string(for: now)
+        answered = now
+        knowsToday = true
         keep(now: now)
         onLoaded(friends)
     }
@@ -129,6 +142,7 @@ final class StreaksModel: ObservableObject {
     /// Midnight: nobody has prayed yet today, until the server says so.
     func dayChanged() async {
         friends = friends.map(\.onNewDay)
+        knowsToday = false
         await load()
     }
 

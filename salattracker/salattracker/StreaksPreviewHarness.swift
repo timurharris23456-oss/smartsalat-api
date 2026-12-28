@@ -19,6 +19,7 @@
 //    gap, night      between sunrise and Dhuhr; after midnight
 //    fifty, long     fifty friends; long names and streaks over 1,000
 //    offline, unreachable, loading, failed
+//    waiting         yesterday's list is on screen, and the server hasn't answered yet
 //    friend, mysheet, streakonly
 //                    a friend's sheet on December 25, my own, and one that shares less
 //    nomonth, slowmonth, oldserver
@@ -53,8 +54,8 @@ struct StreaksPreviewHarness: View {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("streaks.preview")
             let saved = SavedFriends(account: "preview", folder: folder)
             saved.forget()
-            if sample.answer == .offline || sample.answer == .unreachable {
-                saved.save(.init(day: DayKey.string(for: sample.now), friends: sample.friends, requests: []))
+            if sample.answer == .offline || sample.answer == .unreachable || sample.savedDay != nil {
+                saved.save(.init(day: sample.savedDay ?? DayKey.string(for: sample.now), friends: sample.friends, requests: []))
             }
             return StreaksModel(service: PreviewFriends(sample), account: "preview", defaults: defaults,
                                 folder: folder, retryAfter: .seconds(0.2), now: sample.now)
@@ -87,6 +88,8 @@ struct StreaksSample {
     /// Nil for today.
     var shownDay: String?
     var answer = Answer.list
+    /// The day of the list that is on screen first, if it's another one.
+    var savedDay: String?
     /// For a friend's months.
     var months = Answer.list
     var saysWhichPrayers = true
@@ -188,6 +191,9 @@ struct StreaksSample {
         case "offline": answer = .offline
         case "unreachable": answer = .unreachable
         case "loading": answer = .nothing
+        case "waiting":
+            answer = .nothing
+            savedDay = "2026-12-23"
         case "failed": answer = .failure
         default: break
         }

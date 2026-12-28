@@ -114,7 +114,6 @@ enum StreakTone {
     static let goldText = Color(hex: 0xFFC34D)
     static let goldEdge = Color(hex: 0xD9A13C)
     static let good = Color(hex: 0x4ED08C)
-    static let bar = Color(hex: 0x55D797)
     static let card = LinearGradient(colors: [.white.opacity(0.115), .white.opacity(0.07)],
                                      startPoint: .top, endPoint: .bottom)
     static let edge = Color.white.opacity(0.075)

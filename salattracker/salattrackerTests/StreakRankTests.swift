@@ -274,11 +274,11 @@ final class StreakRankTests: XCTestCase {
                                                                  isYou: isYou), place: 1),
                           moment: .unknown, onOpen: {}, onMark: { _ in }, onNudge: { _ in })
         }
-        let size = row(0).flame.size
-        XCTAssertIdentical(row(0).flame.image, RankArt.smoke(size: size), "the same picture as the big dark flame")
-        XCTAssertIdentical(row(0, isYou: true).flame.image, RankArt.smoke(size: size))
-        XCTAssertIdentical(row(1).flame.image, RankArt.flame(.starter, size: size))
-        XCTAssertIdentical(row(43).flame.image, RankArt.flame(.gold, size: size))
+        let size = row(0).flame().size
+        XCTAssertIdentical(row(0).flame().image, RankArt.smoke(size: size), "the same picture as the big dark flame")
+        XCTAssertIdentical(row(0, isYou: true).flame().image, RankArt.smoke(size: size))
+        XCTAssertIdentical(row(1).flame().image, RankArt.flame(.starter, size: size))
+        XCTAssertIdentical(row(43).flame().image, RankArt.flame(.gold, size: size))
     }
 
     func testThePictureToShareCanBeMade() throws {

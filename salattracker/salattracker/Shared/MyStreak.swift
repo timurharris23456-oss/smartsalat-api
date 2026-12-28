@@ -135,6 +135,13 @@ enum StreakWords {
         max(1, Int((end.timeIntervalSince(now) / 60).rounded(.up)))
     }
 
+    /// "Fajr and Dhuhr prayed"
+    static func prayed(_ prayed: Set<Prayer>, isFriday: Bool = false) -> String {
+        guard !prayed.isEmpty else { return "no prayers yet today" }
+        let names = Prayer.allCases.filter(prayed.contains).map { $0.shortDisplayName(friday: isFriday) }
+        return "\(names.formatted(.list(type: .and))) prayed"
+    }
+
     /// "583 267"
     static func code(_ code: String) -> String {
         guard code.count == 6 else { return code }
