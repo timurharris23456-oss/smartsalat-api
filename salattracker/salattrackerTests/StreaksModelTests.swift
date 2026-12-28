@@ -6,6 +6,7 @@
 //  nudges, requests, and removing, reporting and blocking, against a made-up server.
 //
 
+import Combine
 import XCTest
 @testable import salattracker
 
@@ -108,6 +109,55 @@ final class StreaksModelTests: XCTestCase {
         await model.load(now: now)
         XCTAssertEqual(model.requests, server.asking)
         XCTAssertEqual(model.state, .loaded)
+    }
+
+    // MARK: Who hasn't prayed yet
+
+    func testOnlyTheServersAnswerSaysWhoHasntPrayed() async {
+        let model = model()
+        XCTAssertFalse(model.knowsToday)
+        await model.load(now: now)
+        XCTAssertTrue(model.knowsToday)
+    }
+
+    func testTheSavedListWaitsForTheAnswer() async {
+        _ = await loaded()
+        let later = model()
+        XCTAssertFalse(later.knowsToday, "they can have prayed since")
+        await later.load(now: now)
+        XCTAssertTrue(later.knowsToday)
+    }
+
+    func testWithoutInternetTodaysListCountsAsSaved() async {
+        _ = await loaded()
+        server.isOffline = true
+        let today = model()
+        await today.load(now: now)
+        XCTAssertTrue(today.knowsToday, "the note says that it is the last saved list")
+        let tomorrow = StreakTest.day(25, 13)
+        let nextDay = model(now: tomorrow)
+        await nextDay.load(now: tomorrow)
+        XCTAssertEqual(nextDay.note, .offline)
+        XCTAssertFalse(nextDay.knowsToday, "yesterday's list says nothing about today")
+    }
+
+    func testComingBackAfterAWhile() async {
+        let model = await loaded()
+        server.isOffline = true
+        var seen: [Bool] = []
+        let watching = model.$knowsToday.sink { seen.append($0) }
+        await model.load(now: now.addingTimeInterval(60))
+        XCTAssertFalse(seen.contains(false), "no flicker when it was just loaded")
+        await model.load(now: now.addingTimeInterval(3 * 3600))
+        XCTAssertTrue(seen.contains(false), "three hours later it waits for the answer")
+        watching.cancel()
+    }
+
+    func testMidnightStartsWaiting() async {
+        let model = await loaded()
+        server.isOffline = true
+        await model.dayChanged()
+        XCTAssertFalse(model.knowsToday)
     }
 
     // MARK: Saved list

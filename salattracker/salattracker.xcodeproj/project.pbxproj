@@ -17,6 +17,7 @@
 		3380F97C3E981F4F84FEB1EA /* SmallWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 528A7C272AC21BF18F579606 /* SmallWidgets.swift */; };
 		360F38D62BAF9D402B3074E6 /* TutorialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0720C4C01A21399300FB5864 /* TutorialTests.swift */; };
 		36DB68A786AF35F1212865DB /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E96AE2733D2A66CF3085F0AD /* Foundation.framework */; };
+		3E31CD672421F8C30FE94B6B /* TodayChecksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E8C35E29532AA7BD527D5F3 /* TodayChecksTests.swift */; };
 		3F21AA1E1640EAC4FFA78209 /* ElMessiri-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 7A4040112CB4482DC7FADB36 /* ElMessiri-Regular.ttf */; };
 		415912D80196537D32B1A4D8 /* MyStreak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0019BD9D5F72F01AD96D0A44 /* MyStreak.swift */; };
 		4531954CC4EA91CABE07AA61 /* RecordSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 854EB5FAE1CBA079131B9661 /* RecordSyncTests.swift */; };
@@ -155,6 +156,7 @@
 		854EB5FAE1CBA079131B9661 /* RecordSyncTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RecordSyncTests.swift; sourceTree = "<group>"; };
 		869AEBE1D5A05368F460E25C /* FullDayWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FullDayWidget.swift; sourceTree = "<group>"; };
 		8D00EEF88F3EB6838BFEAF68 /* WidgetSchedule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WidgetSchedule.swift; path = salattracker/Shared/WidgetSchedule.swift; sourceTree = "<group>"; };
+		8E8C35E29532AA7BD527D5F3 /* TodayChecksTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TodayChecksTests.swift; sourceTree = "<group>"; };
 		96D583641780882960AD11F3 /* WidgetSync.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSync.swift; sourceTree = "<group>"; };
 		9CBF4E2FCD6808F5B3693CE7 /* AuthFlowTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AuthFlowTests.swift; sourceTree = "<group>"; };
 		AAB302065738D16C74EAD21D /* PrayerWindow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PrayerWindow.swift; path = salattracker/PrayerWindow.swift; sourceTree = "<group>"; };
@@ -337,6 +339,7 @@
 				BCF2CDA2A6F675276DC116A3 /* WidgetLookTests.swift */,
 				5FE1CDDA2E8759A80D09A724 /* SettingsTests.swift */,
 				0720C4C01A21399300FB5864 /* TutorialTests.swift */,
+				8E8C35E29532AA7BD527D5F3 /* TodayChecksTests.swift */,
 			);
 			path = salattrackerTests;
 			sourceTree = "<group>";
@@ -529,6 +532,7 @@
 				2AB4FF45F58142CBA25FA47F /* WidgetLookTests.swift in Sources */,
 				22957291EE2531F9EDC10C8E /* SettingsTests.swift in Sources */,
 				360F38D62BAF9D402B3074E6 /* TutorialTests.swift in Sources */,
+				3E31CD672421F8C30FE94B6B /* TodayChecksTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

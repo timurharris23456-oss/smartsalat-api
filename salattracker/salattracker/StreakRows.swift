@@ -162,23 +162,31 @@ struct StreakListRow: View {
     var isFriday = false
     /// Mine while the page still shows the one before (`StreakMoment`).
     var shownRank: StreakRank?
+    /// The server hasn't said yet who prayed today (`StreaksModel.knowsToday`).
+    var isWaiting = false
     let onOpen: () -> Void
     let onMark: (Prayer) -> Void
     let onNudge: (Prayer) -> Void
 
-    @ScaledMetric(relativeTo: .body) private var type: CGFloat = 1
+    /// How large the text is, and with it the row.
+    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 1
 
     private var entry: StreakEntry { placed.entry }
     private var rank: StreakRank { shownRank ?? entry.rank }
     private var action: RowAction { RowAction(for: entry, at: moment) }
+    /// Five empty circles would say that they haven't prayed.
+    var isTodayUnknown: Bool { isWaiting && !entry.isYou && entry.completedToday.isEmpty }
 
     var body: some View {
         // "Nudge" loses its bell on a small phone, and beside a very high streak or
-        // large text only the bell is left.
+        // large text only the bell is left. If that is still too wide, the text gets
+        // smaller, and the row keeps its height.
         ViewThatFits(in: .horizontal) {
-            row(.bellAndWord)
-            row(.word)
-            row(.bell)
+            row(.bellAndWord, textSize)
+            row(.word, textSize)
+            row(.bell, textSize)
+            if textSize > 1.25 { row(.bell, 1.25) }
+            if textSize > 1 { row(.bell, 1) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -197,28 +205,29 @@ struct StreakListRow: View {
     private enum ButtonRoom { case bellAndWord, word, bell }
 
     /// All of the row opens the person; the button sits on top of it.
-    private func row(_ room: ButtonRoom) -> some View {
+    private func row(_ room: ButtonRoom, _ type: CGFloat) -> some View {
         Button(action: onOpen) {
-            content(room).contentShape(Rectangle())
+            content(room, type).contentShape(Rectangle())
         }
         .buttonStyle(RowPressStyle())
         .overlay(alignment: .trailing) {
-            trailing(room, isReal: true).padding(.trailing, 11)
+            trailing(room, type, isReal: true).padding(.trailing, 11)
         }
     }
 
     private let nameGap: CGFloat = 10
 
     /// What the name and its badge ask for, so a short name leaves room for "Nudge".
-    private var nameWidth: CGFloat {
+    private func nameWidth(_ type: CGFloat) -> CGFloat {
         let font = UIFont.systemFont(ofSize: 16.5 * type, weight: .bold)
         let name = (entry.name as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
         let badge = rank.badge == nil ? 0 : 7 + 23 * min(type, 1.3)
         return min(96 * max(1, type), max(88, nameGap + name + badge))
     }
 
-    private func content(_ room: ButtonRoom) -> some View {
-        HStack(spacing: 0) {
+    private func content(_ room: ButtonRoom, _ type: CGFloat) -> some View {
+        let nameWidth = nameWidth(type)
+        return HStack(spacing: 0) {
             Text("\(placed.place).")
                 .font(.system(size: 15 * min(type, 1.25), weight: .bold).monospacedDigit())
                 .foregroundStyle(entry.isYou ? StreakTone.goldText : .white.opacity(0.62))
@@ -243,15 +252,19 @@ struct StreakListRow: View {
                         .font(.system(size: 11 * type, weight: .semibold))
                         .foregroundStyle(.white.opacity(0.55))
                         .frame(height: 4.5)
+                } else if isTodayUnknown {
+                    WaitingBars()
                 } else {
-                    TodayBars(prayed: entry.completedToday)
+                    // Higher than its line, so that the name stays where it is.
+                    TodayChecks(prayed: entry.completedToday, size: 14)
+                        .frame(height: 4.5)
                 }
             }
             .padding(.leading, nameGap)
             .frame(minWidth: nameWidth, idealWidth: nameWidth, maxWidth: .infinity, alignment: .leading)
             .layoutPriority(-1)
             HStack(spacing: 1.5) {
-                flame
+                flame(type)
                 Text(StreakWords.number(entry.streak))
                     .font(.system(size: 18 * min(type, 1.4), weight: .heavy))
                     .foregroundStyle(.white)
@@ -259,23 +272,23 @@ struct StreakListRow: View {
                     .contentTransition(.numericText(value: Double(entry.streak)))
             }
             .padding(.leading, 6)
-            trailing(room, isReal: false).padding(.leading, 11)
+            trailing(room, type, isReal: false).padding(.leading, 11)
         }
         .padding(.leading, 12)
         .padding(.trailing, 11)
-        .frame(minHeight: 62 * max(1, 0.35 + 0.65 * type))
+        .frame(minHeight: 62 * max(1, 0.35 + 0.65 * textSize))
         .background(StreakCardBackground(isMine: entry.isYou))
     }
 
     /// Out, like the big one, when there is no streak.
-    var flame: RankPicture {
+    func flame(_ type: CGFloat = 1) -> RankPicture {
         let size = 25 * min(type, 1.3)
         return entry.streak == 0 ? RankPicture(smoke: size, lift: 0.085) : RankPicture(flame: rank, size: size)
     }
 
     /// `isReal` false only keeps the place free, below the one that can be tapped.
     @ViewBuilder
-    private func trailing(_ room: ButtonRoom, isReal: Bool) -> some View {
+    private func trailing(_ room: ButtonRoom, _ type: CGFloat, isReal: Bool) -> some View {
         Group {
             switch action {
             case .prayed:
@@ -313,16 +326,16 @@ struct StreakListRow: View {
 
     private func name(of prayer: Prayer) -> String { prayer.shortDisplayName(friday: isFriday) }
 
-    private var spoken: String {
+    var spoken: String {
         var parts = ["\(StreakWords.place(placed.place)) place", entry.name]
         if rank != .starter { parts.append("\(rank.name) rank") }
         parts.append("\(StreakWords.number(entry.streak)) day streak")
         if entry.isStreakOnly {
             parts.append("shares only the streak")
-        } else {
-            parts.append("\(entry.completedCount) of 5 prayed today")
-            if let subject = moment.subject {
-                parts.append(entry.completedToday.contains(subject) ? "\(name(of: subject)) prayed" : "\(name(of: subject)) not yet")
+        } else if !isTodayUnknown {
+            parts.append(StreakWords.prayed(entry.completedToday, isFriday: isFriday))
+            if let subject = moment.subject, !entry.completedToday.isEmpty, !entry.completedToday.contains(subject) {
+                parts.append("\(name(of: subject)) not yet")
             }
         }
         if action == .nudged { parts.append("nudged") }
@@ -384,16 +397,12 @@ struct Tick: View {
     }
 }
 
-/// Fajr to Isha, green once prayed.
-struct TodayBars: View {
-    let prayed: Set<Prayer>
-
+/// In the place of the five checks until the server has answered.
+struct WaitingBars: View {
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(Prayer.allCases) { prayer in
-                Capsule()
-                    .fill(prayed.contains(prayer) ? StreakTone.bar : .white.opacity(0.17))
-                    .frame(width: 14, height: 4.5)
+            ForEach(Prayer.allCases) { _ in
+                Capsule().fill(.white.opacity(0.17)).frame(width: 14, height: 4.5)
             }
         }
     }

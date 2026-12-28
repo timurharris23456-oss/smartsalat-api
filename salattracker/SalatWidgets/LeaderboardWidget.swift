@@ -39,7 +39,7 @@ struct LeaderboardView: View {
                     VStack(spacing: 4.2 * unit) {
                         ForEach(Array(slots.enumerated()), id: \.offset) { _, slot in
                             switch slot {
-                            case let .row(row): FriendRow(row: row, widest: widest, unit: unit)
+                            case let .row(row): FriendRow(row: row, widest: widest, date: entry.date, unit: unit)
                             case .addFriend: freePlace(unit)
                             }
                         }
@@ -71,7 +71,7 @@ struct LeaderboardView: View {
             ?? LeaderEntry(id: "you", name: "You", streak: entry.data.streak,
                            completedCount: entry.data.markedCount, isYou: true, prayed: entry.data.marked)
         return VStack(spacing: 0) {
-            FriendRow(row: LeaderRow(entry: me, rank: 1), widest: me.streak, unit: unit)
+            FriendRow(row: LeaderRow(entry: me, rank: 1), widest: me.streak, date: entry.date, unit: unit)
                 .frame(height: 40 * unit)
             HStack(spacing: 8 * unit) {
                 Text("Pray with your friends")
@@ -105,10 +105,13 @@ private struct AddFriendsButton: View {
 /// Place, photo, name, rank badge, today's prayers and streak.
 private struct FriendRow: View {
     let row: LeaderRow
-    /// The streak that needs the most room, so that the bars and flames line up.
+    /// The streak that needs the most room, so that the checks and flames line up.
     let widest: Int
+    let date: Date
     let unit: CGFloat
     @Environment(\.widgetRenderingMode) private var mode
+
+    private var isWaiting: Bool { row.entry.isWaiting(on: DayKey.string(for: date)) }
 
     var body: some View {
         let entry = row.entry
@@ -128,7 +131,13 @@ private struct FriendRow: View {
             RankBadge(rank: .earned(by: entry.streak), size: 18 * unit)
                 .padding(.leading, 6 * unit)
             Spacer(minLength: 8 * unit)
-            if let prayed = entry.prayed { PrayerDashes(prayed: prayed, unit: unit) }
+            if let prayed = entry.prayed {
+                if isWaiting {
+                    WaitingBars(unit: unit)
+                } else {
+                    TodayChecks(prayed: prayed, size: 11.33 * unit, isFlat: mode.isFlat).widgetAccentable()
+                }
+            }
             SmallFlame(streak: entry.streak, height: 16 * unit)
                 .padding(.leading, 12 * unit)
                 .padding(.trailing, 4 * unit)
@@ -163,23 +172,22 @@ private struct FriendRow: View {
     private var spoken: String {
         let entry = row.entry
         let rank = StreakRank.earned(by: entry.streak)
-        let prayers = entry.prayed.map { "\($0.count) of 5 prayed today, " } ?? ""
+        let isFriday = IslamicDay.isFriday(date, in: .current)
+        let prayers = isWaiting ? "" : entry.prayed.map { StreakWords.prayed($0, isFriday: isFriday) + ", " } ?? ""
         return "\(StreakWords.place(row.rank)) place, \(entry.name), \(rank.name) rank, "
             + prayers + "\(StreakWords.number(entry.streak)) day streak"
     }
 }
 
-/// Today's five prayers as short bars.
-private struct PrayerDashes: View {
-    let prayed: Set<Prayer>
+/// In the place of a friend's checks on a new day, until the app has been open: five empty
+/// circles would say that they haven't prayed.
+private struct WaitingBars: View {
     let unit: CGFloat
 
     var body: some View {
         HStack(spacing: 3.4 * unit) {
-            ForEach(Prayer.allCases) { prayer in
-                Capsule()
-                    .fill(prayed.contains(prayer) ? StreakTone.bar : .white.opacity(0.22))
-                    .frame(width: 11.2 * unit, height: 4.6 * unit)
+            ForEach(Prayer.allCases) { _ in
+                Capsule().fill(.white.opacity(0.22)).frame(width: 11.2 * unit, height: 4.6 * unit)
             }
         }
     }

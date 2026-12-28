@@ -77,3 +77,46 @@ struct CheckTick: Shape {
         return path
     }
 }
+
+/// Today's five prayers from Fajr to Isha: the tracker's green circle with its check,
+/// only small, or an outline for a prayer that isn't marked. Each has its own place.
+struct TodayChecks: View {
+    let prayed: Set<Prayer>
+    let size: CGFloat
+    /// On a tinted or clear home screen everything has one colour: the check is cut out.
+    var isFlat = false
+
+    static let outline = Color.white.opacity(0.55)
+
+    var body: some View {
+        HStack(spacing: size * 2 / 7) {
+            ForEach(Prayer.allCases) { prayer in
+                Group {
+                    if prayed.contains(prayer) {
+                        check
+                    } else {
+                        Circle().strokeBorder(Self.outline, lineWidth: max(1, size * 0.085))
+                    }
+                }
+                .frame(width: size, height: size)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var check: some View {
+        if isFlat {
+            Circle().overlay { tick(.black).blendMode(.destinationOut) }.compositingGroup()
+        } else {
+            Circle()
+                .fill(LinearGradient(colors: [SkyTone.greenLight, SkyTone.green], startPoint: .top, endPoint: .bottom))
+                .overlay { tick(SkyTone.onGreen) }
+        }
+    }
+
+    /// A little bolder than in the big circle, or it would be too fine at this size.
+    private func tick(_ color: Color) -> some View {
+        CheckTick().stroke(color, style: StrokeStyle(lineWidth: size * 0.125, lineCap: .round, lineJoin: .round))
+    }
+}

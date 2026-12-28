@@ -630,6 +630,7 @@ struct FriendsSeeCard: View {
         .buttonStyle(CardPress())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(mode.label). \(mode.detail)")
+        .accessibilityValue(mode == .full ? StreakWords.prayed(today) : "")
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(.default, action)
     }
@@ -640,14 +641,15 @@ struct FriendsSeeCard: View {
                 MyPhoto(auth: auth, size: 35)
                 name.lineLimit(1)
                 Spacer(minLength: 0)
-                if mode == .full { TodayBars(prayed: today) }
+                if mode == .full { TodayChecks(prayed: today, size: 14) }
                 flame
             }
             HStack(spacing: 9) {
                 MyPhoto(auth: auth, size: 35)
                 VStack(alignment: .leading, spacing: 5) {
                     name.lineLimit(2).multilineTextAlignment(.leading)
-                    if mode == .full { TodayBars(prayed: today) }
+                    // A little higher than its line, so that the card stays as high as the other one.
+                    if mode == .full { TodayChecks(prayed: today, size: 14).frame(height: 10) }
                 }
                 Spacer(minLength: 0)
                 flame
