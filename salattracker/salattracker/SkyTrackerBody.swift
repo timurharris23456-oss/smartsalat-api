@@ -11,6 +11,14 @@
 import Combine
 import SwiftUI
 
+/// What the page can be scrolled to for the tutorial.
+enum TrackerScroll: Hashable {
+    case top
+    case row(Prayer)
+    /// The line with the History button.
+    case history
+}
+
 /// Everything the tracker body needs, with no dependency on the store/auth.
 struct TrackerData {
     var sky: SkyState
@@ -32,7 +40,9 @@ struct SkyTrackerBody: View {
     /// True from opening History until it has closed again: a day fixed there
     /// changes the streak's number only once the chip can be seen.
     var holdsStreak: Bool = false
-    /// Tour auto-scroll target (nil in the preview harness).
+    /// The circle to try out in the tutorial, instead of the real one of that prayer.
+    var practice: Practice? = nil
+    /// What the tutorial needs to be on the screen.
     var scrollTarget: TrackerScroll? = nil
     let onToggleFard: (Prayer) -> Void
     let onSettings: () -> Void
@@ -77,7 +87,7 @@ struct SkyTrackerBody: View {
     @State private var listHeaderHeight: CGFloat = 0
 
     init(data: TrackerData, reduceMotion: Bool = false, isUncovered: Bool = true,
-         holdsStreak: Bool = false, scrollTarget: TrackerScroll? = nil,
+         holdsStreak: Bool = false, practice: Practice? = nil, scrollTarget: TrackerScroll? = nil,
          onToggleFard: @escaping (Prayer) -> Void,
          onSettings: @escaping () -> Void,
          onHistory: @escaping () -> Void,
@@ -87,6 +97,7 @@ struct SkyTrackerBody: View {
         self.reduceMotion = reduceMotion
         self.isUncovered = isUncovered
         self.holdsStreak = holdsStreak
+        self.practice = practice
         self.scrollTarget = scrollTarget
         self.onToggleFard = onToggleFard
         self.onSettings = onSettings
@@ -106,8 +117,8 @@ struct SkyTrackerBody: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        skyHeader(topInset: topInset).id("top")
-                        listSection(rowHeight: resolvedRowHeight(fillable: fillable)).id("prayers")
+                        skyHeader(topInset: topInset).id(TrackerScroll.top)
+                        listSection(rowHeight: resolvedRowHeight(fillable: fillable))
                             .padding(.horizontal, 18)
                             .padding(.top, listTopPad)
                         Color.clear.frame(height: bottomGap)
@@ -120,8 +131,7 @@ struct SkyTrackerBody: View {
                 .background(SkyTone.page.ignoresSafeArea())
                 .onPreferenceChange(SkyHeaderHeightKey.self) { skyHeaderHeight = $0 }
                 .onPreferenceChange(ListHeaderHeightKey.self) { listHeaderHeight = $0 }
-                .onChange(of: scrollTarget) { _, t in scrollTo(t, proxy) }
-                .onAppear { scrollTo(scrollTarget, proxy) }
+                .task(id: scrollTarget) { await scroll(to: scrollTarget, proxy) }
             }
         }
         .dynamicTypeSize(...SkyTone.largestType)
@@ -201,15 +211,15 @@ struct SkyTrackerBody: View {
         return max(shortest, min(maxRowHeight, (fillable - fixed) / count))
     }
 
-    private func scrollTo(_ target: TrackerScroll?, _ proxy: ScrollViewProxy) {
+    private func scroll(to target: TrackerScroll?, _ proxy: ScrollViewProxy) async {
         guard let target else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            withAnimation(.easeInOut) {
-                switch target {
-                case .top: proxy.scrollTo("top", anchor: .top)
-                case .prayers: proxy.scrollTo("prayers", anchor: .center)
-                }
-            }
+        // Once the page is laid out.
+        try? await Task.sleep(for: .seconds(0.05))
+        guard !Task.isCancelled else { return }
+        withAnimation(reduceMotion ? nil : .easeInOut) {
+            // A row as low as it goes and the button as high: the tip's card goes above
+            // the one and below the other.
+            if case .row = target { proxy.scrollTo(target, anchor: .bottom) } else { proxy.scrollTo(target, anchor: .top) }
         }
     }
 
@@ -249,9 +259,8 @@ struct SkyTrackerBody: View {
                 .minimumScaleFactor(0.6)
                 .capCentered(20, relativeTo: .title3)
             Spacer(minLength: 0)
-            streakChip.tourAnchor(.streak)
+            streakChip
             glassIconButton("gearshape.fill", label: "Settings", action: onSettings)
-                .tourAnchor(.settings)
         }
     }
 
@@ -382,10 +391,13 @@ struct SkyTrackerBody: View {
                     Color.clear.preference(key: ListHeaderHeightKey.self, value: geo.size.height)
                 }
             )
+            .id(TrackerScroll.history)
 
             VStack(spacing: rowGap) {
-                ForEach(Array(Prayer.allCases.enumerated()), id: \.element.id) { index, prayer in
-                    let isFeatured = featured == prayer
+                ForEach(Prayer.allCases) { prayer in
+                    let practice = practice?.prayer == prayer ? practice : nil
+                    let isExample = practice?.isExample ?? false
+                    let isFeatured = featured == prayer && !isExample
                     TrackerPrayerRow(
                         prayer: prayer,
                         time: data.times[prayer],
@@ -394,16 +406,19 @@ struct SkyTrackerBody: View {
                         highlightLabel: data.sky.mode == .current ? "NOW" : "NEXT",
                         countdownPrefix: data.sky.mode == .current ? "ends in" : "in",
                         countdownTo: isFeatured ? data.sky.countdownTo : nil,
-                        hasArrived: data.times[prayer].map { $0 <= data.now } ?? false,
-                        done: data.marked.contains(prayer),
+                        hasArrived: isExample || (data.times[prayer].map { $0 <= data.now } ?? false),
+                        done: practice?.isMarked ?? data.marked.contains(prayer),
                         isFriday: data.isFriday,
                         rowHeight: rowHeight,
                         typeScale: typeScale,
                         reduceMotion: reduceMotion,
                         launches: launches(prayer, .row),
+                        isPractice: practice != nil,
+                        isExample: isExample,
                         onToggle: { tap(prayer, in: .row) }
                     )
-                    .tourAnchor(.prayer, active: index == 0)
+                    .tourAnchor(.row, active: practice != nil)
+                    .id(TrackerScroll.row(prayer))
                 }
             }
             .overlay(alignment: .top) { highlight(rowHeight: rowHeight) }
@@ -425,6 +440,8 @@ struct SkyTrackerBody: View {
             }
         }
         .animation(reduceMotion ? TrackerMotion.fade : TrackerMotion.follow, value: index)
+        // The tutorial puts its own gold frame there.
+        .opacity(practice != nil && practice?.prayer == featured ? 0 : 1)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -454,6 +471,7 @@ struct SkyTrackerBody: View {
             .background(SkyTone.orange.opacity(0.16), in: Capsule())
         }
         .buttonStyle(PressableStyle())
+        .tourAnchor(.history)
         .accessibilityLabel("Prayer history")
     }
 }

@@ -26,7 +26,8 @@ enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// In the tutorial. Like `detail`, it has to match what the server gives friends.
+    /// For older accounts that never chose. Like `detail`, it has to match what the server
+    /// gives friends.
     var caption: String {
         switch self {
         case .full: "Friends see your daily prayers, streak and profile calendar, and can nudge you."
@@ -34,7 +35,7 @@ enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// In Settings, above a picture of my row. It has to match what the server gives
+    /// In Settings and in the tutorial, above a picture of my row. It has to match what the server gives
     /// friends (`/friends`, `/friends/calendar` and `/nudge`), which always includes my
     /// name and photo.
     var detail: String {
@@ -50,9 +51,8 @@ enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-/// A reusable two-option chooser with no default pre-selected, used in
-/// onboarding and the one-time prompt for existing users. Calls `onContinue`
-/// with the picked mode once the user confirms.
+/// A two-option chooser with no default pre-selected, for the one-time prompt for
+/// existing users. Calls `onContinue` with the picked mode once the user confirms.
 struct FriendPrivacyChoiceView: View {
     var showsHeader: Bool = true
     let onContinue: (FriendPrivacy) -> Void

@@ -2,26 +2,26 @@
 //  TourSpotlight.swift
 //  salattracker
 //
-//  Lets the onboarding tour spotlight a real on-screen element. A view tags
-//  itself with `.tourAnchor(.someID)`; an ancestor reads the collected frames
-//  via `TourAnchorKey` and draws a dimmed scrim with a cut-out over the tagged
-//  element. Using anchor preferences keeps the spotlight glued to the live view
-//  wherever it ends up on screen.
+//  Lets the tutorial light up something on the real pages. A view says what it is with
+//  `.tourAnchor(.history)`; ContentView hands the places of all of them to TipOverlay.
+//  They follow the view, wherever it is on this phone and at this text size.
 //
 
 import SwiftUI
 
-/// The elements the guided tour can point at.
+/// What the tips can point at.
 enum SpotlightID: Hashable {
-    case ayah          // Personal Ayah card
-    case streak        // Streak flame hero
-    case prayer        // A prayer card (marking, Fard vs Sunnah)
-    case qibla         // Qibla compass
-    case addFriend     // SalatStreaks add-friend button
-    case settings      // Settings gear button
+    case row, circle        // the prayer to try out, and the circle on its right
+    case history            // the History button
+    case qiblaWords         // which way to turn, above the globe
+    case qiblaGlobe         // the room for the globe, below or beside the words
+    case qiblaExample       // there when the globe only shows how it works
+    case flame              // the ring with my streak
+    case invitation         // "Pray today to make it 6", close below the ring
+    case addFriend          // the button at the top of SalatStreaks
 }
 
-/// Collects the frame of every tagged element, keyed by its SpotlightID.
+/// Where each of them is.
 struct TourAnchorKey: PreferenceKey {
     static let defaultValue: [SpotlightID: Anchor<CGRect>] = [:]
     static func reduce(value: inout [SpotlightID: Anchor<CGRect>],
@@ -31,15 +31,12 @@ struct TourAnchorKey: PreferenceKey {
 }
 
 extension View {
-    /// Mark this view as a tour spotlight target.
-    func tourAnchor(_ id: SpotlightID) -> some View {
-        anchorPreference(key: TourAnchorKey.self, value: .bounds) { [id: $0] }
-    }
-
-    /// Mark this view as a tour spotlight target only when `active` (handy
-    /// inside a ForEach, e.g. tag just the first item).
-    @ViewBuilder
-    func tourAnchor(_ id: SpotlightID, active: Bool) -> some View {
-        if active { tourAnchor(id) } else { self }
+    /// The tips can point at this view, or only while `active`, for example one row of
+    /// a list. The view itself stays the same one when that changes.
+    func tourAnchor(_ id: SpotlightID, active: Bool = true) -> some View {
+        // Added to those of the views inside this one, not instead of them.
+        transformAnchorPreference(key: TourAnchorKey.self, value: .bounds) { places, place in
+            if active { places[id] = place }
+        }
     }
 }

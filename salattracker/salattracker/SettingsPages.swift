@@ -196,12 +196,8 @@ struct LocationPage: View {
     @ObservedObject var locationManager: LocationManager
     let onBack: () -> Void
 
-    @State private var query = ""
-    @State private var results: [City] = []
-    @State private var isSearching = false
-    @State private var searchFailed = false
-    @State private var search: Task<Void, Never>?
-    @FocusState private var focus: AuthField?
+    /// Counts the times a search was left for something else.
+    @State private var stops = 0
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -213,20 +209,11 @@ struct LocationPage: View {
                 if let city = store.selectedCity {
                     picked(city).padding(.bottom, 12)
                 }
-                AuthTextField(kind: .city, label: "City, e.g. Springfield, Virginia", text: $query, field: .city,
-                              focus: $focus, problem: nil, submitLabel: .search, onSubmit: runSearch)
-                    .overlay(alignment: .trailing) {
-                        if isSearching { ProgressView().tint(.white).padding(.trailing, 16) }
-                    }
-                if searchFailed {
-                    SettingProblem(text: "No matches found. Try adding the state or country.").padding(.top, 12)
-                }
-                if !results.isEmpty { found.padding(.top, 12) }
+                CitySearchBox(stops: stops, onPick: use)
             }
         }
         .scrollDismissesKeyboard(.interactively)
         .animation(Theme.motion, value: store.selectedCity)
-        .animation(.easeOut(duration: 0.2), value: results)
     }
 
     // MARK: The one in use
@@ -305,13 +292,53 @@ struct LocationPage: View {
         .privacyCard(corner: 22)
     }
 
-    // MARK: Finding a city
+    private func useMyLocation() {
+        City.saveSelected(nil)
+        store.reloadPreferences()
+        locationManager.requestLocation()
+        stops += 1
+    }
+
+    private func use(_ city: City) {
+        City.saveSelected(city)
+        store.reloadPreferences()
+    }
+}
+
+/// A field to look for a city in, and what was found.
+struct CitySearchBox: View {
+    /// Another number ends the search.
+    var stops = 0
+    let onPick: (City) -> Void
+
+    @State private var query = ""
+    @State private var results: [City] = []
+    @State private var isSearching = false
+    @State private var searchFailed = false
+    @State private var search: Task<Void, Never>?
+    @FocusState private var focus: AuthField?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            AuthTextField(kind: .city, label: "City, e.g. Springfield, Virginia", text: $query, field: .city,
+                          focus: $focus, problem: nil, submitLabel: .search, onSubmit: runSearch)
+                .overlay(alignment: .trailing) {
+                    if isSearching { ProgressView().tint(.white).padding(.trailing, 16) }
+                }
+            if searchFailed {
+                SettingProblem(text: "No matches found. Try adding the state or country.")
+            }
+            if !results.isEmpty { found }
+        }
+        .animation(.easeOut(duration: 0.2), value: results)
+        .onChange(of: stops) { stopSearching() }
+    }
 
     private var found: some View {
         SettingCard {
             ForEach(results) { city in
                 if city != results.first { SettingLine(start: 15) }
-                Button { use(city) } label: {
+                Button { pick(city) } label: {
                     HStack(spacing: 12) {
                         CityName(city: city)
                         SettingArrow()
@@ -326,18 +353,10 @@ struct LocationPage: View {
         }
     }
 
-    private func useMyLocation() {
-        City.saveSelected(nil)
-        store.reloadPreferences()
-        locationManager.requestLocation()
-        stopSearching()
-    }
-
-    private func use(_ city: City) {
-        City.saveSelected(city)
-        store.reloadPreferences()
+    private func pick(_ city: City) {
         stopSearching()
         query = ""
+        onPick(city)
     }
 
     private func stopSearching() {
@@ -549,7 +568,11 @@ struct FriendsSeePage: View {
     var body: some View {
         SkyPage(title: FriendPrivacy.title, gap: 14, onBack: onBack) {
             VStack(spacing: 14) {
-                ForEach(FriendPrivacy.allCases) { card($0) }
+                ForEach(FriendPrivacy.allCases) { mode in
+                    FriendsSeeCard(auth: auth, mode: mode, isChosen: auth.shownPrivacy == mode,
+                                   isSaving: saving == mode, streak: streak, today: today) { choose(mode) }
+                        .disabled(saving != nil)
+                }
                 if let problem = auth.errorMessage { SettingProblem(text: problem) }
             }
         }
@@ -557,9 +580,31 @@ struct FriendsSeePage: View {
         .onAppear { auth.errorMessage = nil }
     }
 
-    private func card(_ mode: FriendPrivacy) -> some View {
-        let isChosen = auth.shownPrivacy == mode
-        return Button { choose(mode) } label: {
+    /// Saved on the server first, which is what decides what friends get.
+    private func choose(_ mode: FriendPrivacy) {
+        guard saving == nil, mode != auth.shownPrivacy else { return }
+        saving = mode
+        auth.errorMessage = nil
+        Task {
+            await auth.setFriendPrivacy(mode)
+            saving = nil
+        }
+    }
+}
+
+/// One of the two to choose from, with my row as it is for a friend.
+struct FriendsSeeCard: View {
+    @ObservedObject var auth: AuthManager
+    let mode: FriendPrivacy
+    let isChosen: Bool
+    var isSaving = false
+    let streak: Int
+    /// The prayers I marked today.
+    let today: Set<Prayer>
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top, spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
@@ -574,24 +619,22 @@ struct FriendsSeePage: View {
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    ChoiceMark(isChosen: isChosen, isSaving: saving == mode).padding(.top, -3)
+                    ChoiceMark(isChosen: isChosen, isSaving: isSaving).padding(.top, -3)
                 }
-                preview(mode)
+                preview
             }
             .padding(15)
             .padding(.top, 4)
             .choiceCard(isChosen: isChosen)
         }
         .buttonStyle(CardPress())
-        .disabled(saving != nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(mode.label). \(mode.detail)")
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { choose(mode) }
+        .accessibilityAction(.default, action)
     }
 
-    /// My row as it is for a friend.
-    private func preview(_ mode: FriendPrivacy) -> some View {
+    private var preview: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 9) {
                 MyPhoto(auth: auth, size: 35)
@@ -633,16 +676,5 @@ struct FriendsSeePage: View {
                 .fixedSize()
         }
         .padding(.leading, 3)
-    }
-
-    /// Saved on the server first, which is what decides what friends get.
-    private func choose(_ mode: FriendPrivacy) {
-        guard saving == nil, mode != auth.shownPrivacy else { return }
-        saving = mode
-        auth.errorMessage = nil
-        Task {
-            await auth.setFriendPrivacy(mode)
-            saving = nil
-        }
     }
 }

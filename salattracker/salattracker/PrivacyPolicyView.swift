@@ -162,7 +162,7 @@ struct PrivacyTile: View {
 
 /// Icons drawn with one thin line, on a square of 24 by 24.
 enum LineIcon: Shape {
-    case place, person, friends, envelope, calculator
+    case place, person, friends, envelope, calculator, widgets
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
@@ -205,6 +205,12 @@ enum LineIcon: Shape {
                     path.addLine(to: CGPoint(x: x + 0.01, y: y))
                 }
             }
+        case .widgets:
+            // Two small ones above a wide one.
+            let corner = CGSize(width: 2.4, height: 2.4)
+            path.addRoundedRect(in: CGRect(x: 3.5, y: 4, width: 7.4, height: 7.4), cornerSize: corner)
+            path.addRoundedRect(in: CGRect(x: 13.1, y: 4, width: 7.4, height: 7.4), cornerSize: corner)
+            path.addRoundedRect(in: CGRect(x: 3.5, y: 13.6, width: 17, height: 6.6), cornerSize: corner)
         }
         return path.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY)
             .scaledBy(x: rect.width / 24, y: rect.height / 24))

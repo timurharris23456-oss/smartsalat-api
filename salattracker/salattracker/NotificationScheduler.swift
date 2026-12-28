@@ -48,6 +48,11 @@ final class NotificationScheduler {
         return task
     }
 
+    /// What a prayer's notification says. The tutorial shows it, too.
+    static func words(for prayer: String) -> (title: String, body: String) {
+        (prayer, "\(prayer) has arrived! Complete it and Allah will reward you!")
+    }
+
     static func requests(service: PrayerTimeService, coordinate: CLLocationCoordinate2D,
                          timeZone: TimeZone, days: Int, now: Date = Date()) -> [UNNotificationRequest] {
         var calendar = Calendar.current
@@ -67,8 +72,7 @@ final class NotificationScheduler {
                 let label = (isFriday && prayer.name == "Dhuhr") ? "Jumu'ah / Dhuhr" : prayer.name
 
                 let content = UNMutableNotificationContent()
-                content.title = label
-                content.body = "\(label) has arrived! Complete it and Allah will reward you!"
+                (content.title, content.body) = words(for: label)
                 content.sound = .default
 
                 var comps = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: prayer.time)

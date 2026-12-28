@@ -319,6 +319,7 @@ struct StreakLine: View {
                     .padding(.horizontal, 13)
                     .frame(height: 32 * type)
                     .background(StreakTone.gold, in: Capsule())
+                    .tourAnchor(.invitation)
                     .shadow(color: Color(hex: 0xF2A02E).opacity(0.35), radius: 9, y: 3)
                     .transition(Self.swap)
             } else {
