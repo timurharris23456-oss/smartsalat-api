@@ -97,6 +97,7 @@ final class PrayerStore: ObservableObject {
         guard let session else { return }
         pullsInFlight += 1
         defer { pullsInFlight -= 1 }
+        let askedAt = Date()
         // Offline / server down — keep the local cache.
         guard let remote = try? await api.fetchRecords(token: session.token) else { return }
         // Signed out or switched account while waiting: not ours to apply.
@@ -115,7 +116,9 @@ final class PrayerStore: ObservableObject {
                     witr: day.witr
                 )
             },
-            unsynced: SharedStore.unsyncedDays(for: username),
+            // This answer may be from before a mark that a widget has sent since.
+            unsynced: SharedStore.unsyncedDays(for: username)
+                .union(SharedStore.daysSentByWidget(since: askedAt, for: username)),
             keepBoth: AppGroup.defaults.bool(forKey: keepBothKey))
         SharedStore.markUnsynced(merged.toUpload, for: username)
         records = merged.records

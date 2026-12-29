@@ -54,6 +54,20 @@ enum SharedStore {
         saveUnsynced(unsyncedDays(for: username).subtracting(days), for: username)
     }
 
+    /// The server has this day from a widget, so it isn't sent again: by then another
+    /// phone or iPad may have added to it. Not if it was changed in the meantime.
+    static func widgetSent(_ record: DayRecord, on day: String, for username: String, now: Date = Date()) {
+        guard records(for: username)[day] == record else { return }
+        AppGroup.defaults.set([day: now.timeIntervalSince1970], forKey: SharedKeys.sentByWidget(for: username))
+        markSynced([day], for: username)
+    }
+
+    /// Days a widget has sent since `date`. What was asked for before that is older.
+    static func daysSentByWidget(since date: Date, for username: String) -> Set<String> {
+        let sent = AppGroup.defaults.dictionary(forKey: SharedKeys.sentByWidget(for: username)) as? [String: Double]
+        return Set((sent ?? [:]).filter { $0.value >= date.timeIntervalSince1970 }.keys)
+    }
+
     private static func saveUnsynced(_ days: Set<String>, for username: String) {
         AppGroup.defaults.set(days.sorted(), forKey: SharedKeys.unsyncedDays(for: username))
     }

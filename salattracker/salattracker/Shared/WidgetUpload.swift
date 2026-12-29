@@ -18,7 +18,7 @@ actor WidgetUpload {
 
     /// Starts `send` and waits for it, but not longer than `patience`. After that it goes on
     /// for as long as iOS lets the widget run. If it doesn't get through, the app sends the
-    /// day again: it is already noted as unsynced.
+    /// day: it is already noted as unsynced.
     func run(patience: Duration = .seconds(1), _ send: @escaping @Sendable () async -> Void) async {
         // A newer tap brings the whole day with it. The older one must not arrive after it.
         let older = underWay

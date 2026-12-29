@@ -30,7 +30,7 @@ final class RecordSyncTests: XCTestCase {
         URLProtocol.unregisterClass(FakeServer.Handler.self)
         for name in [user, user + "-b"] {
             for key in [SharedKeys.records(for: name), SharedKeys.unsyncedDays(for: name),
-                        SharedKeys.keepBothOnSync(for: name)] {
+                        SharedKeys.keepBothOnSync(for: name), SharedKeys.sentByWidget(for: name)] {
                 AppGroup.defaults.removeObject(forKey: key)
             }
         }
@@ -108,6 +108,48 @@ final class RecordSyncTests: XCTestCase {
         let store = launch()
         await eventually("widget mark uploaded") { self.server.fard(self.today, for: self.user) == ["fajr", "dhuhr"] }
         XCTAssertEqual(store.record(for: Date()).fard, [.fajr, .dhuhr])
+    }
+
+    /// Marked in the widget, then more on the iPad: opening the app here may not send the
+    /// widget's older version of the day once more.
+    func testWhatTheWidgetHasSentDoesntOverwriteAnotherDevice() async {
+        let marked = DayRecord(fard: [.fajr, .dhuhr])
+        SharedStore.markUnsynced([today], for: user)
+        SharedStore.saveRecords([today: marked], for: user)
+        SharedStore.widgetSent(marked, on: today, for: user, now: Date().addingTimeInterval(-60))
+        server.set([today: ["fajr", "dhuhr", "asr"]], for: user)
+        let store = launch()
+        await eventually("the iPad's mark") { store.record(for: Date()).fard == [.fajr, .dhuhr, .asr] }
+        await settle()
+        XCTAssertEqual(server.fard(today, for: user), ["fajr", "dhuhr", "asr"])
+    }
+
+    /// Tapped again before the server answered: the newer mark still has to be sent.
+    func testAWidgetMarkChangedWhileSendingIsStillSent() async {
+        server.set([today: ["fajr"]], for: user)
+        SharedStore.markUnsynced([today], for: user)
+        SharedStore.saveRecords([today: DayRecord(fard: [.fajr, .dhuhr])], for: user)
+        SharedStore.widgetSent(DayRecord(fard: [.fajr]), on: today, for: user)
+        XCTAssertEqual(SharedStore.unsyncedDays(for: user), [today])
+        _ = launch()
+        await eventually("the newer mark") { self.server.fard(self.today, for: self.user) == ["fajr", "dhuhr"] }
+    }
+
+    /// The app asks a slow server, and meanwhile the widget gets a mark through: the
+    /// app's answer is older than that.
+    func testAnAnswerFromBeforeTheWidgetsMarkDoesntTakeItAway() async {
+        server.set([today: ["fajr"]], for: user)
+        SharedStore.saveRecords([today: DayRecord(fard: [.fajr])], for: user)
+        server.downloadDelay = 0.6
+        let store = launch()
+        try? await Task.sleep(for: .milliseconds(200))   // the answer is on its way
+        let marked = DayRecord(fard: [.fajr, .dhuhr])
+        SharedStore.markUnsynced([today], for: user)
+        SharedStore.saveRecords([today: marked], for: user)
+        SharedStore.widgetSent(marked, on: today, for: user)
+        try? await Task.sleep(for: .milliseconds(900))
+        XCTAssertEqual(store.record(for: Date()).fard, [.fajr, .dhuhr])
+        XCTAssertEqual(server.fard(today, for: user), ["fajr", "dhuhr"])
     }
 
     /// Saving a day in History marks several prayers at once. If those uploads
