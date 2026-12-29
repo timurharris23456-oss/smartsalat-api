@@ -8,6 +8,7 @@ import os
 import sys
 import types
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -53,6 +54,15 @@ def load_app(path: Path = BACKEND / "app.py", **settings) -> types.ModuleType:
         for name in settings:
             os.environ.pop(name, None)
     return module
+
+
+class Clock(datetime):
+    """The server's clock, stopped at the time a test chose."""
+    stopped = None
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.stopped.astimezone(tz)
 
 
 class ServerTest(unittest.TestCase):
@@ -111,6 +121,36 @@ class ServerTest(unittest.TestCase):
         if name:
             self.ask("POST", "/display-name", {"displayName": name}, r.json()["token"])
         return r.json()
+
+    def choose(self, who, mode="full"):
+        """Answer "What can friends see?". Every new account is asked."""
+        r = self.ask("PUT", "/privacy", {"mode": mode}, who["token"])
+        self.assertEqual(r.json(), {"friendPrivacy": mode})
+
+    def request(self, asking, asked):
+        return self.ask("POST", "/friends/add", {"code": asked["friendCode"]}, asking["token"])
+
+    def accept_request(self, who, asking):
+        return self.ask("POST", "/friends/accept", {"username": asking["username"]}, who["token"])
+
+    def befriend(self, one, other):
+        self.assertEqual(self.request(one, other).status_code, 200)
+        self.assertEqual(self.accept_request(other, one).status_code, 200)
+
+    def friend(self, of, viewer) -> dict:
+        """One row of the viewer's list."""
+        friends = self.ask("GET", "/friends", token=viewer["token"]).json()["friends"]
+        return next(f for f in friends if f["username"] == of["username"])
+
+    def stop_clock(self, hour, offset, minute=0):
+        """Stop the server's clock at this time of tomorrow, somewhere this far from UTC.
+        Tomorrow, because the database throws away what is too old by the real clock.
+        Answers with the day it is there."""
+        there = timezone(timedelta(minutes=offset))
+        day = datetime.now(there) + timedelta(days=1)
+        Clock.stopped = day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        self.app.datetime = Clock
+        return Clock.stopped.date().isoformat()
 
     def count(self) -> int:
         return self.app.users.count_documents({})
