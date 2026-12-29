@@ -68,7 +68,8 @@ enum WidgetMarking {
         }.value
 
         if let token = SharedKeychain.token {
-            try? await WidgetSync.saveRecords([key: record], token: token)
+            let day = record
+            await WidgetUpload.shared.run { try? await WidgetSync.saveRecords([key: day], token: token) }
         }
     }
 }

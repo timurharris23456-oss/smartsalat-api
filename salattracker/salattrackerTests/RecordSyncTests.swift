@@ -274,3 +274,60 @@ final class FakeServer: @unchecked Sendable {
         }
     }
 }
+
+/// A prayer marked in a widget: the server gets it, but the widget doesn't wait for a slow one.
+@MainActor
+final class WidgetUploadTests: XCTestCase {
+
+    /// What happened to the uploads, in order.
+    private actor Diary {
+        private(set) var lines: [String] = []
+        func write(_ line: String) { lines.append(line) }
+    }
+
+    private func has(_ line: String, in diary: Diary, within seconds: Double) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if await diary.lines.contains(line) { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return false
+    }
+
+    func testATapDoesntWaitForAServerThatDoesntAnswer() async {
+        let start = Date()
+        await WidgetUpload().run { try? await Task.sleep(for: .seconds(6)) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+    }
+
+    func testTheUploadGoesOnAfterTheWidgetIsDrawnAgain() async {
+        let diary = Diary()
+        await WidgetUpload().run(patience: .milliseconds(50)) {
+            try? await Task.sleep(for: .milliseconds(600))
+            await diary.write(Task.isCancelled ? "stopped" : "sent")
+        }
+        let atOnce = await diary.lines
+        XCTAssertEqual(atOnce, [], "it was drawn before the answer")
+        let sent = await has("sent", in: diary, within: 5)
+        XCTAssertTrue(sent)
+    }
+
+    func testAnAnswerIsWaitedForWhenItComesQuickly() async {
+        let diary = Diary(), start = Date()
+        await WidgetUpload().run(patience: .seconds(20)) { await diary.write("sent") }
+        let lines = await diary.lines
+        XCTAssertEqual(lines, ["sent"])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+    }
+
+    /// Marked and taken away again at once: the server must end with the second.
+    func testANewerTapReplacesTheOneStillUnderWay() async {
+        let diary = Diary(), uploads = WidgetUpload()
+        await uploads.run(patience: .milliseconds(50)) {
+            do { try await Task.sleep(for: .seconds(5)); await diary.write("first sent") } catch { await diary.write("first stopped") }
+        }
+        await uploads.run(patience: .seconds(20)) { await diary.write("second sent") }
+        let lines = await diary.lines
+        XCTAssertEqual(lines, ["first stopped", "second sent"])
+    }
+}
