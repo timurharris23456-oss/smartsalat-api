@@ -335,6 +335,16 @@ final class AccountTests: XCTestCase {
         }
     }
 
+    /// iOS keeps answers of servers in a file of its own unless it is told not to.
+    func testNoAnswerOfTheServerStaysOnThePhone() async throws {
+        start(.new, ["GET /me": me(.new, privacy: "full", known: true)])
+        let auth = await opened()
+        await eventually("loaded") { auth.profileLoaded }
+        XCTAssertEqual(StubServer.fromMemory, [], "always asked, never answered from memory")
+        XCTAssertEqual(URLCache.shared.diskCapacity, 0)
+        XCTAssertEqual(URLCache.shared.memoryCapacity, 0)
+    }
+
     func testWhatIChangeIsKept() async {
         start(.new, ["GET /me": me(.new, privacy: "full", known: true), "PUT /avatar": (200, "{}"), "POST /avatar": (200, "{}")])
         let auth = await opened()

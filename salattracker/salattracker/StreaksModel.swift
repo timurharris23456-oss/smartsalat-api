@@ -172,11 +172,21 @@ final class StreaksModel: ObservableObject {
     // MARK: - Friends
 
     /// Shown as nudged straight away, and taken back if it didn't get through.
-    func nudge(_ id: String, for prayer: Prayer) async {
+    func nudge(_ id: String, for prayer: Prayer, now: Date = Date()) async {
         guard let index = friends.firstIndex(where: { $0.id == id }),
               friends[index].nudgeState(current: prayer) == .nudge(prayer) else { return }
+        let friend = friends[index]
         friends[index].nudgedToday.insert(prayer)
         version += 1
+        // A server from before 1.5 lets a nudge through once a new day has begun where they
+        // are, also for what they prayed on the day it still is here.
+        if friend.canNudge == nil,
+           case .these(let prayed)? = try? await days(of: id, in: PrayerMonth(containing: now))[DayKey.string(for: now)],
+           prayed.contains(prayer) {
+            if let index = friends.firstIndex(where: { $0.id == id }) { friends[index].nudgedToday.remove(prayer) }
+            problem = "\(friend.name) already prayed \(prayer.name)."
+            return
+        }
         do {
             try await service.nudge(username: id, prayer: prayer.rawValue)
         } catch APIClient.APIError.server(_, status: 409) {

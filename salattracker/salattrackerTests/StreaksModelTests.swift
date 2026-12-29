@@ -247,6 +247,29 @@ final class StreaksModelTests: XCTestCase {
 
     // MARK: Nudging
 
+    /// Tomorrow has begun where yusuf is, so his row is empty again. The server that is
+    /// live before 1.5 would let the nudge through.
+    func testNoNudgeForWhatTheyPrayedBeforeTheirMidnight() async {
+        let model = await loaded()
+        server.months["2026-12"] = .init(username: "yusuf", month: "2026-12", days: ["2026-12-24": 2], total: 2,
+                                         prayers: ["2026-12-24": ["fajr", "maghrib"]])
+        await model.nudge("yusuf", for: .maghrib, now: now)
+        XCTAssertFalse(server.calls.contains { $0.hasPrefix("nudge") })
+        XCTAssertEqual(model.problem, "yusuf already prayed Maghrib.")
+        XCTAssertFalse(model.friends[1].nudgedToday.contains(.maghrib))
+        await model.nudge("yusuf", for: .isha, now: now)
+        XCTAssertTrue(server.calls.contains("nudge yusuf isha"))
+    }
+
+    /// The new server decides it by itself.
+    func testTheNewServerIsntAskedForTheCalendarBeforeANudge() async {
+        server.list[1].canNudge = [.maghrib]
+        let model = await loaded()
+        await model.nudge("yusuf", for: .maghrib, now: now)
+        XCTAssertTrue(server.calls.contains("nudge yusuf maghrib"))
+        XCTAssertFalse(server.calls.contains { $0.hasPrefix("calendar") })
+    }
+
     func testANudgeAtNightIsTakenBackAndSaysWhy() async {
         let model = await loaded()
         server.nudgeError = .server("It's night where your friend is. Try again later.", status: 403)

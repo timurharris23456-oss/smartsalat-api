@@ -47,10 +47,12 @@ final class StubServer: URLProtocol {
     /// Everything asked with a login, with or without a body.
     nonisolated(unsafe) static var logins: [(login: String, name: String)] = []
     nonisolated(unsafe) static var isOffline = false
+    /// Requests that iOS may answer with something old, without asking.
+    nonisolated(unsafe) static var fromMemory: [String] = []
 
     static func start(_ answers: [String: (Int, String)]) {
         self.answers = answers
-        (asked, bodies, sent, logins, isOffline) = ([], [:], [], [], false)
+        (asked, bodies, sent, logins, isOffline, fromMemory) = ([], [:], [], [], false, [])
         URLProtocol.registerClass(StubServer.self)
     }
 
@@ -67,6 +69,7 @@ final class StubServer: URLProtocol {
             return
         }
         Self.asked.append(name)
+        if request.cachePolicy != .reloadIgnoringLocalCacheData { Self.fromMemory.append(name) }
         Self.logins.append((request.value(forHTTPHeaderField: "Authorization") ?? "", name))
         if let stream = request.httpBodyStream {
             stream.open()

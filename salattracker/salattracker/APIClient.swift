@@ -395,6 +395,16 @@ struct APIClient {
     private static let offlineCodes: Set<URLError.Code> =
         [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]
 
+    /// iOS would write every answer to a file of its own: logins, my email, what friends
+    /// prayed. It would still be there after logging out, and with a phone whose clock was
+    /// set back it would be shown instead of asking. So nothing is kept, and what earlier
+    /// versions left is deleted. What the app needs without internet it saves itself.
+    private static let keepsNoAnswers: Void = {
+        URLCache.shared.removeAllCachedResponses()
+        URLCache.shared.memoryCapacity = 0
+        URLCache.shared.diskCapacity = 0
+    }()
+
     @discardableResult
     private func send(_ path: String, method: String, body: [String: Any]?, token: String? = nil,
                       query: [URLQueryItem]? = nil) async throws -> Data {
@@ -403,7 +413,9 @@ struct APIClient {
             comps.queryItems = query
             url = comps.url ?? url
         }
+        Self.keepsNoAnswers
         var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let token {
