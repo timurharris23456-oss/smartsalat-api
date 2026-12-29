@@ -390,9 +390,7 @@ extension AuthManager {
     }
 
     /// What friends see now, or nil while the server hasn't said it.
-    var shownPrivacy: FriendPrivacy? {
-        friendPrivacy == nil && !profileLoaded ? nil : .from(friendPrivacy)
-    }
+    var shownPrivacy: FriendPrivacy? { friendsSee.map { .from($0) } }
 }
 
 // MARK: - Swiping back

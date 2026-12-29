@@ -185,8 +185,7 @@ struct ContentView: View {
             }
         }
         .modifier(TutorialLayers(onboarding: onboarding, auth: auth, locationManager: locationManager, store: store))
-        // One-time friend-privacy choice for existing users (who onboarded
-        // before this setting existed). Shows until they pick; default is Full.
+        // What friends can see, for whoever hasn't chosen it. Shows until they pick.
         .overlay {
             if needsPrivacyChoice {
                 FriendPrivacyPrompt(auth: auth)
@@ -282,11 +281,11 @@ struct ContentView: View {
         .padColumn()
     }
 
-    /// Existing users who've finished onboarding but never chose a friend-privacy
-    /// mode are prompted once (new users pick it during onboarding instead).
+    /// What friends can see is asked right after every sign-up, and once on an older account
+    /// that never chose. Someone's first account on this phone picks it in the tutorial.
     /// Deferred until any required account setup is resolved.
     private var needsPrivacyChoice: Bool {
-        auth.profileLoaded && auth.friendPrivacy == nil
+        auth.asksPrivacy
             && OnboardingCoordinator.hasCompleted && !onboarding.isActive
             && !auth.needsEmailSetup && !auth.needsDisplayName
     }

@@ -51,6 +51,20 @@ final class NudgeStateTests: XCTestCase {
         XCTAssertEqual(f.nudgeState(current: .isha), .nudged)
     }
 
+    /// The server knows the friend's clock: none at night there, and none for what is over.
+    func testOnlyWhatTheServerAllows() {
+        var f = friend()
+        f.canNudge = [.isha]
+        XCTAssertEqual(f.nudgeState(current: .isha), .nudge(.isha))
+        f.canNudge = []
+        XCTAssertEqual(f.nudgeState(current: .isha), .hidden)
+        f.nudgedToday = [.isha]
+        XCTAssertEqual(f.nudgeState(current: .isha), .nudged, "what I sent still shows")
+        f.nudgedToday = []
+        f.canNudge = nil
+        XCTAssertEqual(f.nudgeState(current: .isha), .nudge(.isha), "an older server doesn't say")
+    }
+
     func testFriendAlreadyPrayedIshaHidesControl() {
         let f = friend(completed: [.isha])
         XCTAssertEqual(f.nudgeState(current: .isha), .hidden)

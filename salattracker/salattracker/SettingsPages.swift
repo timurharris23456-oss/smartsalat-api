@@ -165,7 +165,7 @@ struct YourProfilePage: View {
 
     /// With Apple there may be none. A dash means that the server hasn't answered yet.
     private var address: some View {
-        let text = auth.email ?? (auth.profileLoaded ? "No email" : "—")
+        let text = auth.email ?? (auth.profileLoaded || auth.showsSavedProfile ? "No email" : "—")
         // Invisible places to break a long address. Otherwise iOS adds a hyphen that isn't in it.
         return Text(verbatim: auth.email == nil ? text : text.map(String.init).joined(separator: "\u{200B}"))
             .font(.subheadline)

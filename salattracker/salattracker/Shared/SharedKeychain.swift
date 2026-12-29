@@ -17,6 +17,7 @@ enum SharedKeychain {
     private static let signupAccount = "pendingSignupToken"
     private static let appleUserAccount = "appleUserID"
     private static let appleNameAccount = "appleName"
+    private static let logoutsAccount = "unsentLogouts"
 
     /// The auth token, or nil if signed out. Setting nil deletes the item.
     static var token: String? {
@@ -42,6 +43,13 @@ enum SharedKeychain {
     static var appleName: String? {
         get { read(appleNameAccount) }
         set { set(newValue, appleNameAccount) }
+    }
+
+    /// Logins that ended on this phone while the server couldn't be told. Until it knows,
+    /// it counts this phone as logged in there.
+    static var unsentLogouts: [String] {
+        get { read(logoutsAccount)?.split(separator: "\n").map(String.init) ?? [] }
+        set { set(newValue.joined(separator: "\n"), logoutsAccount) }
     }
 
     /// Store `token` and read it back; true only if it's really there.

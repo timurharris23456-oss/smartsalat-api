@@ -136,15 +136,13 @@ struct AuthNamePage<Extra: View>: View {
     }
 }
 
-/// The photo, or initials the way the leaderboard shows them.
+/// The photo, or the first letter the way the leaderboard shows it.
 private struct AuthAvatar: View {
     let name: String
     let photo: Data?
     let size: CGFloat
 
-    private var initials: String {
-        StreakEntry(id: "", name: name, streak: 0, completedToday: []).initials
-    }
+    private var letter: String { DisplayName.normalized(name).prefix(1).uppercased() }
 
     var body: some View {
         Group {
@@ -154,10 +152,10 @@ private struct AuthAvatar: View {
                 ZStack {
                     LinearGradient(colors: [Color(hex: 0xE8921C), Color(hex: 0xB3650B)],
                                    startPoint: .top, endPoint: .bottom)
-                    if initials.isEmpty {
+                    if letter.isEmpty {
                         Image(systemName: "person.fill").font(.system(size: size * 0.4))
                     } else {
-                        Text(initials)
+                        Text(letter)
                             .font(Theme.exactFont(size: size * 0.46, .bold))
                             .capCentered(size * 0.46)
                     }

@@ -94,10 +94,11 @@ enum PrivacyPolicy {
         ("Who Can See It",
          """
          • Friends: people you are friends with see your display name, photo, streak \
-         and rank. If "What friends see" is set to Full, which it is until you \
-         choose, they also see which of the five daily prayers you marked, today and \
-         on past days, and they can nudge you. With Streak only, they see none of \
-         that. Your name is shown when you send a friend request or a nudge. Your \
+         and rank. If "What friends see" is set to Full, they also see which of the \
+         five daily prayers you marked, today and on past days, and they can nudge \
+         you. With Streak only, they see none of that. A new account shares only the \
+         streak until you choose. An older account that never chose counts as Full. \
+         Your name is shown when you send a friend request or a nudge. Your \
          email address is never shown to other users.
          • Widgets: anyone who can see your screen can see the widgets you add to \
          your Home Screen or Lock Screen, for example your streak and today's \
@@ -120,12 +121,13 @@ enum PrivacyPolicy {
         ("Storage & Security",
          """
          Your account and prayer data are stored in our database. Your location, your \
-         settings, a copy of your prayer records and a copy of what your friends \
-         share with you are stored on your device, where the App and its widgets use \
-         them. If you back up your iPhone, for example to iCloud, these copies can be \
-         in the backup. Data travels over encrypted connections (HTTPS), passwords \
-         are hashed, and login tokens are kept in the Keychain. No system is 100% \
-         secure, but we take reasonable measures to protect your information.
+         settings, a copy of your profile, a copy of your prayer records and a copy \
+         of what your friends share with you are stored on your device, where the App \
+         and its widgets use them. If you back up your iPhone, for example to iCloud, \
+         these copies can be in the backup. Data travels over encrypted connections \
+         (HTTPS), passwords are hashed, and login tokens are kept in the Keychain. No \
+         system is 100% secure, but we take reasonable measures to protect your \
+         information.
          """),
 
         ("Your Choices & Data Deletion",

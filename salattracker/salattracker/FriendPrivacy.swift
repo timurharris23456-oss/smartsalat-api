@@ -26,7 +26,7 @@ enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// For older accounts that never chose. Like `detail`, it has to match what the server
+    /// For the prompt. Like `detail`, it has to match what the server
     /// gives friends.
     var caption: String {
         switch self {
@@ -45,14 +45,13 @@ enum FriendPrivacy: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Map a backend string (or nil) to a mode, defaulting to Full.
+    /// Map a backend string to a mode. Nil, from a server that says nothing, is Full.
     static func from(_ raw: String?) -> FriendPrivacy {
         FriendPrivacy(rawValue: raw ?? "full") ?? .full
     }
 }
 
-/// A two-option chooser with no default pre-selected, for the one-time prompt for
-/// existing users. Calls `onContinue` with the picked mode once the user confirms.
+/// A two-option chooser with no default pre-selected, for the prompt below. Calls `onContinue` with the picked mode once the user confirms.
 struct FriendPrivacyChoiceView: View {
     var showsHeader: Bool = true
     let onContinue: (FriendPrivacy) -> Void
@@ -134,9 +133,9 @@ struct FriendPrivacyChoiceView: View {
     }
 }
 
-/// The one-time, blocking choice shown to existing users (who onboarded before
-/// this setting existed) the next time they open the app. It stays until they
-/// pick — the backend treats them as Full until then.
+/// The blocking choice for a new account on a phone that has seen the tutorial, and once
+/// for an older account that never chose. It stays until they pick. Until then friends of
+/// the new one see only the streak; an older one counts as Full, as it always did.
 struct FriendPrivacyPrompt: View {
     @ObservedObject var auth: AuthManager
 

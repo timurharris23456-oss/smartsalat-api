@@ -183,6 +183,24 @@ final class StreaksLogicTests: XCTestCase {
         XCTAssertEqual(PrayerCount.title(moment(17), entries: entries, isFriday: false), "Maghrib · 1 of 2 prayed")
     }
 
+    /// Nobody knows who has prayed since the saved list.
+    func testNoCountWhileTheListIsWaiting() {
+        let entries = [friend("you", [.maghrib], isYou: true), friend("a", []), friend("b", [])]
+        XCTAssertEqual(PrayerCount.title(moment(17), entries: entries, isFriday: false, isWaiting: true), "Maghrib")
+    }
+
+    /// It is tomorrow already where b is: their Maghrib is another one.
+    func testAFriendOnAnotherDayIsNotCounted() {
+        var b = friend("b", [])
+        b.today = "2026-12-25"
+        var a = friend("a", [.maghrib])
+        a.today = "2026-12-24"
+        let entries = [friend("you", [.maghrib], isYou: true), a, b]
+        XCTAssertEqual(PrayerCount.title(moment(17), entries: entries, isFriday: false, today: "2026-12-24"),
+                       "Maghrib · 2 of 2 prayed")
+        XCTAssertEqual(PrayerCount.title(moment(17), entries: [entries[0], b], isFriday: false, today: "2026-12-24"), "Maghrib")
+    }
+
     // MARK: The right side of a row
 
     func testWhatAFriendsRowShows() {

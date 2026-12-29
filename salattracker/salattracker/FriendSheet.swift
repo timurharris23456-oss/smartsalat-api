@@ -43,12 +43,20 @@ struct FriendSheet: View {
         self.look = look
         self.model = model
         self.onMark = onMark
-        _month = State(initialValue: PrayerMonth(containing: now))
-        _selected = State(initialValue: DayKey.string(for: now))
+        let today = placed.entry.today ?? DayKey.string(for: now)
+        _month = State(initialValue: PrayerMonth(day: today))
+        _selected = State(initialValue: today)
     }
 
     private var entry: StreakEntry { placed.entry }
-    private var clock: PrayerClock { PrayerClock(now: now, moment: moment) }
+    /// All days fetched so far.
+    private var known: [String: DayPrayers] { loaded.values.reduce(into: [:]) { $0.merge($1) { $1 } } }
+    /// A friend's own today: it can be tomorrow there already.
+    private var today: String { entry.theirToday(mine: DayKey.string(for: now), known: known) }
+    private var clock: PrayerClock {
+        today == DayKey.string(for: now) && entry.sameClock != false ? PrayerClock(now: now, moment: moment)
+                                                                    : PrayerClock(theirToday: today)
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -92,11 +100,11 @@ struct FriendSheet: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { action.padding(.bottom, Pad.isPad ? 16 : 0) }
         }
         .task(id: "\(month.key) \(attempt)") { await load() }
-        .onChange(of: DayKey.string(for: now)) { old, new in
-            // Midnight: whoever was looking at today still is.
+        .onChange(of: today) { old, new in
+            // Midnight, here or there: whoever was looking at today still is.
             guard selected == old else { return }
             selected = new
-            month = PrayerMonth(containing: now)
+            month = PrayerMonth(day: new)
         }
         .overlay(alignment: .bottom) { ProblemNote(model: model) }
         .confirms($parting, model) { dismiss() }
@@ -180,15 +188,15 @@ struct FriendSheet: View {
 
     @ViewBuilder
     private func dayCard(_ layout: RingLayout) -> some View {
-        if let day = days(of: PrayerMonth(day: selected))?.first(where: { $0.key == selected }) ?? today {
+        if let day = days(of: PrayerMonth(day: selected))?.first(where: { $0.key == selected }) ?? todayAlone {
             DayCard(title: day.isToday ? "Today" : day.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()),
                     note: "\(day.prayers.count) of 5 prayed", day: day, clock: clock, layout: layout)
         }
     }
 
     /// Known before the month is there.
-    private var today: CalendarDay? {
-        PrayerMonth(containing: now).days(start: "", clock: clock) { _ in .these(entry.completedToday) }.first(where: \.isToday)
+    private var todayAlone: CalendarDay? {
+        PrayerMonth(day: today).days(start: "", clock: clock) { _ in .these(entry.completedToday) }.first(where: \.isToday)
     }
 
     // MARK: Months
@@ -202,16 +210,16 @@ struct FriendSheet: View {
     /// Mine from my first prayer on. A friend's first one isn't known, but nobody has
     /// any from before the app.
     private var months: [PrayerMonth] {
-        PrayerMonth(containing: now).since(myRecords.map { $0.firstPrayerDay ?? clock.today } ?? "2026-01")
+        PrayerMonth(day: today).since(myRecords.map { $0.firstPrayerDay ?? clock.today } ?? "2026-01")
     }
 
     /// Nil until a friend's month is there.
     private func days(of month: PrayerMonth) -> [CalendarDay]? {
         guard let myRecords else {
-            guard let known = loaded[month.key] else { return nil }
+            guard loaded[month.key] != nil else { return nil }
+            let (known, today) = (known, today)
             return month.days(start: start(of: month), clock: clock) { key in
-                // The list of friends knows today best.
-                key == clock.today ? .these(entry.completedToday) : known[key] ?? .these([])
+                entry.prayers(on: key, today: today, known: known)
             }
         }
         return month.days(start: myRecords.firstPrayerDay ?? clock.today, clock: clock) { .these(myRecords[$0]?.fard ?? []) }

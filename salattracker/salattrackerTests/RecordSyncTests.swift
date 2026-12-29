@@ -30,7 +30,7 @@ final class RecordSyncTests: XCTestCase {
         URLProtocol.unregisterClass(FakeServer.Handler.self)
         for name in [user, user + "-b"] {
             for key in [SharedKeys.records(for: name), SharedKeys.unsyncedDays(for: name),
-                        SharedKeys.keepBothOnSync(for: name)] {
+                        SharedKeys.keepBothOnSync(for: name), SharedKeys.sentByWidget(for: name)] {
                 AppGroup.defaults.removeObject(forKey: key)
             }
         }
@@ -86,6 +86,20 @@ final class RecordSyncTests: XCTestCase {
         XCTAssertEqual(store.streak, 1)
     }
 
+    /// Marked on another phone with the same account while the app was in the background.
+    func testComingBackToTheAppBringsWhatAnotherPhoneMarked() async {
+        server.set([today: ["fajr"]], for: user)
+        let store = launch()
+        await eventually("first sync") { store.record(for: Date()).fard == [.fajr] }
+        await settle()
+        server.set([today: ["fajr", "dhuhr"]], for: user)
+        store.adoptSharedRecords(now: Date().addingTimeInterval(30))
+        await settle()
+        XCTAssertEqual(store.record(for: Date()).fard, [.fajr], "not again within a minute")
+        store.adoptSharedRecords(now: Date().addingTimeInterval(90))
+        await eventually("the other phone's mark") { store.record(for: Date()).fard == [.fajr, .dhuhr] }
+    }
+
     func testWidgetMarkIsNotOverwrittenByTheAppsSync() async {
         server.set([today: ["fajr"]], for: user)
         // What the widget leaves behind when its own upload didn't get through.
@@ -94,6 +108,48 @@ final class RecordSyncTests: XCTestCase {
         let store = launch()
         await eventually("widget mark uploaded") { self.server.fard(self.today, for: self.user) == ["fajr", "dhuhr"] }
         XCTAssertEqual(store.record(for: Date()).fard, [.fajr, .dhuhr])
+    }
+
+    /// Marked in the widget, then more on the iPad: opening the app here may not send the
+    /// widget's older version of the day once more.
+    func testWhatTheWidgetHasSentDoesntOverwriteAnotherDevice() async {
+        let marked = DayRecord(fard: [.fajr, .dhuhr])
+        SharedStore.markUnsynced([today], for: user)
+        SharedStore.saveRecords([today: marked], for: user)
+        SharedStore.widgetSent(marked, on: today, for: user, now: Date().addingTimeInterval(-60))
+        server.set([today: ["fajr", "dhuhr", "asr"]], for: user)
+        let store = launch()
+        await eventually("the iPad's mark") { store.record(for: Date()).fard == [.fajr, .dhuhr, .asr] }
+        await settle()
+        XCTAssertEqual(server.fard(today, for: user), ["fajr", "dhuhr", "asr"])
+    }
+
+    /// Tapped again before the server answered: the newer mark still has to be sent.
+    func testAWidgetMarkChangedWhileSendingIsStillSent() async {
+        server.set([today: ["fajr"]], for: user)
+        SharedStore.markUnsynced([today], for: user)
+        SharedStore.saveRecords([today: DayRecord(fard: [.fajr, .dhuhr])], for: user)
+        SharedStore.widgetSent(DayRecord(fard: [.fajr]), on: today, for: user)
+        XCTAssertEqual(SharedStore.unsyncedDays(for: user), [today])
+        _ = launch()
+        await eventually("the newer mark") { self.server.fard(self.today, for: self.user) == ["fajr", "dhuhr"] }
+    }
+
+    /// The app asks a slow server, and meanwhile the widget gets a mark through: the
+    /// app's answer is older than that.
+    func testAnAnswerFromBeforeTheWidgetsMarkDoesntTakeItAway() async {
+        server.set([today: ["fajr"]], for: user)
+        SharedStore.saveRecords([today: DayRecord(fard: [.fajr])], for: user)
+        server.downloadDelay = 0.6
+        let store = launch()
+        try? await Task.sleep(for: .milliseconds(200))   // the answer is on its way
+        let marked = DayRecord(fard: [.fajr, .dhuhr])
+        SharedStore.markUnsynced([today], for: user)
+        SharedStore.saveRecords([today: marked], for: user)
+        SharedStore.widgetSent(marked, on: today, for: user)
+        try? await Task.sleep(for: .milliseconds(900))
+        XCTAssertEqual(store.record(for: Date()).fard, [.fajr, .dhuhr])
+        XCTAssertEqual(server.fard(today, for: user), ["fajr", "dhuhr"])
     }
 
     /// Saving a day in History marks several prayers at once. If those uploads
@@ -258,5 +314,62 @@ final class FakeServer: @unchecked Sendable {
                 self.client?.urlProtocolDidFinishLoading(self)
             }
         }
+    }
+}
+
+/// A prayer marked in a widget: the server gets it, but the widget doesn't wait for a slow one.
+@MainActor
+final class WidgetUploadTests: XCTestCase {
+
+    /// What happened to the uploads, in order.
+    private actor Diary {
+        private(set) var lines: [String] = []
+        func write(_ line: String) { lines.append(line) }
+    }
+
+    private func has(_ line: String, in diary: Diary, within seconds: Double) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if await diary.lines.contains(line) { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return false
+    }
+
+    func testATapDoesntWaitForAServerThatDoesntAnswer() async {
+        let start = Date()
+        await WidgetUpload().run { try? await Task.sleep(for: .seconds(6)) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 3)
+    }
+
+    func testTheUploadGoesOnAfterTheWidgetIsDrawnAgain() async {
+        let diary = Diary()
+        await WidgetUpload().run(patience: .milliseconds(50)) {
+            try? await Task.sleep(for: .milliseconds(600))
+            await diary.write(Task.isCancelled ? "stopped" : "sent")
+        }
+        let atOnce = await diary.lines
+        XCTAssertEqual(atOnce, [], "it was drawn before the answer")
+        let sent = await has("sent", in: diary, within: 5)
+        XCTAssertTrue(sent)
+    }
+
+    func testAnAnswerIsWaitedForWhenItComesQuickly() async {
+        let diary = Diary(), start = Date()
+        await WidgetUpload().run(patience: .seconds(20)) { await diary.write("sent") }
+        let lines = await diary.lines
+        XCTAssertEqual(lines, ["sent"])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 10)
+    }
+
+    /// Marked and taken away again at once: the server must end with the second.
+    func testANewerTapReplacesTheOneStillUnderWay() async {
+        let diary = Diary(), uploads = WidgetUpload()
+        await uploads.run(patience: .milliseconds(50)) {
+            do { try await Task.sleep(for: .seconds(5)); await diary.write("first sent") } catch { await diary.write("first stopped") }
+        }
+        await uploads.run(patience: .seconds(20)) { await diary.write("second sent") }
+        let lines = await diary.lines
+        XCTAssertEqual(lines, ["first stopped", "second sent"])
     }
 }

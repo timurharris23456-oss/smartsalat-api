@@ -163,7 +163,7 @@ struct StreaksSample {
             now = Self.at(0, 40)
             moment = .beforeFajr(Self.at(5, 52))
             records = Self.days(43, week: [5, 5, 4, 5, 0])
-            friends = Self.evening.map(\.onNewDay)
+            friends = Self.evening.map { $0.on(DayKey.string(for: now)) }
         case "fifty":
             friends = (1...50).map { index in
                 Self.friend("friend \(index)", index % 7, index * 9 % 420, Array(Prayer.allCases.prefix(index % 6)))

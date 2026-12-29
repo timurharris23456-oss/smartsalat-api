@@ -3,7 +3,7 @@
 //  salattrackerTests
 //
 //  Unit tests for the SalatStreaks leaderboard ordering (Leaderboard.placed):
-//  streak desc, tie-breaks (prayers today, then name A–Z), "You" ranked in line,
+//  streak desc, tie-breaks (prayers today, then account), "You" ranked in line,
 //  and hidden-streak (streak-only) friends placed last with no rank.
 //
 
@@ -39,11 +39,41 @@ final class LeaderboardTests: XCTestCase {
         XCTAssertEqual(rows.map(\.place), [1, 2])
     }
 
-    func testTieBrokenByNameCaseInsensitive() {
-        // Same streak and same prayers today → name A–Z, ignoring case.
-        let rows = Leaderboard.placed([entry("Zoe", streak: 5, done: 3),
-                                       entry("amy", streak: 5, done: 3)])
-        XCTAssertEqual(rows.map(\.entry.name), ["amy", "Zoe"])
+    func testTheLastTieBreakIsTheAccountWhichNeverChanges() {
+        // Same streak and same prayers today → the account's id, whatever the name.
+        let rows = Leaderboard.placed([entry("Amy", streak: 5, done: 3, id: "u2"),
+                                       entry("Zoe", streak: 5, done: 3, id: "u1")])
+        XCTAssertEqual(rows.map(\.entry.name), ["Zoe", "Amy"])
+    }
+
+    /// Three people with the same streak, each looking at their own phone.
+    func testEveryoneSeesTheSameOrder() {
+        for (prayed, order) in [([2, 2, 2], ["u1", "u2", "u3"]), ([0, 3, 3], ["u2", "u3", "u1"])] {
+            let people = zip(["u1", "u2", "u3"], prayed).map { ($0, $1) }
+            for me in people.map(\.0) {
+                let seen = people.map { account, done in
+                    var row = entry(account == me ? "You" : "Friend \(account)", streak: 5, done: done,
+                                    isYou: account == me, id: account == me ? "you" : account)
+                    if account == me { row.account = account }
+                    return row
+                }
+                XCTAssertEqual(Leaderboard.placed(seen).map { $0.entry.account ?? $0.entry.id }, order, "for \(me)")
+                let widget = WidgetLeaderboard.ranked(seen.map { LeaderboardSnapshot.entry($0, photo: nil, day: "2026-12-28") })
+                XCTAssertEqual(widget.map { $0.entry.account ?? $0.entry.id }, order, "in the widget of \(me)")
+            }
+        }
+    }
+
+    /// Friends don't see how many I prayed if I share only the streak, so it can't put me first
+    /// on my phone only.
+    func testWhatIDontShareDoesntDecideMyPlace() {
+        var mine = entry("You", streak: 5, done: 5, isYou: true, privacy: .streakOnly, id: "you")
+        mine.account = "u2"
+        let rows = Leaderboard.placed([mine, entry("Zoe", streak: 5, done: 1, id: "u9")])
+        XCTAssertEqual(rows.map(\.entry.name), ["Zoe", "You"])
+        let widget = WidgetLeaderboard.ranked(rows.map { LeaderboardSnapshot.entry($0.entry, photo: nil, day: "2026-12-28") })
+        XCTAssertEqual(widget.map(\.entry.name), ["Zoe", "You"])
+        XCTAssertEqual(widget.last?.entry.prayed, Set(Prayer.allCases), "my own circles still show")
     }
 
     func testYouRankedInTheMiddle() {

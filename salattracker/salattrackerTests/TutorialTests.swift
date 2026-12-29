@@ -39,6 +39,7 @@ final class TutorialTests: XCTestCase {
     override func tearDown() async throws {
         URLProtocol.unregisterClass(StubServer.self)
         restore()
+        TestAccounts.forget(user)
     }
 
     /// Someone logged in, whose friends see `privacy` (nil: never chosen).
@@ -255,13 +256,15 @@ final class TutorialTests: XCTestCase {
         let window = try show(TutorialPages(onboarding: onboarding, auth: auth, locationManager: LocationManager(),
                                             store: PrayerStore(sampleRecords: [:])), .large)
         defer { window.isHidden = true }
-        for _ in 0..<100 where auth.shownPrivacy == nil { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertEqual(auth.shownPrivacy, .full)
+        for _ in 0..<100 where auth.offeredPrivacy == nil { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(auth.offeredPrivacy, .full)
         XCTAssertNil(auth.friendPrivacy, "saved only by Continue")
-        XCTAssertFalse(changes.contains("PUT /privacy"))
         XCTAssertEqual(auth.privacyToSave(nil), .full)
+        for _ in 0..<100 where auth.shownPrivacy != .streakOnly { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(auth.shownPrivacy, .streakOnly, "what friends see until then")
         await auth.setFriendPrivacy(.full)
         XCTAssertNil(auth.privacyToSave(nil))
+        XCTAssertEqual(auth.shownPrivacy, .full)
     }
 
     func testWithoutTheServerNothingIsChosenForAnyone() {

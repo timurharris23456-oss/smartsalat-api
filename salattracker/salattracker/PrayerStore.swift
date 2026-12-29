@@ -34,6 +34,7 @@ final class PrayerStore: ObservableObject {
     private var isUploading = false
     private var uploadAgain = false
     private var pullsInFlight = 0
+    private var pulledAt: Date?
 
     /// Times are displayed in the selected city's local time zone,
     /// or the device's when following GPS.
@@ -72,6 +73,7 @@ final class PrayerStore: ObservableObject {
     /// then pull the latest from the server.
     func startSession(username: String, token: String) {
         session = (username, token)
+        pulledAt = nil
         loadRecords(for: username)
         recomputeTimes()
         Task { await syncDown() }
@@ -95,11 +97,13 @@ final class PrayerStore: ObservableObject {
         guard let session else { return }
         pullsInFlight += 1
         defer { pullsInFlight -= 1 }
+        let askedAt = Date()
         // Offline / server down — keep the local cache.
         guard let remote = try? await api.fetchRecords(token: session.token) else { return }
         // Signed out or switched account while waiting: not ours to apply.
         let username = session.username
         guard self.session?.username == username else { return }
+        pulledAt = Date()
 
         let keepBothKey = SharedKeys.keepBothOnSync(for: username)
         let merged = RecordMerge.merge(
@@ -112,7 +116,9 @@ final class PrayerStore: ObservableObject {
                     witr: day.witr
                 )
             },
-            unsynced: SharedStore.unsyncedDays(for: username),
+            // This answer may be from before a mark that a widget has sent since.
+            unsynced: SharedStore.unsyncedDays(for: username)
+                .union(SharedStore.daysSentByWidget(since: askedAt, for: username)),
             keepBoth: AppGroup.defaults.bool(forKey: keepBothKey))
         SharedStore.markUnsynced(merged.toUpload, for: username)
         records = merged.records
@@ -236,14 +242,16 @@ final class PrayerStore: ObservableObject {
         refreshStreakReminder()
     }
 
-    /// When the app comes forward: pick up prayers the widget marked meanwhile,
-    /// and retry any upload that didn't get through.
-    func adoptSharedRecords() {
+    /// When the app comes forward: pick up prayers the widget marked meanwhile, and those
+    /// from another phone with this account, and retry any upload that didn't get through.
+    func adoptSharedRecords(now: Date = Date()) {
         guard let session else { return }
         let shared = SharedStore.records(for: session.username)
         if !shared.isEmpty, shared != records { records = shared }
         refreshStreakReminder()
-        Task { await syncUp() }
+        // Not again right after the app started, or each time someone looks away for a moment.
+        let isFresh = pullsInFlight > 0 || pulledAt.map { abs(now.timeIntervalSince($0)) < 60 } ?? false
+        Task { if isFresh { await syncUp() } else { await syncDown() } }
     }
 
     /// Save a day the user changed locally, then push it to the server.

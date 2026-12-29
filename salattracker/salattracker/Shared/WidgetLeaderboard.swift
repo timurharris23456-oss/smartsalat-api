@@ -23,10 +23,17 @@ struct LeaderEntry: Identifiable, Equatable, Codable {
     var prayed: Set<Prayer>?
     /// The day the list is from ("2026-12-25").
     var day: String?
+    /// The day it was where they are, if the server said so.
+    var theirDay: String?
+    /// My account on my own row, whose `id` is always "you".
+    var account: String?
+    /// I share only my streak: then my prayers don't decide my place, as on my friends' phones.
+    var keepsPrayers: Bool?
 
     init(id: String, name: String, streak: Int, completedCount: Int,
          isYou: Bool, avatarFile: String? = nil,
-         prayed: Set<Prayer>? = nil, day: String? = nil) {
+         prayed: Set<Prayer>? = nil, day: String? = nil, theirDay: String? = nil,
+         account: String? = nil, keepsPrayers: Bool? = nil) {
         self.id = id
         self.name = name
         self.streak = streak
@@ -35,18 +42,25 @@ struct LeaderEntry: Identifiable, Equatable, Codable {
         self.avatarFile = avatarFile
         self.prayed = prayed
         self.day = day
+        self.theirDay = theirDay
+        self.account = account
+        self.keepsPrayers = keepsPrayers
     }
+
+    var countForOrder: Int { keepsPrayers == true ? 0 : completedCount }
 
     /// The same person as seen on `day`: what they prayed on the day before says nothing
     /// about a new one. It stays a list from that day (`isWaiting`).
     func seen(on day: String) -> LeaderEntry {
         guard isWaiting(on: day) else { return self }
         return LeaderEntry(id: id, name: name, streak: streak, completedCount: 0, isYou: isYou,
-                           avatarFile: avatarFile, prayed: prayed == nil ? nil : [], day: self.day)
+                           avatarFile: avatarFile, prayed: prayed == nil ? nil : [], day: self.day,
+                           theirDay: theirDay, account: account, keepsPrayers: keepsPrayers)
     }
 
-    /// The app hasn't seen them on `day` yet, so nobody knows whether they prayed.
-    func isWaiting(on day: String) -> Bool { self.day != nil && self.day != day }
+    /// The app hasn't seen them on `day` yet, so nobody knows whether they prayed. It has
+    /// if that day had begun where they are before it did here.
+    func isWaiting(on day: String) -> Bool { self.day != nil && self.day != day && theirDay != day }
 }
 
 /// A ranked row: an entry plus its 1…N rank number.
@@ -67,8 +81,8 @@ enum WidgetLeaderboard {
     static func ranked(_ entries: [LeaderEntry]) -> [LeaderRow] {
         entries.sorted { a, b in
             LeaderboardCore.isAbove(
-                streakA: a.streak, countA: a.completedCount, nameA: a.name, idA: a.id,
-                streakB: b.streak, countB: b.completedCount, nameB: b.name, idB: b.id)
+                streakA: a.streak, countA: a.countForOrder, accountA: a.account ?? a.id,
+                streakB: b.streak, countB: b.countForOrder, accountB: b.account ?? b.id)
         }
         .enumerated()
         .map { LeaderRow(entry: $0.element, rank: $0.offset + 1) }

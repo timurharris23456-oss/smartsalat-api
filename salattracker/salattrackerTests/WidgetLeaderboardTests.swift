@@ -89,8 +89,8 @@ final class WidgetLeaderboardTests: XCTestCase {
         XCTAssertTrue(WidgetLeaderboard.hasNoFriends(e))
     }
 
-    func testTieBrokenByPrayersTodayThenName() {
-        // Same streak: more prayers today wins; then name A–Z.
+    func testTieBrokenByPrayersTodayThenAccount() {
+        // Same streak: more prayers today wins; then the account's id.
         let e = [entry("me", streak: 10, count: 1, you: true),
                  entry("zoe", streak: 10, count: 3),
                  entry("amy", streak: 10, count: 1)]
@@ -122,6 +122,25 @@ final class WidgetLeaderboardTests: XCTestCase {
     func testFriendsWhoShareOnlyTheirStreakShowNoPrayers() {
         XCTAssertNil(friend(.streakOnly).prayed)
         XCTAssertNil(friend(.streakOnly).seen(on: "2026-12-26").prayed)
+    }
+
+    /// Saved while it was still the 25th here and already the 26th where they are.
+    func testAFriendWhoseDayBeganBeforeMine() {
+        var bilal = StreakEntry(id: "bilal", name: "bilal", streak: 9, completedToday: [.fajr], isYou: false)
+        bilal.today = "2026-12-26"
+        let row = LeaderboardSnapshot.entry(bilal, photo: nil, day: "2026-12-25")
+        XCTAssertEqual(row.seen(on: "2026-12-26").prayed, [.fajr], "still their today")
+        XCTAssertFalse(row.isWaiting(on: "2026-12-26"))
+        XCTAssertEqual(row.seen(on: "2026-12-27").prayed, [])
+        XCTAssertTrue(row.isWaiting(on: "2026-12-27"))
+    }
+
+    /// The list that 1.5 build 1 left on the phone.
+    func testAnOlderSavedListStillOpens() throws {
+        let old = #"[{"id":"you","name":"You","streak":3,"completedCount":1,"isYou":true,"prayed":["fajr"],"day":"2026-12-25"}]"#
+        let rows = try JSONDecoder().decode([LeaderEntry].self, from: Data(old.utf8))
+        XCTAssertEqual(rows.first?.prayed, [.fajr])
+        XCTAssertEqual(rows.first?.countForOrder, 1)
     }
 
     func testMyOwnPrayersAlwaysShow() {

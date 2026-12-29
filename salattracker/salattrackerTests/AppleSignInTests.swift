@@ -44,17 +44,33 @@ final class StubServer: URLProtocol {
     /// logged in too, and says things for itself.
     nonisolated(unsafe) static var sent: [(login: String, name: String, body: [String: Any])] = []
 
+    /// Everything asked with a login, with or without a body.
+    nonisolated(unsafe) static var logins: [(login: String, name: String)] = []
+    nonisolated(unsafe) static var isOffline = false
+    /// Requests that iOS may answer with something old, without asking.
+    nonisolated(unsafe) static var fromMemory: [String] = []
+
     static func start(_ answers: [String: (Int, String)]) {
         self.answers = answers
-        (asked, bodies, sent) = ([], [:], [])
+        (asked, bodies, sent, logins, isOffline, fromMemory) = ([], [:], [], [], false, [])
         URLProtocol.registerClass(StubServer.self)
+    }
+
+    static func asked(_ name: String, by token: String) -> Int {
+        logins.count { $0.name == name && $0.login == "Bearer \(token)" }
     }
 
     nonisolated override class func canInit(with request: URLRequest) -> Bool { true }
     nonisolated override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     nonisolated override func startLoading() {
         let name = "\(request.httpMethod ?? "") \(request.url?.path() ?? "")"
+        guard !Self.isOffline else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
         Self.asked.append(name)
+        if request.cachePolicy != .reloadIgnoringLocalCacheData { Self.fromMemory.append(name) }
+        Self.logins.append((request.value(forHTTPHeaderField: "Authorization") ?? "", name))
         if let stream = request.httpBodyStream {
             stream.open()
             defer { stream.close() }
@@ -114,6 +130,7 @@ final class AppleSignInTests: XCTestCase {
     override func tearDown() async throws {
         URLProtocol.unregisterClass(StubServer.self)
         restore.forEach { $0() }
+        TestAccounts.forget("u1", "u9")
     }
 
     private func flow() -> AppleFlow { AppleFlow(service: accounts, apple: apple) }

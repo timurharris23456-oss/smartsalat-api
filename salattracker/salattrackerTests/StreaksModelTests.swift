@@ -103,6 +103,41 @@ final class StreaksModelTests: XCTestCase {
         XCTAssertEqual(later.friends, server.list)
     }
 
+    /// The note comes with the first try that fails, not with the last one.
+    func testTheNoteDoesntWaitForAllTries() async {
+        _ = await loaded()
+        server.failures = [.unreachable]
+        let later = StreaksModel(service: server, account: account, defaults: defaults, folder: folder,
+                                 retryAfter: .seconds(60), now: now)
+        let loading = Task { await later.load(now: now) }
+        for _ in 0..<100 where later.note == nil { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(later.note, .unreachable)
+        XCTAssertEqual(later.friends.map(\.id), ["ahmed", "yusuf"])
+        loading.cancel()
+    }
+
+    /// Connected, but nothing comes back at all.
+    func testTheNoteComesWithoutAnyAnswer() async {
+        _ = await loaded()
+        server.silence = .seconds(60)
+        let later = StreaksModel(service: server, account: account, defaults: defaults, folder: folder,
+                                 noteAfter: .milliseconds(20), now: now)
+        let loading = Task { await later.load(now: now) }
+        for _ in 0..<100 where later.note == nil { try? await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertEqual(later.note, .unreachable)
+        loading.cancel()
+    }
+
+    func testAListThatHasJustComeNeedsNoNoteForOneHiccup() async {
+        let model = await loaded()
+        var notes: [StreaksModel.Note?] = []
+        let watching = model.$note.sink { notes.append($0) }
+        server.failures = [.unreachable]
+        await model.load(now: now.addingTimeInterval(60))
+        XCTAssertTrue(notes.allSatisfy { $0 == nil })
+        watching.cancel()
+    }
+
     func testRequestsThatFailKeepTheOldOnes() async {
         let model = await loaded()
         server.requestsFail = true
@@ -197,7 +232,51 @@ final class StreaksModelTests: XCTestCase {
         XCTAssertNil(saved.load(now: now))
     }
 
+    /// Tomorrow has begun in Karachi, and yusuf prayed Fajr there before my midnight.
+    func testAFriendWhoseDayBeganBeforeMine() async {
+        server.list[1].today = "2026-12-25"
+        server.list[0].today = "2026-12-24"
+        let model = await loaded()
+        let midnight = StreakTest.day(25, 0, 1)
+        server.isOffline = true
+        await model.dayChanged(now: midnight)
+        XCTAssertEqual(model.friends.map(\.completedToday), [[], [.fajr]])
+        XCTAssertEqual(self.model(now: midnight).friends.map(\.completedToday), [[], [.fajr]], "saved, too")
+        XCTAssertEqual(self.model(now: StreakTest.day(26, 0, 1)).friends.map(\.completedToday), [[], []])
+    }
+
     // MARK: Nudging
+
+    /// Tomorrow has begun where yusuf is, so his row is empty again. The server that is
+    /// live before 1.5 would let the nudge through.
+    func testNoNudgeForWhatTheyPrayedBeforeTheirMidnight() async {
+        let model = await loaded()
+        server.months["2026-12"] = .init(username: "yusuf", month: "2026-12", days: ["2026-12-24": 2], total: 2,
+                                         prayers: ["2026-12-24": ["fajr", "maghrib"]])
+        await model.nudge("yusuf", for: .maghrib, now: now)
+        XCTAssertFalse(server.calls.contains { $0.hasPrefix("nudge") })
+        XCTAssertEqual(model.problem, "yusuf already prayed Maghrib.")
+        XCTAssertFalse(model.friends[1].nudgedToday.contains(.maghrib))
+        await model.nudge("yusuf", for: .isha, now: now)
+        XCTAssertTrue(server.calls.contains("nudge yusuf isha"))
+    }
+
+    /// The new server decides it by itself.
+    func testTheNewServerIsntAskedForTheCalendarBeforeANudge() async {
+        server.list[1].canNudge = [.maghrib]
+        let model = await loaded()
+        await model.nudge("yusuf", for: .maghrib, now: now)
+        XCTAssertTrue(server.calls.contains("nudge yusuf maghrib"))
+        XCTAssertFalse(server.calls.contains { $0.hasPrefix("calendar") })
+    }
+
+    func testANudgeAtNightIsTakenBackAndSaysWhy() async {
+        let model = await loaded()
+        server.nudgeError = .server("It's night where your friend is. Try again later.", status: 403)
+        await model.nudge("yusuf", for: .maghrib)
+        XCTAssertFalse(model.friends[1].nudgedToday.contains(.maghrib))
+        XCTAssertEqual(model.problem, "It's night where your friend is. Try again later.")
+    }
 
     func testANudgeIsSentOnce() async {
         let model = await loaded()
@@ -268,6 +347,17 @@ final class StreaksModelTests: XCTestCase {
 
     // MARK: Requests and codes
 
+    /// An older server leaves the other request when both asked and one said yes.
+    func testSomeoneWhoIsAFriendAlreadyIsntAskingAnyMore() async {
+        server.asking.append(FriendRequest(id: "yusuf", name: "yusuf"))
+        let model = await loaded()
+        XCTAssertEqual(model.requests.map(\.id), ["sara"])
+        for _ in 0..<50 where !server.calls.contains("decline yusuf") { await Task.yield() }
+        XCTAssertTrue(server.calls.contains("decline yusuf"), "gone for good")
+        XCTAssertFalse(server.calls.contains("remove yusuf"))
+        XCTAssertEqual(model.friends.map(\.id), ["ahmed", "yusuf"])
+    }
+
     func testAccepting() async {
         let model = await loaded()
         await model.answer(FriendRequest(id: "sara", name: "Sara"), accept: true)
@@ -321,6 +411,8 @@ final class FakeFriends: FriendsService {
     var asking: [FriendRequest] = []
     var codes: [String: String] = [:]
     var isOffline = false
+    /// How long it says nothing.
+    var silence: Duration?
     var requestsFail = false
     /// What the next calls for the list answer with.
     var failures: [APIClient.APIError] = []
@@ -335,6 +427,7 @@ final class FakeFriends: FriendsService {
 
     func friends() async throws -> [StreakEntry] {
         try call("friends")
+        if let silence { try await Task.sleep(for: silence) }
         if !failures.isEmpty { throw failures.removeFirst() }
         return list
     }

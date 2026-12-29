@@ -22,7 +22,8 @@ enum APIBase {
 
 enum WidgetSync {
     /// Push the given days to the backend (same payload as the app's PUT).
-    static func saveRecords(_ records: [String: DayRecord], token: String) async throws {
+    /// - Returns: whether the server has them now.
+    static func saveRecords(_ records: [String: DayRecord], token: String) async throws -> Bool {
         var request = URLRequest(url: APIBase.url.appendingPathComponent("records"))
         request.httpMethod = "PUT"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -33,7 +34,8 @@ enum WidgetSync {
              "witr": day.witr]
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: ["records": payload])
-        _ = try? await URLSession.shared.data(for: request)
+        let (_, response) = try await URLSession.shared.data(for: request)
+        return (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
     }
 }
 
@@ -57,7 +59,7 @@ enum WidgetMarking {
         }
         records[key] = record
         // Flag the day first: this upload is best effort (the widget gets little
-        // time), so the app confirms or retries it the next time it opens.
+        // time). If it doesn't get through, the app sends it the next time it opens.
         SharedStore.markUnsynced([key], for: user)
         SharedStore.saveRecords(records, for: user)
         WidgetReloader.reload()
@@ -68,7 +70,11 @@ enum WidgetMarking {
         }.value
 
         if let token = SharedKeychain.token {
-            try? await WidgetSync.saveRecords([key: record], token: token)
+            let day = record
+            await WidgetUpload.shared.run {
+                guard (try? await WidgetSync.saveRecords([key: day], token: token)) == true else { return }
+                SharedStore.widgetSent(day, on: key, for: user)
+            }
         }
     }
 }

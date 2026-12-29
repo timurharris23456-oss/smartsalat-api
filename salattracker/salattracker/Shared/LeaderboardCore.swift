@@ -10,16 +10,14 @@
 import Foundation
 
 enum LeaderboardCore {
-    /// Ranking order: streak descending, then more prayers marked today, then
-    /// name A–Z (case-insensitive), then id ascending as a stable final tie-break.
-    static func isAbove(streakA: Int, countA: Int, nameA: String, idA: String,
-                        streakB: Int, countB: Int, nameB: String, idB: String) -> Bool {
+    /// Ranking order: streak descending, then more prayers marked today, then the
+    /// account's id. Everyone's phone has to come to the same order, so nothing here may
+    /// depend on who is looking: my own row is called "You" only on my phone. The server
+    /// sorts the same way.
+    static func isAbove(streakA: Int, countA: Int, accountA: String,
+                        streakB: Int, countB: Int, accountB: String) -> Bool {
         if streakA != streakB { return streakA > streakB }
         if countA != countB { return countA > countB }
-        switch nameA.localizedCaseInsensitiveCompare(nameB) {
-        case .orderedAscending: return true
-        case .orderedDescending: return false
-        case .orderedSame: return idA < idB
-        }
+        return accountA < accountB
     }
 }

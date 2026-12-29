@@ -44,6 +44,14 @@ struct PrayerClock: Equatable {
         over = moment == .afterFajr ? [.fajr] : Self.followed(begun)
     }
 
+    /// A friend's day where the clock shows another time than here. Which of their prayers
+    /// have come isn't known, so nothing is called missed or upcoming.
+    init(theirToday: String) {
+        today = theirToday
+        begun = Set(Prayer.allCases)
+        over = []
+    }
+
     private static func followed(_ begun: Set<Prayer>) -> Set<Prayer> {
         Set(zip(Prayer.allCases, Prayer.allCases.dropFirst()).filter { begun.contains($1) }.map { $0.0 })
     }
@@ -343,4 +351,35 @@ enum MonthNote: Equatable {
 extension [String: DayRecord] {
     /// The day of the first prayer ever marked.
     var firstPrayerDay: String? { lazy.filter(\.value.countsForStreak).map(\.key).min() }
+}
+
+// MARK: - A friend's own day
+
+extension StreakEntry {
+    /// The day that is today for this friend, which can be another one than mine. The
+    /// server says it. From one before 1.5 only the dates in their calendar are certain:
+    /// a day that hasn't begun here has begun there, or what they prayed today is what
+    /// they prayed on my day before.
+    func theirToday(mine: String, known: [String: DayPrayers]) -> String {
+        if let today { return today }
+        guard !isYou, let day = DayKey.date(of: mine) else { return mine }
+        func near(_ days: Int) -> String {
+            Calendar(identifier: .gregorian).date(byAdding: .day, value: days, to: day)
+                .map { DayKey.string(for: $0) } ?? mine
+        }
+        if let next = known[near(1)], next.count > 0 { return near(1) }
+        func isToday(_ key: String) -> Bool {
+            guard let day = known[key], !completedToday.isEmpty else { return false }
+            return day.prayed.map { $0 == completedToday } ?? (day.count == completedCount)
+        }
+        return !isToday(mine) && isToday(near(-1)) ? near(-1) : mine
+    }
+
+    /// What they prayed on a day of their calendar. The list of friends knows today best,
+    /// unless an older server looked at another day and says nothing.
+    func prayers(on key: String, today: String, known: [String: DayPrayers]) -> DayPrayers {
+        let saved = known[key] ?? .these([])
+        guard key == today, self.today != nil || !completedToday.isEmpty else { return saved }
+        return .these(completedToday)
+    }
 }

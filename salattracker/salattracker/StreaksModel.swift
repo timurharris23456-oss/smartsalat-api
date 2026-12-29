@@ -60,6 +60,7 @@ final class StreaksModel: ObservableObject {
     private let saved: SavedFriends
     private let blocked: BlockedFriends
     private let retryAfter: Duration
+    private let noteAfter: Duration
     /// After a fresh list from the server, for the widgets.
     private let onLoaded: ([StreakEntry]) -> Void
 
@@ -70,10 +71,12 @@ final class StreaksModel: ObservableObject {
     private var answered: Date?
 
     init(service: FriendsService, account: String, defaults: UserDefaults = .standard,
-         folder: URL? = SavedFriends.folder, retryAfter: Duration = .seconds(1.5), now: Date = Date(),
+         folder: URL? = SavedFriends.folder, retryAfter: Duration = .seconds(1.5),
+         noteAfter: Duration = .seconds(3), now: Date = Date(),
          onLoaded: @escaping ([StreakEntry]) -> Void = { _ in }) {
         self.service = service
         self.retryAfter = retryAfter
+        self.noteAfter = noteAfter
         self.onLoaded = onLoaded
         saved = SavedFriends(account: account, folder: folder)
         blocked = BlockedFriends(account: account, defaults: defaults)
@@ -89,13 +92,20 @@ final class StreaksModel: ObservableObject {
     // MARK: - Loading
 
     /// Friends and requests. The server may be asleep and need a few tries; meanwhile
-    /// whatever is on screen stays.
-    func load(now: Date = Date()) async {
+    /// whatever is on screen stays, with a note as soon as it has to stand for itself.
+    /// `isQuiet` is for trying again without anyone having asked for it.
+    func load(now: Date = Date(), isQuiet: Bool = false) async {
         version += 1
         let mine = version
-        if friends.isEmpty, state == .failed { state = .loading }
+        if friends.isEmpty, state == .failed, !isQuiet { state = .loading }
         // Back after a while: much can have been prayed since.
         if let answered, now.timeIntervalSince(answered) > 10 * 60 { knowsToday = false }
+        // Connected to something that leads nowhere, there is no answer at all for a while.
+        let silence = Task {
+            try await Task.sleep(for: noteAfter)
+            if mine == version, state == .loaded, !knowsToday { showSaved(.unreachable, now: now) }
+        }
+        defer { silence.cancel() }
         for attempt in 0..<4 {
             do {
                 let friends = try await service.friends()
@@ -106,10 +116,10 @@ final class StreaksModel: ObservableObject {
             } catch {
                 guard mine == version, !Task.isCancelled else { return }
                 let isOffline = Self.isOffline(error)
+                // One hiccup says little about a list that has just come.
+                if isOffline || attempt > 0 || !knowsToday { showSaved(isOffline ? .offline : .unreachable, now: now) }
                 if isOffline || attempt == 3 {
-                    note = isOffline ? .offline : .unreachable
                     if state != .loaded { state = .failed }
-                    knowsToday = listDay == DayKey.string(for: now)
                     return
                 }
                 try? await Task.sleep(for: retryAfter)
@@ -118,14 +128,23 @@ final class StreaksModel: ObservableObject {
         }
     }
 
+    /// Until the server answers, the list is the last saved one, and says so.
+    private func showSaved(_ note: Note, now: Date) {
+        self.note = note
+        knowsToday = listDay == DayKey.string(for: now)
+    }
+
     private func show(_ friends: [StreakEntry], _ requests: [FriendRequest], now: Date) {
-        // Someone I blocked may ask again. They get a no, and I don't hear about it.
-        let unwanted = requests.filter { blocked.contains($0.id) }
+        // Someone I blocked may ask again. They get a no, and I don't hear about it. So does
+        // the request that is left when two people asked each other and one said yes: they
+        // are friends already.
+        let isUnwanted = { [blocked, ids = Set(friends.map(\.id))] in blocked.contains($0) || ids.contains($0) }
+        let unwanted = requests.filter { isUnwanted($0.id) }
         if !unwanted.isEmpty {
             Task { for request in unwanted { try? await service.declineFriend(request.id) } }
         }
         self.friends = friends
-        self.requests = requests.filter { !blocked.contains($0.id) }
+        self.requests = requests.filter { !isUnwanted($0.id) }
         state = .loaded
         note = nil
         listDay = DayKey.string(for: now)
@@ -140,10 +159,10 @@ final class StreaksModel: ObservableObject {
     }
 
     /// Midnight: nobody has prayed yet today, until the server says so.
-    func dayChanged() async {
-        friends = friends.map(\.onNewDay)
+    func dayChanged(now: Date = Date()) async {
+        friends = friends.map { $0.on(DayKey.string(for: now)) }
         knowsToday = false
-        await load()
+        await load(now: now)
     }
 
     private static func isOffline(_ error: Error) -> Bool {
@@ -153,17 +172,33 @@ final class StreaksModel: ObservableObject {
     // MARK: - Friends
 
     /// Shown as nudged straight away, and taken back if it didn't get through.
-    func nudge(_ id: String, for prayer: Prayer) async {
+    func nudge(_ id: String, for prayer: Prayer, now: Date = Date()) async {
         guard let index = friends.firstIndex(where: { $0.id == id }),
               friends[index].nudgeState(current: prayer) == .nudge(prayer) else { return }
+        let friend = friends[index]
         friends[index].nudgedToday.insert(prayer)
         version += 1
+        // A server from before 1.5 lets a nudge through once a new day has begun where they
+        // are, also for what they prayed on the day it still is here.
+        if friend.canNudge == nil,
+           case .these(let prayed)? = try? await days(of: id, in: PrayerMonth(containing: now))[DayKey.string(for: now)],
+           prayed.contains(prayer) {
+            if let index = friends.firstIndex(where: { $0.id == id }) { friends[index].nudgedToday.remove(prayer) }
+            problem = "\(friend.name) already prayed \(prayer.name)."
+            return
+        }
         do {
             try await service.nudge(username: id, prayer: prayer.rawValue)
         } catch APIClient.APIError.server(_, status: 409) {
             // Nudged before, from another phone: it says so now as well.
         } catch APIClient.APIError.server(_, status: 400) {
             // They prayed it in the meantime. The fresh list below shows it.
+        } catch APIClient.APIError.server(let message, status: 403) {
+            // It is night where they are, or they share only their streak now.
+            if let index = friends.firstIndex(where: { $0.id == id }) {
+                friends[index].nudgedToday.remove(prayer)
+            }
+            problem = message
         } catch {
             if let index = friends.firstIndex(where: { $0.id == id }) {
                 friends[index].nudgedToday.remove(prayer)
@@ -251,16 +286,6 @@ final class StreaksModel: ObservableObject {
     }
 }
 
-extension StreakEntry {
-    /// The same person before their first prayer of a new day.
-    var onNewDay: StreakEntry {
-        var entry = self
-        entry.completedToday = []
-        entry.nudgedToday = []
-        return entry
-    }
-}
-
 // MARK: - On this phone
 
 /// The last list from the server, kept in the app's own folder for when there is no
@@ -276,33 +301,19 @@ struct SavedFriends {
     let account: String
     var folder: URL? = SavedFriends.folder
 
-    nonisolated static var folder: URL? {
-        try? FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Friends", isDirectory: true)
-    }
+    nonisolated static var folder: URL? { cachesFolder("Friends") }
 
-    private var file: URL? {
-        // The account's id could be anything, so not as it is.
-        let name = Data(account.utf8).map { String(format: "%02x", $0) }.joined()
-        return folder?.appendingPathComponent("\(name).json")
-    }
+    private var file: AccountFile<Copy> { AccountFile(account: account, folder: folder) }
 
     func load(now: Date = Date()) -> Copy? {
-        guard let file, let data = try? Data(contentsOf: file),
-              var copy = try? JSONDecoder().decode(Copy.self, from: data) else { return nil }
-        if copy.day != DayKey.string(for: now) { copy.friends = copy.friends.map(\.onNewDay) }
+        guard var copy = file.load() else { return nil }
+        let today = DayKey.string(for: now)
+        if copy.day != today { copy.friends = copy.friends.map { $0.on(today) } }
         return copy
     }
 
-    func save(_ copy: Copy) {
-        guard let file, let folder, let data = try? JSONEncoder().encode(copy) else { return }
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    }
-
-    func forget() {
-        if let file { try? FileManager.default.removeItem(at: file) }
-    }
+    func save(_ copy: Copy) { file.save(copy) }
+    func forget() { file.forget() }
 }
 
 /// People I blocked. Known only to this phone; adding one again by their code, or

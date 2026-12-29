@@ -458,13 +458,19 @@ class AppleDeleteBody(BaseModel):
 
 # Friend-privacy modes. "full" = friends see today's prayers, profile calendar,
 # and can nudge (the original behavior). "streak_only" = friends see only the
-# streak number. Absence of the field is treated as "full".
+# streak number.
 FRIEND_PRIVACY_MODES = {"full", "streak_only"}
+
+# Saved with every new account: until its owner chooses, friends see only the streak.
+# Accounts from before this don't have it, and stay as they are.
+NEW_ACCOUNT_PRIVACY = {"streakOnlyUntilChosen": True}
 
 
 def friend_privacy(user_doc: dict) -> str:
-    """The user's friend-privacy mode, defaulting to 'full' when unset."""
-    return user_doc.get("friendPrivacy") or "full"
+    """The user's friend-privacy mode. For someone who never chose: 'streak_only' on a
+    new account, 'full' on one from before new accounts were asked first."""
+    return user_doc.get("friendPrivacy") or (
+        "streak_only" if user_doc.get("streakOnlyUntilChosen") else "full")
 
 
 # The first version of the privacy policy that says friends also see which prayers
@@ -511,13 +517,17 @@ def rate_limit(request: Request, name: str, max_hits: int, window_secs: int) -> 
     bucket.append(now)
 
 
-def current_user(authorization: str = Header(default="")) -> str:
+def current_session(authorization: str = Header(default="")) -> dict:
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Not signed in")
     token = authorization.split(" ", 1)[1]
     session = sessions.find_one({"_id": token})
     if not session:
         raise HTTPException(status_code=401, detail="Session expired — sign in again")
+    return session
+
+
+def current_user(session: dict = Depends(current_session)) -> str:
     return session["username"]
 
 
@@ -530,9 +540,9 @@ def new_friend_code() -> str:
     raise HTTPException(status_code=500, detail="Could not allocate a friend code")
 
 
-def local_today(tz_offset_minutes: int):
-    """The user's current local date, given their minutes-from-UTC offset."""
-    return (datetime.now(timezone.utc) + timedelta(minutes=tz_offset_minutes)).date()
+def local_now(user_doc: dict) -> datetime:
+    """The date and time where the user is."""
+    return datetime.now(timezone.utc) + timedelta(minutes=likely_offset(user_doc))
 
 
 def real_offset(minutes: int | None) -> int | None:
@@ -541,11 +551,94 @@ def real_offset(minutes: int | None) -> int | None:
     return minutes if minutes is not None and MIN_TZ_OFFSET <= minutes <= MAX_TZ_OFFSET else None
 
 
+def first_offset(minutes: int | None) -> dict:
+    """What a new account starts with. Without an offset from the app it is 0 as always,
+    but not marked as known."""
+    offset = real_offset(minutes)
+    return {"tzOffset": 0} if offset is None else {"tzOffset": offset, "tzKnown": True}
+
+
 def save_offset(username: str, minutes: int | None) -> None:
     """Keep the user's offset current so "today" is right for their friends."""
     offset = real_offset(minutes)
     if offset is not None:
-        users.update_one({"_id": username}, {"$set": {"tzOffset": offset}})
+        users.update_one({"_id": username}, {"$set": {"tzOffset": offset, "tzKnown": True},
+                                             "$unset": {"tzAtLeast": "", "tzAtMost": ""}})
+
+
+def known_offset(user_doc: dict) -> int | None:
+    """The offset an app sent, or None. A 0 that isn't marked as known can also come from
+    a sign-up in an app before 1.5, which doesn't send where it is."""
+    offset = user_doc.get("tzOffset")
+    return offset if offset or user_doc.get("tzKnown") else None
+
+
+def likely_offset(user_doc: dict) -> int:
+    """The known offset. Without one it is UTC as always, moved only as far as what is
+    certain about them requires (learn_zone)."""
+    known = known_offset(user_doc)
+    if known is not None:
+        return known
+    return min(max(0, user_doc.get("tzAtLeast", MIN_TZ_OFFSET)), user_doc.get("tzAtMost", MAX_TZ_OFFSET))
+
+
+def same_clock(one: dict, other: dict) -> bool | None:
+    offsets = known_offset(one), known_offset(other)
+    return None if None in offsets else offsets[0] == offsets[1]
+
+
+# Every offset in use on Earth, in minutes: whole hours and a few in between.
+OFFSETS = sorted([h * 60 for h in range(-12, 15)] +
+                 [-570, -210, -150, 210, 270, 330, 345, 390, 525, 570, 630, 765, 825])
+
+
+def _changes(old: dict, new: dict) -> tuple[int, int]:
+    """How many marks differ between two versions of a day, and how many are sunnah."""
+    sunnah = len(set(old.get("sunnah", [])) ^ set(new.get("sunnah", [])))
+    fard = len(set(old.get("fard", [])) ^ set(new.get("fard", [])))
+    return sunnah + fard + (bool(old.get("witr")) != bool(new.get("witr"))), sunnah
+
+
+def learn_zone(username: str, sent: dict[str, dict]) -> None:
+    """Narrow down where someone is whose app never said it: they signed up by email
+    before 1.5 and have stayed logged in. Those apps send all their days after every mark,
+    and two things about that are certain, so nothing here is a guess:
+
+    - Nobody can mark a day that hasn't begun where they are.
+    - Sunnah prayers can only be marked on the day itself, and so can the very first mark
+      of an account. Only when it is the one thing that changed: then nothing from
+      another day waited to be sent with it.
+
+    Fard marks say nothing more, because yesterday can be changed too. The exact offset
+    comes when they log in again or update."""
+    user = users.find_one({"_id": username}) or {}
+    days = {}
+    for day, rec in sent.items():
+        try:
+            days[date.fromisoformat(day)] = rec
+        except ValueError:
+            pass
+    if not user or not days or known_offset(user) is not None:
+        return
+    newest = max(days)
+    # Minutes until that day begins in UTC; less than none once it has begun.
+    begins = datetime.combine(newest, datetime.min.time(), timezone.utc) - datetime.now(timezone.utc)
+    earliest = -(-begins // timedelta(minutes=1))
+    latest = MAX_TZ_OFFSET
+
+    before = {r["date"]: r for r in records_col.find({"userId": username})}
+    changes = {day: _changes(before.get(day.isoformat(), {}), rec) for day, rec in days.items()}
+    if sum(total for total, _ in changes.values()) == 1 and (not before or changes[newest][1] == 1):
+        # With two minutes for a slow connection.
+        latest = earliest + 24 * 60 + 2
+    possible = [offset for offset in OFFSETS if earliest <= offset <= latest]
+    if not possible:
+        return    # nowhere on Earth: their phone's clock is wrong
+    low = max(possible[0], user.get("tzAtLeast", MIN_TZ_OFFSET))
+    high = min(possible[-1], user.get("tzAtMost", MAX_TZ_OFFSET))
+    if low > high:    # they have travelled: only the newest counts
+        low, high = possible[0], possible[-1]
+    users.update_one({"_id": username}, {"$set": {"tzAtLeast": low, "tzAtMost": high}})
 
 
 def username_conflict(name: str) -> str | None:
@@ -708,7 +801,7 @@ def streak_from_records(day_records: dict, today) -> int:
 
 @app.get("/health")
 def health():
-    return {"ok": True, "version": "20-time-zone", "appleKey": apple_key_status()}
+    return {"ok": True, "version": "21-friends", "appleKey": apple_key_status()}
 
 
 @app.get("/app-config")
@@ -880,10 +973,11 @@ direction, send you codes, reminders and nudges, show your friends what \
 you share with them, and keep accounts safe."""),
     ("Who Can See It", """\
 • Friends: people you are friends with see your display name, photo, streak \
-and rank. If "What friends see" is set to Full, which it is until you \
-choose, they also see which of the five daily prayers you marked, today and \
-on past days, and they can nudge you. With Streak only, they see none of \
-that. Your name is shown when you send a friend request or a nudge. Your \
+and rank. If "What friends see" is set to Full, they also see which of the \
+five daily prayers you marked, today and on past days, and they can nudge \
+you. With Streak only, they see none of that. A new account shares only the \
+streak until you choose. An older account that never chose counts as Full. \
+Your name is shown when you send a friend request or a nudge. Your \
 email address is never shown to other users.
 • Widgets: anyone who can see your screen can see the widgets you add to \
 your Home Screen or Lock Screen, for example your streak and today's \
@@ -903,12 +997,13 @@ only where you send it.
 • We may disclose information if the law requires it."""),
     ("Storage & Security", """\
 Your account and prayer data are stored in our database. Your location, your \
-settings, a copy of your prayer records and a copy of what your friends \
-share with you are stored on your device, where the App and its widgets use \
-them. If you back up your iPhone, for example to iCloud, these copies can be \
-in the backup. Data travels over encrypted connections (HTTPS), passwords \
-are hashed, and login tokens are kept in the Keychain. No system is 100% \
-secure, but we take reasonable measures to protect your information."""),
+settings, a copy of your profile, a copy of your prayer records and a copy \
+of what your friends share with you are stored on your device, where the App \
+and its widgets use them. If you back up your iPhone, for example to iCloud, \
+these copies can be in the backup. Data travels over encrypted connections \
+(HTTPS), passwords are hashed, and login tokens are kept in the Keychain. No \
+system is 100% secure, but we take reasonable measures to protect your \
+information."""),
     ("Your Choices & Data Deletion", """\
 • Delete your account at any time in the App: open Settings and tap Delete \
 Account. This immediately and permanently removes your account, email \
@@ -985,7 +1080,7 @@ def register(creds: Credentials, request: Request):
         "passwordHash": bcrypt.hashpw(creds.password.encode(), bcrypt.gensalt()),
         "friendCode": friend_code,
         "friends": [],
-        "tzOffset": real_offset(creds.tzOffset) or 0,
+        **first_offset(creds.tzOffset),
         "createdAt": datetime.now(timezone.utc),
     })
     return {"username": username, "friendCode": friend_code}
@@ -1021,8 +1116,17 @@ def login(creds: Credentials, request: Request):
 @app.post("/logout", status_code=204)
 def logout(authorization: str = Header(default="")):
     if authorization.startswith("Bearer "):
-        sessions.delete_one({"_id": authorization.split(" ", 1)[1]})
+        session = sessions.find_one_and_delete({"_id": authorization.split(" ", 1)[1]})
+        if session:
+            forget_phone(session["username"], session.get("deviceToken"))
     return None
+
+
+def forget_phone(username: str, device_token: str | None) -> None:
+    """No more nudges for this account on a phone that logged out. Unless it has logged in
+    again since: an app without internet sends its logout later."""
+    if device_token and not sessions.find_one({"username": username, "deviceToken": device_token}):
+        users.update_one({"_id": username}, {"$pull": {"deviceTokens": device_token}})
 
 
 @app.get("/me")
@@ -1034,10 +1138,13 @@ def me(username: str = Depends(current_user)):
         "avatar": user.get("avatar"),
         # null when the user has never chosen — the app prompts them to pick.
         "friendPrivacy": user.get("friendPrivacy"),
+        # What friends see now, chosen or not.
+        "friendsSee": friend_privacy(user),
         # The privacy policy they accepted; null until an app says so.
         "policyVersion": user.get("policyVersion"),
-        # Minutes from UTC as saved here; the app sends its own if that's another one.
-        "tzOffset": user.get("tzOffset"),
+        # Minutes from UTC as saved here, null if no app ever said it. The app sends its
+        # own if that's another one.
+        "tzOffset": known_offset(user),
         "email": user.get("email"),
         "emailVerified": bool(user.get("emailVerified")),
         "displayName": user.get("displayName"),
@@ -1080,7 +1187,8 @@ def signup_verify(body: VerifyBody, request: Request):
             "passwordHash": v["passwordHash"],
             "friendCode": new_friend_code(),
             "friends": [],
-            "tzOffset": real_offset(body.tzOffset) or 0,
+            **first_offset(body.tzOffset),
+            **NEW_ACCOUNT_PRIVACY,
             "createdAt": datetime.now(timezone.utc),
         })
     except DuplicateKeyError:   # "Continue with Apple" made it a moment ago
@@ -1200,7 +1308,8 @@ def apple_account(subject: str, email: str | None, tz_offset: int | None) -> dic
                 "appleUserId": subject,
                 "friendCode": new_friend_code(),
                 "friends": [],
-                "tzOffset": real_offset(tz_offset) or 0,
+                **first_offset(tz_offset),
+                **NEW_ACCOUNT_PRIVACY,
                 "createdAt": datetime.now(timezone.utc),
             }
             if email:
@@ -1270,6 +1379,7 @@ def password_reset(body: ResetBody):
     users.update_one({"_id": username},
                      {"$set": {"passwordHash": bcrypt.hashpw(body.newPassword.encode(), bcrypt.gensalt())}})
     sessions.delete_many({"username": username})   # sign out everywhere; require fresh login
+    users.update_one({"_id": username}, {"$set": {"deviceTokens": []}})   # and no nudges there until then
     return {"ok": True}
 
 
@@ -1338,7 +1448,7 @@ def accept_policy(body: PolicyBody, username: str = Depends(current_user)):
 def set_time_zone(body: TimeZoneBody, username: str = Depends(current_user)):
     """Save the user's minutes from UTC, for someone who stays logged in while the
     clocks change or they travel. Friends see their "today" by it."""
-    users.update_one({"_id": username}, {"$set": {"tzOffset": body.tzOffset}})
+    save_offset(username, body.tzOffset)
     return {"tzOffset": body.tzOffset}
 
 
@@ -1523,6 +1633,8 @@ def get_records(username: str = Depends(current_user)):
 
 @app.put("/records")
 def put_records(body: RecordsBody, username: str = Depends(current_user)):
+    learn_zone(username, {day: {"fard": rec.fard, "sunnah": rec.sunnah, "witr": rec.witr}
+                          for day, rec in body.records.items()})
     ops = []
     for day, rec in body.records.items():
         fard = [p for p in PRAYERS if p in set(rec.fard)]
@@ -1571,7 +1683,12 @@ def friend_requests(username: str = Depends(current_user)):
     """People who have requested to be your friend. `requests` stays a list of
     usernames (stable ids, for old apps); `names` maps each to its display name."""
     user = users.find_one({"_id": username}) or {}
-    requesters = user.get("incomingRequests", [])
+    # Two people who asked each other: the second request used to stay when they became
+    # friends. Those go away here.
+    friends = user.get("friends", [])
+    if left_over := [r for r in user.get("incomingRequests", []) if r in friends]:
+        users.update_one({"_id": username}, {"$pull": {"incomingRequests": {"$in": left_over}}})
+    requesters = [r for r in user.get("incomingRequests", []) if r not in left_over]
     names = {u["_id"]: display_name_of(u)
              for u in users.find({"_id": {"$in": requesters}})}
     return {"requests": requesters, "names": names}
@@ -1581,13 +1698,14 @@ def friend_requests(username: str = Depends(current_user)):
 def accept_friend(body: RespondBody, username: str = Depends(current_user)):
     requester = body.username.strip().lower()
     user = users.find_one({"_id": username}) or {}
+    if requester in user.get("friends", []):   # they asked each other, and the other was faster
+        users.update_one({"_id": username}, {"$pull": {"incomingRequests": requester}})
+        return {"accepted": requester}
     if requester not in user.get("incomingRequests", []):
         raise HTTPException(status_code=404, detail="No such friend request")
-    users.update_one(
-        {"_id": username},
-        {"$pull": {"incomingRequests": requester}, "$addToSet": {"friends": requester}},
-    )
-    users.update_one({"_id": requester}, {"$addToSet": {"friends": username}})
+    # Both may have asked. One yes answers both requests.
+    for one, other in ((username, requester), (requester, username)):
+        users.update_one({"_id": one}, {"$pull": {"incomingRequests": other}, "$addToSet": {"friends": other}})
     return {"accepted": requester}
 
 
@@ -1602,8 +1720,9 @@ def decline_friend(body: RespondBody, username: str = Depends(current_user)):
 def remove_friend(body: RespondBody, username: str = Depends(current_user)):
     """Remove a mutual friendship from both users' friend lists."""
     friend = body.username.strip().lower()
-    users.update_one({"_id": username}, {"$pull": {"friends": friend}})
-    users.update_one({"_id": friend}, {"$pull": {"friends": username}})
+    # With any request left over from when they became friends: it would come back now.
+    for one, other in ((username, friend), (friend, username)):
+        users.update_one({"_id": one}, {"$pull": {"friends": other, "incomingRequests": other}})
     return {"removed": friend}
 
 
@@ -1624,20 +1743,48 @@ def report_user(body: ReportBody, username: str = Depends(current_user)):
 # ----------------------------------------------------------- Push & nudges
 
 @app.post("/device-token")
-def register_device_token(body: DeviceTokenBody, username: str = Depends(current_user)):
-    """Store the caller's APNs device token so they can receive push nudges."""
-    token = body.token.strip()
+def register_device_token(body: DeviceTokenBody, session: dict = Depends(current_session)):
+    """Store the caller's APNs device token so they can receive push nudges. A phone gets
+    those of one account: the one that is logged in on it now."""
+    token, username = body.token.strip(), session["username"]
     if token:
+        users.update_many({"_id": {"$ne": username}, "deviceTokens": token}, {"$pull": {"deviceTokens": token}})
         users.update_one({"_id": username}, {"$addToSet": {"deviceTokens": token}})
+        sessions.update_one({"_id": session["_id"]}, {"$set": {"deviceToken": token}})
+        if session.get("deviceToken") != token:   # iOS gave this phone a new one
+            forget_phone(username, session.get("deviceToken"))
     return {"ok": True}
+
+
+# Nobody is nudged from midnight until this hour where they are.
+NIGHT_ENDS = 4
+# Before this hour, Dhuhr to Isha are still the ones of the day before.
+NEW_PRAYERS_FROM = 10
+
+
+def prayer_day(here: datetime, prayer: str) -> str:
+    """The day a nudge for this prayer is about, where the friend is."""
+    before = prayer != "fajr" and here.hour < NEW_PRAYERS_FROM
+    return (here.date() - timedelta(days=before)).isoformat()
+
+
+def is_night(user_doc: dict) -> bool:
+    """Whether it is night where they are. False if no app ever said where that is."""
+    return known_offset(user_doc) is not None and local_now(user_doc).hour < NIGHT_ENDS
+
+
+def has_prayed(here: datetime, day_records: dict, prayer: str) -> bool:
+    """The one a nudge would be about, or already today's."""
+    return any(prayer in day_records.get(day, {}).get("fard", [])
+               for day in (prayer_day(here, prayer), here.date().isoformat()))
 
 
 @app.post("/nudge")
 def nudge(body: NudgeBody, username: str = Depends(current_user)):
     """Nudge a friend to pray a specific prayer.
 
-    Enforced here: at most one nudge per friend per prayer per day, and never
-    for a prayer they've already marked. The "only during that prayer's current
+    Enforced here, all on the friend's own clock: at most one nudge per friend per
+    prayer per day, never for a prayer they've already marked, and never at night. The "only during that prayer's current
     time window" rule is enforced in the app, which knows each user's location
     and prayer times — the server stores no prayer times, so it can't re-check
     the window. Rejections use clear messages the app can show or ignore quietly.
@@ -1659,20 +1806,23 @@ def nudge(body: NudgeBody, username: str = Depends(current_user)):
     if friend_privacy(target_doc) == "streak_only":
         raise HTTPException(status_code=403, detail="This friend isn't accepting nudges")
 
-    # "Today" and "missed" are evaluated in the friend's own timezone.
-    today = local_today(target_doc.get("tzOffset", 0)).isoformat()
-    record = records_col.find_one({"_id": f"{target}:{today}"}) or {}
-    if prayer in record.get("fard", []):
+    if is_night(target_doc):
+        raise HTTPException(status_code=403, detail="It's night where your friend is. Try again later.")
+    here = local_now(target_doc)
+    day = prayer_day(here, prayer)
+    day_records = {r["date"]: r for r in records_col.find(
+        {"_id": {"$in": [f"{target}:{d}" for d in {day, here.date().isoformat()}]}})}
+    if has_prayed(here, day_records, prayer):
         raise HTTPException(status_code=400, detail="They've already prayed that one")
 
     # One nudge per (nudger, target, prayer, day) — enforced atomically by _id.
     try:
         nudges_col.insert_one({
-            "_id": f"{username}:{target}:{prayer}:{today}",
+            "_id": f"{username}:{target}:{prayer}:{day}",
             "nudger": username,
             "target": target,
             "prayer": prayer,
-            "date": today,
+            "date": day,
             "createdAt": datetime.now(timezone.utc),
         })
     except DuplicateKeyError:
@@ -1711,15 +1861,19 @@ def list_friends(username: str = Depends(current_user)):
         fdoc = friend_docs.get(name, {})
         privacy = friend_privacy(fdoc)
         day_records = by_user.get(name, {})
-        today = local_today(fdoc.get("tzOffset", 0))
+        here = local_now(fdoc)
+        today = here.date()
         # A "streak_only" friend exposes just the streak number — never today's
         # prayers or which prayers you've nudged them for.
         if privacy == "streak_only":
             completed_today: list = []
             nudged_today: list = []
+            can_nudge: list = []
         else:
             completed_today = day_records.get(today.isoformat(), {}).get("fard", [])
-            nudged_today = nudged.get(name, {}).get(today.isoformat(), [])
+            sent = nudged.get(name, {})
+            nudged_today = [p for p in PRAYERS if p in sent.get(prayer_day(here, p), [])]
+            can_nudge = [] if is_night(fdoc) else [p for p in PRAYERS if not has_prayed(here, day_records, p)]
         friends.append({
             "username": name,                       # stable id for actions
             "displayName": display_name_of(fdoc),   # what's shown
@@ -1728,8 +1882,14 @@ def list_friends(username: str = Depends(current_user)):
             "avatar": fdoc.get("avatar"),
             "nudgedToday": nudged_today,
             "privacy": privacy,
+            # Which day "today" is for them, whether their clock shows the same time as
+            # mine (null if that isn't known), and what they can be nudged for right now.
+            "today": None if privacy == "streak_only" else today.isoformat(),
+            "sameClock": None if privacy == "streak_only" else same_clock(user, fdoc),
+            "canNudge": can_nudge,
         })
-    friends.sort(key=lambda f: f["streak"], reverse=True)
+    # The same order for everyone: streak, prayers today, then something that never changes.
+    friends.sort(key=lambda f: (-f["streak"], -len(f["completedToday"]), f["username"]))
     return {"friends": friends}
 
 

@@ -16,6 +16,8 @@ class FriendDays(ServerTest):
         self.bilal = self.email_account("bilal@example.test", name="Bilal")
         self.ask("POST", "/friends/add", {"code": self.amina["friendCode"]}, self.bilal["token"])
         self.ask("POST", "/friends/accept", {"username": self.bilal["username"]}, self.amina["token"])
+        self.choose(self.amina)
+        self.choose(self.bilal)
         self.accept(self.amina, 3)
         self.mark(self.amina, {
             "2026-12-03": {"fard": ["isha", "fajr"], "sunnah": ["fajr", "dhuhr"], "witr": True},
