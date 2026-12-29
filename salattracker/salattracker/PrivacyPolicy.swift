@@ -121,12 +121,13 @@ enum PrivacyPolicy {
         ("Storage & Security",
          """
          Your account and prayer data are stored in our database. Your location, your \
-         settings, a copy of your prayer records and a copy of what your friends \
-         share with you are stored on your device, where the App and its widgets use \
-         them. If you back up your iPhone, for example to iCloud, these copies can be \
-         in the backup. Data travels over encrypted connections (HTTPS), passwords \
-         are hashed, and login tokens are kept in the Keychain. No system is 100% \
-         secure, but we take reasonable measures to protect your information.
+         settings, a copy of your profile, a copy of your prayer records and a copy \
+         of what your friends share with you are stored on your device, where the App \
+         and its widgets use them. If you back up your iPhone, for example to iCloud, \
+         these copies can be in the backup. Data travels over encrypted connections \
+         (HTTPS), passwords are hashed, and login tokens are kept in the Keychain. No \
+         system is 100% secure, but we take reasonable measures to protect your \
+         information.
          """),
 
         ("Your Choices & Data Deletion",
