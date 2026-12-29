@@ -582,6 +582,11 @@ def likely_offset(user_doc: dict) -> int:
     return min(max(0, user_doc.get("tzAtLeast", MIN_TZ_OFFSET)), user_doc.get("tzAtMost", MAX_TZ_OFFSET))
 
 
+def same_clock(one: dict, other: dict) -> bool | None:
+    offsets = known_offset(one), known_offset(other)
+    return None if None in offsets else offsets[0] == offsets[1]
+
+
 # Every offset in use on Earth, in minutes: whole hours and a few in between.
 OFFSETS = sorted([h * 60 for h in range(-12, 15)] +
                  [-570, -210, -150, 210, 270, 330, 345, 390, 525, 570, 630, 765, 825])
@@ -1876,8 +1881,10 @@ def list_friends(username: str = Depends(current_user)):
             "avatar": fdoc.get("avatar"),
             "nudgedToday": nudged_today,
             "privacy": privacy,
-            # Which day "today" is for them, and who can be nudged for what right now.
+            # Which day "today" is for them, whether their clock shows the same time as
+            # mine (null if that isn't known), and what they can be nudged for right now.
             "today": None if privacy == "streak_only" else today.isoformat(),
+            "sameClock": None if privacy == "streak_only" else same_clock(user, fdoc),
             "canNudge": can_nudge,
         })
     # The same order for everyone: streak, prayers today, then something that never changes.

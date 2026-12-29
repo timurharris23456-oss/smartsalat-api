@@ -23,6 +23,28 @@ final class PushRegistrar {
         self.token = token
         onToken?(token)
     }
+
+    func forget() { token = nil }
+}
+
+/// What the account needs from the phone for its nudges.
+@MainActor
+protocol PushPhone {
+    func askForNotifications() async -> Bool
+    func register()
+    func unregister()
+}
+
+struct ThisPhone: PushPhone {
+    func askForNotifications() async -> Bool { await NotificationScheduler.shared.requestPermission() }
+    func register() { UIApplication.shared.registerForRemoteNotifications() }
+
+    /// iOS then shows no nudge any more, whatever the server still sends. Prayer times and
+    /// the streak reminder come from the phone itself and go on.
+    func unregister() {
+        UIApplication.shared.unregisterForRemoteNotifications()
+        PushRegistrar.shared.forget()
+    }
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
@@ -47,13 +69,18 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 /// iOS wants its answers on the main thread, or it stops an app that a tapped
 /// notification has just started. The async forms of these two answer from another one.
 extension AppDelegate: UNUserNotificationCenterDelegate {
-    /// With the app open only the streak reminder is shown; iOS keeps the others
-    /// quiet, as it always did.
+    /// What is shown with the app open: nudges, which are the only ones from the server,
+    /// and the streak reminder. Prayer times stay quiet, as they always did.
+    nonisolated static func presentation(id: String, isFromServer: Bool) -> UNNotificationPresentationOptions {
+        isFromServer || id == StreakReminder.id ? [.banner, .list, .sound] : []
+    }
+
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
         withCompletionHandler answer: @escaping (UNNotificationPresentationOptions) -> Void) {
-            let isReminder = notification.request.identifier == StreakReminder.id
-            DispatchQueue.main.async { answer(isReminder ? [.banner, .list, .sound] : []) }
+            let request = notification.request
+            let shown = Self.presentation(id: request.identifier, isFromServer: request.trigger is UNPushNotificationTrigger)
+            DispatchQueue.main.async { answer(shown) }
         }
 
     nonisolated func userNotificationCenter(
@@ -77,6 +104,7 @@ struct salattrackerApp: App {
     @StateObject private var updateManager = AppUpdateManager()
     @StateObject private var announcements = AnnouncementManager()
     @StateObject private var deepLink = DeepLinkRouter.shared
+    @StateObject private var connection = Connection.shared
 
     init() {
         // Move existing settings/token into the shared App Group + Keychain
@@ -115,9 +143,23 @@ struct salattrackerApp: App {
                         WidgetReloader.reload()
                         Task {
                             await auth.checkAppleID()
-                            await auth.sendAcceptedPolicy()
-                            await auth.sendTimeZone()
+                            await auth.catchUp()
                         }
+                    }
+                }
+                .onChange(of: connection.returns) {
+                    Task {
+                        await auth.catchUp()
+                        await store.syncDown()
+                    }
+                }
+                // The phone can be connected while the server still can't be reached.
+                .task(id: scenePhase == .active && auth.isBehind) {
+                    var wait = 4.0
+                    while scenePhase == .active, auth.isBehind, !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(wait))
+                        if !Task.isCancelled { await auth.catchUp() }
+                        wait = min(wait * 1.5, 60)
                     }
                 }
                 // iOS may say so only after the app is in front again.

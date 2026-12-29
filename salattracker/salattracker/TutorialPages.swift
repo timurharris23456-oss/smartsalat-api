@@ -422,7 +422,8 @@ private struct FriendsStep: View {
     let today: Set<Prayer>
     let onNext: () -> Void
 
-    /// Only what was tapped here. Until then the page shows what is saved.
+    /// Only what was tapped here. Until then the page shows what was chosen before, or
+    /// offers Full to someone new. It counts once they tap Continue.
     @State private var picked: FriendPrivacy?
     @State private var isSaving = false
     @State private var hasFailed = false
@@ -432,7 +433,7 @@ private struct FriendsStep: View {
                      button: "Continue", isWorking: isSaving, action: save) { height in
             VStack(spacing: 13) {
                 ForEach(FriendPrivacy.allCases) { mode in
-                    FriendsSeeCard(auth: auth, mode: mode, isChosen: (picked ?? auth.shownPrivacy) == mode,
+                    FriendsSeeCard(auth: auth, mode: mode, isChosen: (picked ?? auth.offeredPrivacy) == mode,
                                    streak: streak, today: today) {
                         withAnimation(Theme.quickMotion) { picked = mode }
                         hasFailed = false
@@ -463,10 +464,12 @@ private struct FriendsStep: View {
 }
 
 extension AuthManager {
+    var offeredPrivacy: FriendPrivacy? { shownPrivacy == nil ? nil : .from(friendPrivacy) }
+
     /// What "Continue" has to send to the server, if anything: nothing when it is saved
     /// already, and nothing when nobody has picked or seen a choice.
     func privacyToSave(_ picked: FriendPrivacy?) -> FriendPrivacy? {
-        guard let choice = picked ?? shownPrivacy, friendPrivacy != choice.rawValue else { return nil }
+        guard let choice = picked ?? offeredPrivacy, friendPrivacy != choice.rawValue else { return nil }
         return choice
     }
 }

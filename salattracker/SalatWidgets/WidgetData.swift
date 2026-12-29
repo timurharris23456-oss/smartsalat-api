@@ -99,7 +99,8 @@ struct WidgetData {
             let me = leaderboard[i]
             leaderboard[i] = LeaderEntry(id: me.id, name: me.name, streak: mine.streak,
                                          completedCount: mine.today.count, isYou: true,
-                                         avatarFile: me.avatarFile, prayed: mine.today, day: today)
+                                         avatarFile: me.avatarFile, prayed: mine.today, day: today,
+                                         account: me.account, keepsPrayers: me.keepsPrayers)
         }
 
         return WidgetData(

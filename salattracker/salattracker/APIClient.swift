@@ -52,6 +52,8 @@ struct APIClient {
         let avatar: String?
         /// "full" / "streak_only", or nil if the user has never chosen.
         let friendPrivacy: String?
+        /// What friends see now, chosen or not. Nil from a server before 1.5.
+        let friendsSee: String?
         let email: String?
         let emailVerified: Bool
         /// What other users see; nil until the user has picked one.
@@ -87,6 +89,13 @@ struct APIClient {
         /// The friend's privacy mode; "streak_only" means the server has already
         /// withheld their prayer data.
         let privacy: String?
+        // Nil from a server before 1.5, and for "streak_only":
+        /// The day that is today where they are ("2026-12-28").
+        let today: String?
+        /// Whether their clock shows the same time as mine.
+        let sameClock: Bool?
+        /// What they can be nudged for right now, by their own clock.
+        let canNudge: [String]?
     }
 
     /// A day's record as the server represents it.
@@ -215,8 +224,16 @@ struct APIClient {
         return try JSONDecoder().decode(EmailVerifyResponse.self, from: data)
     }
 
-    func logout(token: String) async {
-        _ = try? await send("/logout", method: "POST", body: nil, token: token)
+    /// Answers whether the server knows it now. If not, it has to be told again later.
+    func logout(token: String) async -> Bool {
+        do {
+            _ = try await send("/logout", method: "POST", body: nil, token: token)
+            return true
+        } catch APIError.server(_, let status) {
+            return status < 500   // it doesn't know this login any more
+        } catch {
+            return false
+        }
     }
 
     /// Permanently delete the signed-in account and all its data on the server.

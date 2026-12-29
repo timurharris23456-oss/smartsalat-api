@@ -135,22 +135,25 @@ struct PrayerCount: Equatable {
     let total: Int
 
     /// Me and my friends. Someone who shares only their streak can't be counted: we
-    /// don't know whether they prayed.
-    init(_ prayer: Prayer, among entries: [StreakEntry]) {
-        let known = entries.filter { !$0.isStreakOnly }
+    /// don't know whether they prayed. Nor can someone who is on another day than me:
+    /// what they prayed today isn't about this prayer.
+    init(_ prayer: Prayer, among entries: [StreakEntry], today: String? = nil) {
+        let known = entries.filter { !$0.isStreakOnly && ($0.today == nil || today == nil || $0.today == today) }
         prayed = known.count { $0.completedToday.contains(prayer) }
         total = known.count
     }
 
-    static func title(_ moment: PrayerMoment, entries: [StreakEntry], isFriday: Bool) -> String {
+    /// Without the count while the list waits for the server and can't say who prayed.
+    static func title(_ moment: PrayerMoment, entries: [StreakEntry], isFriday: Bool, today: String? = nil,
+                      isWaiting: Bool = false) -> String {
         guard let prayer = moment.subject else {
             if case .beforeFajr = moment { return "Fajr is next" }
             return "You and your friends"
         }
         let name = prayer.shortDisplayName(friday: isFriday)
         // Alone there is nobody to count.
-        guard entries.count > 1 else { return name }
-        let count = PrayerCount(prayer, among: entries)
+        let count = PrayerCount(prayer, among: entries, today: today)
+        guard count.total > 1, !isWaiting else { return name }
         return "\(name) · \(count.prayed) of \(count.total) prayed"
     }
 

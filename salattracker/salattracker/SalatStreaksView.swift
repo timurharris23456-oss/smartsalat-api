@@ -22,6 +22,7 @@ struct SalatStreaksView: View {
     @EnvironmentObject private var deepLink: DeepLinkRouter
     @StateObject private var model: StreaksModel
     @State private var now = Date()
+    @ObservedObject private var connection = Connection.shared
     @Environment(\.scenePhase) private var scenePhase
 
     init(store: PrayerStore, auth: AuthManager, isUncovered: Bool = true, isBusy: Bool = false) {
@@ -46,6 +47,8 @@ struct SalatStreaksView: View {
             myName: auth.displayName ?? "You",
             myPhoto: auth.avatarData,
             myCode: auth.friendCode,
+            myAccount: auth.username,
+            myPrivacy: auth.shownPrivacy ?? .full,
             memory: StreakMemory(account: auth.username ?? ""),
             isUncovered: isUncovered,
             isBusy: isBusy,
@@ -63,17 +66,30 @@ struct SalatStreaksView: View {
             while scenePhase == .active, !Task.isCancelled {
                 let wait = 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
                 try? await Task.sleep(for: .seconds(wait + 0.05))
-                if !Task.isCancelled { moveOn() }
+                if !Task.isCancelled { moveOn(isTicking: true) }
             }
         }
+        // While the list is an old one, for as long as the page is open.
+        .task(id: scenePhase == .active && model.note != nil) {
+            while scenePhase == .active, model.note != nil, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                if !Task.isCancelled { await model.load(isQuiet: true) }
+            }
+        }
+        .onChange(of: connection.returns) { Task { await model.load() } }
     }
 
-    private func moveOn() {
+    private func moveOn(isTicking: Bool = false) {
         let date = Date()
         let isNewDay = DayKey.string(for: date) != DayKey.string(for: now)
         store.tick(now: date)
         now = date
-        if isNewDay { Task { await model.dayChanged() } }
+        if isNewDay {
+            Task { await model.dayChanged() }
+        } else if isTicking, Calendar.current.component(.minute, from: date) % 30 == 0 {
+            // It may be midnight where a friend is.
+            Task { await model.load(isQuiet: true) }
+        }
     }
 
     /// The same as on the prayer page, but only ever on, never off again.
@@ -86,7 +102,8 @@ struct SalatStreaksView: View {
 private extension StreakEntry {
     static func me(store: PrayerStore, auth: AuthManager) -> StreakEntry {
         StreakEntry(id: "you", name: "You", streak: store.streak,
-                    completedToday: store.record(for: Date()).fard, isYou: true, avatar: auth.avatarData)
+                    completedToday: store.record(for: Date()).fard, isYou: true, avatar: auth.avatarData,
+                    privacy: auth.shownPrivacy ?? .full, account: auth.username)
     }
 }
 
@@ -101,6 +118,8 @@ struct StreaksPage: View {
     let myName: String
     let myPhoto: Data?
     let myCode: String?
+    let myAccount: String?
+    let myPrivacy: FriendPrivacy
     let memory: StreakMemory
     var isUncovered = true
     var isBusy = false
@@ -139,7 +158,8 @@ struct StreaksPage: View {
     @ScaledMetric(relativeTo: .body) private var type: CGFloat = 1
 
     init(records: [String: DayRecord], now: Date, moment: PrayerMoment, isFriday: Bool = false,
-         model: StreaksModel, myName: String, myPhoto: Data?, myCode: String?, memory: StreakMemory,
+         model: StreaksModel, myName: String, myPhoto: Data?, myCode: String?, myAccount: String? = nil,
+         myPrivacy: FriendPrivacy = .full, memory: StreakMemory,
          isUncovered: Bool = true, isBusy: Bool = false, opensFriends: Binding<Bool>,
          opening: PageSheet? = nil, startsSmall: Bool = false, onMark: @escaping (Prayer) -> Void) {
         self.records = records
@@ -150,6 +170,8 @@ struct StreaksPage: View {
         self.myName = myName
         self.myPhoto = myPhoto
         self.myCode = myCode
+        self.myAccount = myAccount
+        self.myPrivacy = myPrivacy
         self.memory = memory
         self.isUncovered = isUncovered
         self.isBusy = isBusy
@@ -359,7 +381,7 @@ struct StreaksPage: View {
 
     private var me: StreakEntry {
         StreakEntry(id: "you", name: "You", streak: shown.streak, completedToday: current.today, isYou: true,
-                    avatar: myPhoto)
+                    avatar: myPhoto, privacy: myPrivacy, account: myAccount)
     }
 
     private var everyone: [PlacedEntry] { Leaderboard.placed([me] + model.friends) }
@@ -403,7 +425,8 @@ struct StreaksPage: View {
 
     private func header(_ entries: [StreakEntry], type: CGFloat) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(PrayerCount.title(moment, entries: entries, isFriday: isFriday))
+            Text(PrayerCount.title(moment, entries: entries, isFriday: isFriday, today: today,
+                                   isWaiting: !model.knowsToday))
                 .fontWeight(.bold)
                 .foregroundStyle(.white.opacity(0.95))
             Spacer(minLength: 0)
@@ -668,7 +691,8 @@ enum LeaderboardSnapshot {
     static func entry(_ entry: StreakEntry, photo: String?, day: String) -> LeaderEntry {
         LeaderEntry(id: entry.id, name: entry.name, streak: entry.streak,
                     completedCount: entry.completedToday.count, isYou: entry.isYou, avatarFile: photo,
-                    prayed: entry.isStreakOnly ? nil : entry.completedToday, day: day)
+                    prayed: entry.isStreakOnly ? nil : entry.completedToday, day: day, theirDay: entry.today,
+                    account: entry.account, keepsPrayers: entry.isYou && entry.privacy == .streakOnly ? true : nil)
     }
 
     /// Downscale a profile photo to a small thumbnail so the widget stays well

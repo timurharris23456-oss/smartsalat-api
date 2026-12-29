@@ -50,6 +50,7 @@ final class TimeZoneTests: XCTestCase {
     override func tearDown() async throws {
         URLProtocol.unregisterClass(StubServer.self)
         restore()
+        TestAccounts.forget("u9", "u10")
     }
 
     // MARK: The server and the phone

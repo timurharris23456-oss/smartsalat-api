@@ -12,11 +12,6 @@ import Foundation
 struct FriendRequest: Identifiable, Codable, Equatable {
     let id: String      // username (stable id, used to accept/decline)
     let name: String    // display name (shown)
-
-    var initials: String {
-        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
-        return String(letters).uppercased()
-    }
 }
 
 /// What the leaderboard row's nudge control should display.
@@ -35,7 +30,17 @@ struct StreakEntry: Identifiable, Codable, Equatable {
     var isYou: Bool = false
     var avatar: Data? = nil
     var nudgedToday: Set<Prayer> = []
+    /// What they share. On my own row it only decides my place (`countForOrder`).
     var privacy: FriendPrivacy = .full
+    /// My account on my own row, whose `id` is always "you".
+    var account: String? = nil
+    // About friends, from a server that knows app 1.5; nil from an older one:
+    /// The day `completedToday` is about: today where they are ("2026-12-28").
+    var today: String? = nil
+    /// Whether their clock shows the same time as mine.
+    var sameClock: Bool? = nil
+    /// What they can be nudged for right now, by their own clock.
+    var canNudge: Set<Prayer>? = nil
 
     var rank: StreakRank { .earned(by: streak) }
 
@@ -44,6 +49,22 @@ struct StreakEntry: Identifiable, Codable, Equatable {
     var isStreakOnly: Bool { privacy == .streakOnly && !isYou }
 
     var completedCount: Int { completedToday.count }
+
+    /// The prayers today that decide between equal streaks: only what everyone sees, so
+    /// that the order is the same on every phone. Mine don't count if I don't share them.
+    var countForOrder: Int { privacy == .streakOnly ? 0 : completedCount }
+
+    /// The same person as seen on this day of mine. Where they are it may have begun
+    /// already; otherwise nobody has prayed yet, until the server says so.
+    func on(_ day: String) -> StreakEntry {
+        guard today != day else { return self }
+        var entry = self
+        entry.completedToday = []
+        entry.nudgedToday = []
+        entry.today = nil
+        entry.canNudge = nil
+        return entry
+    }
     var isComplete: Bool { completedToday.count == Prayer.allCases.count }
 
     /// Prayers this person hasn't completed today, in order.
@@ -54,16 +75,13 @@ struct StreakEntry: Identifiable, Codable, Equatable {
     /// only for the *current* prayer, and only while they haven't completed it:
     /// so `.nudge` shows for a current prayer they've missed and you haven't
     /// nudged yet; `.nudged` once you have; `.hidden` otherwise (your own row, a
-    /// streak-only friend, no current prayer, or they've already prayed it).
+    /// streak-only friend, no current prayer, they've already prayed it, or it's
+    /// night where they are).
     func nudgeState(current: Prayer?) -> NudgeControlState {
         guard !isYou, !isStreakOnly,
               let current, !completedToday.contains(current) else { return .hidden }
-        return nudgedToday.contains(current) ? .nudged : .nudge(current)
-    }
-
-    var initials: String {
-        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
-        return String(letters).uppercased()
+        if nudgedToday.contains(current) { return .nudged }
+        return canNudge?.contains(current) ?? true ? .nudge(current) : .hidden
     }
 }
 
@@ -78,7 +96,7 @@ struct PlacedEntry: Identifiable {
 /// The SalatStreaks leaderboard ordering. Pure and UI-free so it can be tested.
 enum Leaderboard {
     /// Orders everyone (including "You" and streak-only friends) highest streak
-    /// first; ties broken by more prayers marked today, then name A–Z. Every row
+    /// first; ties broken by more prayers marked today, then by account. Every row
     /// gets a place, 1…N.
     static func placed(_ entries: [StreakEntry]) -> [PlacedEntry] {
         entries.sorted { isAbove($0, $1) }.enumerated()
@@ -86,10 +104,10 @@ enum Leaderboard {
     }
 
     /// Ranking order lives in `LeaderboardCore` so the app and the widget rank
-    /// identically: streak desc, then prayers-today desc, then name A–Z, then id.
+    /// identically: streak desc, then prayers-today desc, then account.
     private static func isAbove(_ a: StreakEntry, _ b: StreakEntry) -> Bool {
-        LeaderboardCore.isAbove(streakA: a.streak, countA: a.completedCount, nameA: a.name, idA: a.id,
-                                streakB: b.streak, countB: b.completedCount, nameB: b.name, idB: b.id)
+        LeaderboardCore.isAbove(streakA: a.streak, countA: a.countForOrder, accountA: a.account ?? a.id,
+                                streakB: b.streak, countB: b.countForOrder, accountB: b.account ?? b.id)
     }
 }
 

@@ -86,6 +86,20 @@ final class RecordSyncTests: XCTestCase {
         XCTAssertEqual(store.streak, 1)
     }
 
+    /// Marked on another phone with the same account while the app was in the background.
+    func testComingBackToTheAppBringsWhatAnotherPhoneMarked() async {
+        server.set([today: ["fajr"]], for: user)
+        let store = launch()
+        await eventually("first sync") { store.record(for: Date()).fard == [.fajr] }
+        await settle()
+        server.set([today: ["fajr", "dhuhr"]], for: user)
+        store.adoptSharedRecords(now: Date().addingTimeInterval(30))
+        await settle()
+        XCTAssertEqual(store.record(for: Date()).fard, [.fajr], "not again within a minute")
+        store.adoptSharedRecords(now: Date().addingTimeInterval(90))
+        await eventually("the other phone's mark") { store.record(for: Date()).fard == [.fajr, .dhuhr] }
+    }
+
     func testWidgetMarkIsNotOverwrittenByTheAppsSync() async {
         server.set([today: ["fajr"]], for: user)
         // What the widget leaves behind when its own upload didn't get through.

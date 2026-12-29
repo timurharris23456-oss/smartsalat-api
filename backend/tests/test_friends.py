@@ -215,11 +215,20 @@ class NudgesOnTheirClock(Friends):
         self.assertEqual(self.friend(self.amina, self.carim)["today"], virginia)
         self.assertNotEqual(london, virginia)
 
+    def test_whether_our_clocks_agree(self):
+        dina, elif_ = self.person("Dina", VIRGINIA), self.person("Elif", offset=None)
+        for friend in (dina, elif_):
+            self.befriend(friend, self.amina)
+        self.stop_clock(13, LONDON)
+        self.assertEqual([self.friend(who, self.amina)["sameClock"] for who in (self.carim, dina, elif_)],
+                         [False, True, None])
+
     def test_a_friend_who_shares_only_the_streak(self):
         self.choose(self.carim, "streak_only")
         self.mark(self.carim, **{self.stop_clock(13, LONDON): ["fajr"]})
         row = self.row()
-        self.assertEqual((row["completedToday"], row["nudgedToday"], row["canNudge"], row["today"]), ([], [], [], None))
+        self.assertEqual((row["completedToday"], row["nudgedToday"], row["canNudge"]), ([], [], []))
+        self.assertEqual((row["today"], row["sameClock"]), (None, None))
         self.assertEqual(self.nudge(self.amina, self.carim, "isha").status_code, 403)
 
 
